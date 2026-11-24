@@ -1,13 +1,15 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
 from django.shortcuts import redirect, render
 
 from regal.ratelimit import rate_limit
 
 from .forms import RegisterForm
+from .personal_data import personal_data
 from .verification import send_verification_email, verify
 
 
@@ -58,3 +60,16 @@ def resend_verification(request):
             next_page, allowed_hosts={request.get_host()}):
         next_page = 'screenings:screening_list'
     return redirect(next_page)
+
+
+@require_safe
+@login_required
+def my_data(request):
+    """Everything the site holds about the customer, as a JSON file to
+    save (4.30)."""
+    response = JsonResponse(personal_data(request.user),
+                            json_dumps_params={'indent': 2})
+    response['Content-Disposition'] = (
+        'attachment; filename="regal-cinema-my-data.json"'
+    )
+    return response

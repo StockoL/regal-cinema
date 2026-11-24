@@ -22,6 +22,7 @@ urlpatterns = [
         )
     ), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('my-data/', views.my_data, name='my_data'),
     # Password reset, on Django's signed tokens (4.16).
     path('password-reset/', rate_limit('password-reset', limit=5,
                                        window=60 * 60)(
