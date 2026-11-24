@@ -53,7 +53,7 @@ class FooterTests(TestCase):
 
 class PrivacyPageTests(TestCase):
     """What the site holds, why, for how long and who else sees it, in
-    plain English (journey 5; architecture 4.30)."""
+    plain English (journey 7; architecture 4.30)."""
 
     url = '/privacy/'
 
