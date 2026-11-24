@@ -51,6 +51,40 @@ class FooterTests(TestCase):
                                       '01632 960 999</a>', html=True)
 
 
+class PrivacyPageTests(TestCase):
+    """What the site holds, why, for how long and who else sees it, in
+    plain English (journey 5; architecture 4.30)."""
+
+    url = '/privacy/'
+
+    def setUp(self):
+        self.response = self.client.get(self.url)
+
+    def test_the_address(self):
+        self.assertEqual(reverse('privacy'), self.url)
+        self.assertEqual(self.response.status_code, 200)
+
+    def test_every_page_links_to_it(self):
+        page = self.client.get(reverse('screenings:screening_list'))
+        self.assertContains(page, f'href="{self.url}"')
+
+    def test_it_names_who_processes_the_data(self):
+        for name in ('Stripe', 'Gmail', 'Render', 'Neon', 'Frankfurt'):
+            with self.subTest(name=name):
+                self.assertContains(self.response, name)
+
+    def test_it_states_each_retention_period(self):
+        """The same periods the scheduled job enforces (4.32)."""
+        for period in ('six years after the screening', '90 days',
+                       'two weeks', 'seven days'):
+            with self.subTest(period=period):
+                self.assertContains(self.response, period)
+
+    def test_it_says_why_there_is_no_cookie_banner(self):
+        self.assertContains(self.response, 'no cookie banner')
+        self.assertContains(self.response, 'no analytics')
+
+
 @override_settings(SCHEDULED_TASK_TOKEN='a-long-random-token')
 class ScheduledTaskTests(TestCase):
     """The one address cron-job.org calls to run the scheduled work,

@@ -5,6 +5,7 @@ from io import StringIO
 from django.conf import settings
 from django.core.management import call_command
 from django.http import HttpResponse, HttpResponseForbidden
+from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST, require_safe
 
@@ -16,6 +17,13 @@ def health(request):
     """Answer the uptime ping without touching the database, so the ping
     wakes Render's web service but not Neon's database."""
     return HttpResponse('ok', content_type='text/plain')
+
+
+@require_safe
+def privacy(request):
+    """What the site holds, why, for how long and who else handles it
+    (4.30). The periods match what the scheduled job enforces."""
+    return render(request, 'privacy.html')
 
 
 @csrf_exempt
