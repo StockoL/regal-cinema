@@ -1,10 +1,12 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
 from io import StringIO
 from smtplib import SMTPException
 from unittest import mock
 
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
@@ -12,8 +14,10 @@ from django.utils import timezone
 from accounts.models import get_system_user
 from bookings.models import Booking, OutboundEmail, Refund, SeatHold
 from bookings.reconcile import (
+    forget_old_customers,
     recheck_stuck_payments,
     retry_emails,
+    years_before,
     retry_fees,
     retry_refunds,
     tidy_up,
@@ -22,7 +26,7 @@ from bookings.services import start_booking, start_payment
 from bookings.tests.test_holds import make_screening
 from payments.base import PaymentFee
 from payments.fake import FakeProvider
-from screenings.models import ScreeningPrice, TicketType
+from screenings.models import Screening, ScreeningPrice, TicketType
 from staff.models import AuditLogEntry
 
 
@@ -333,3 +337,59 @@ class FeeRetryTests(TestCase):
         call_command('reconcile_pending', stdout=out)
         self.assertIn('Looked up 1 missing fee: 1 filled in.',
                       out.getvalue())
+
+
+class OldCustomerTests(TestCase):
+    """Bookings stay linked to the customer for six years after the
+    screening, then are kept only as sales figures (architecture 4.30,
+    4.32)."""
+
+    def setUp(self):
+        self.screening, _ = make_screening()
+        self.customer = get_user_model().objects.create_user(
+            'jo@example.com', 'a-long-pw-1',
+        )
+        self.booking = Booking.objects.create(
+            screening=self.screening, user=self.customer,
+            status=Booking.Status.PAID, amount_charged_pence=950,
+        )
+
+    def screened(self, **ago):
+        Screening.objects.filter(pk=self.screening.pk).update(
+            date_time=years_before(timezone.now(), 6) - timedelta(**ago),
+        )
+
+    def customer_of(self):
+        self.booking.refresh_from_db()
+        return self.booking.user
+
+    def test_a_booking_over_six_years_old_loses_its_customer(self):
+        self.screened(days=1)
+        self.assertEqual(forget_old_customers(), 1)
+        self.assertIsNone(self.customer_of())
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.amount_charged_pence, 950)
+
+    def test_a_booking_under_six_years_old_keeps_it(self):
+        self.screened(days=-1)
+        self.assertEqual(forget_old_customers(), 0)
+        self.assertEqual(self.customer_of(), self.customer)
+
+    def test_six_years_is_counted_in_years_not_days(self):
+        moment = datetime(2028, 2, 29, 19, tzinfo=dt_timezone.utc)
+        self.assertEqual(years_before(moment, 6),
+                         datetime(2022, 2, 28, 19, tzinfo=dt_timezone.utc))
+        self.assertEqual(years_before(moment, 4),
+                         datetime(2024, 2, 29, 19, tzinfo=dt_timezone.utc))
+
+    def test_running_twice_is_harmless(self):
+        self.screened(days=1)
+        forget_old_customers()
+        self.assertEqual(forget_old_customers(), 0)
+
+    def test_the_command_reports_it(self):
+        self.screened(days=1)
+        out = StringIO()
+        call_command('reconcile_pending', stdout=out)
+        self.assertIn('Removed the customer from 1 booking over six years '
+                      'old.', out.getvalue())

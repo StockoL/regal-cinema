@@ -25,6 +25,9 @@ ABANDONED_AFTER = timedelta(days=7)
 # Something queued this recently is still being sent after its commit,
 # so a retry leaves it alone.
 RETRY_AFTER = timedelta(minutes=5)
+# How long a booking stays linked to its customer after the screening,
+# as the privacy page says (4.30).
+CUSTOMER_KEPT_YEARS = 6
 
 
 def recheck_stuck_payments():
@@ -125,3 +128,22 @@ def retry_fees():
         if booking.stripe_fee_pence is not None:
             counts['filled'] += 1
     return counts
+
+
+def years_before(moment, years):
+    """The same date and time that many years earlier. The 29th of
+    February counts from the 28th in a year without one."""
+    try:
+        return moment.replace(year=moment.year - years)
+    except ValueError:
+        return moment.replace(year=moment.year - years, day=28)
+
+
+def forget_old_customers():
+    """Remove the customer from bookings whose screening was over six
+    years ago, keeping them as sales figures (4.30). Returns how many
+    were changed."""
+    cutoff = years_before(timezone.now(), CUSTOMER_KEPT_YEARS)
+    return Booking.objects.filter(
+        user__isnull=False, screening__date_time__lt=cutoff,
+    ).update(user=None)
