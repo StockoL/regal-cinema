@@ -9,7 +9,7 @@ from venue.models import get_settings
 
 class OnlineSalesPageTests(TestCase):
     """Whoever is on shift can pause online sales when something goes
-    wrong, and resume them, saying why (journey 12; architecture
+    wrong, and resume them, saying why (journey 2, "Sales paused"; architecture
     4.23)."""
 
     url = '/staff/venue/online-sales/'

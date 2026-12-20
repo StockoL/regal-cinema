@@ -18,7 +18,7 @@ User = get_user_model()
 class DeactivationTests(TestCase):
     """Staff can stop a customer account logging in, keeping its
     bookings, and undo it, each with a reason in the audit log
-    (journey 12, "Deactivate an account"; architecture 4.32)."""
+    (journey 11, "Deactivate an account"; architecture 4.32)."""
 
     def setUp(self):
         self.staff = User.objects.create_user('manager@example.com',

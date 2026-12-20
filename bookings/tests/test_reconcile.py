@@ -1,10 +1,14 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
 from io import StringIO
 from smtplib import SMTPException
 from unittest import mock
 
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
@@ -12,8 +16,12 @@ from django.utils import timezone
 from accounts.models import get_system_user
 from bookings.models import Booking, OutboundEmail, Refund, SeatHold
 from bookings.reconcile import (
+    clear_expired_sessions,
+    delete_old_emails,
+    forget_old_customers,
     recheck_stuck_payments,
     retry_emails,
+    years_before,
     retry_fees,
     retry_refunds,
     tidy_up,
@@ -22,7 +30,7 @@ from bookings.services import start_booking, start_payment
 from bookings.tests.test_holds import make_screening
 from payments.base import PaymentFee
 from payments.fake import FakeProvider
-from screenings.models import ScreeningPrice, TicketType
+from screenings.models import Screening, ScreeningPrice, TicketType
 from staff.models import AuditLogEntry
 
 
@@ -333,3 +341,130 @@ class FeeRetryTests(TestCase):
         call_command('reconcile_pending', stdout=out)
         self.assertIn('Looked up 1 missing fee: 1 filled in.',
                       out.getvalue())
+
+
+class OldCustomerTests(TestCase):
+    """Bookings stay linked to the customer for six years after the
+    screening, then are kept only as sales figures (architecture 4.30,
+    4.32)."""
+
+    def setUp(self):
+        self.screening, _ = make_screening()
+        self.customer = get_user_model().objects.create_user(
+            'jo@example.com', 'a-long-pw-1',
+        )
+        self.booking = Booking.objects.create(
+            screening=self.screening, user=self.customer,
+            status=Booking.Status.PAID, amount_charged_pence=950,
+        )
+
+    def screened(self, **ago):
+        Screening.objects.filter(pk=self.screening.pk).update(
+            date_time=years_before(timezone.now(), 6) - timedelta(**ago),
+        )
+
+    def customer_of(self):
+        self.booking.refresh_from_db()
+        return self.booking.user
+
+    def test_a_booking_over_six_years_old_loses_its_customer(self):
+        self.screened(days=1)
+        self.assertEqual(forget_old_customers(), 1)
+        self.assertIsNone(self.customer_of())
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.amount_charged_pence, 950)
+
+    def test_a_booking_under_six_years_old_keeps_it(self):
+        self.screened(days=-1)
+        self.assertEqual(forget_old_customers(), 0)
+        self.assertEqual(self.customer_of(), self.customer)
+
+    def test_six_years_is_counted_in_years_not_days(self):
+        moment = datetime(2028, 2, 29, 19, tzinfo=dt_timezone.utc)
+        self.assertEqual(years_before(moment, 6),
+                         datetime(2022, 2, 28, 19, tzinfo=dt_timezone.utc))
+        self.assertEqual(years_before(moment, 4),
+                         datetime(2024, 2, 29, 19, tzinfo=dt_timezone.utc))
+
+    def test_running_twice_is_harmless(self):
+        self.screened(days=1)
+        forget_old_customers()
+        self.assertEqual(forget_old_customers(), 0)
+
+    def test_the_command_reports_it(self):
+        self.screened(days=1)
+        out = StringIO()
+        call_command('reconcile_pending', stdout=out)
+        self.assertIn('Removed the customer from 1 booking over six years '
+                      'old.', out.getvalue())
+
+
+class OldEmailTests(TestCase):
+    """The site keeps an email for 90 days after it was written, as the
+    privacy page says (architecture 4.30, 4.32)."""
+
+    def email(self, days_ago, **fields):
+        email = OutboundEmail.objects.create(
+            kind=OutboundEmail.Kind.CONFIRMATION,
+            recipient='jo@example.com', subject='Your booking',
+            text_body='Your seats',
+            **{'status': OutboundEmail.Status.SENT, **fields},
+        )
+        OutboundEmail.objects.filter(pk=email.pk).update(
+            created_at=timezone.now() - timedelta(days=days_ago),
+        )
+        return email
+
+    def test_an_email_over_90_days_old_is_deleted(self):
+        self.email(days_ago=91)
+        kept = self.email(days_ago=89)
+        self.assertEqual(delete_old_emails(), 1)
+        self.assertEqual(OutboundEmail.objects.get(), kept)
+
+    def test_one_that_never_sent_goes_too(self):
+        """It holds the same address and booking details."""
+        self.email(days_ago=91, status=OutboundEmail.Status.FAILED)
+        self.assertEqual(delete_old_emails(), 1)
+
+    def test_running_twice_is_harmless(self):
+        self.email(days_ago=91)
+        delete_old_emails()
+        self.assertEqual(delete_old_emails(), 0)
+
+    def test_the_command_reports_it(self):
+        self.email(days_ago=91)
+        out = StringIO()
+        call_command('reconcile_pending', stdout=out)
+        self.assertIn('Deleted 1 email over 90 days old.', out.getvalue())
+
+
+class ExpiredSessionTests(TestCase):
+    """A login lasts two weeks, as the privacy page says, and an expired
+    one is cleared from the database (architecture 4.30, 4.32)."""
+
+    def session(self, key, days):
+        return Session.objects.create(
+            session_key=key, session_data='',
+            expire_date=timezone.now() + timedelta(days=days),
+        )
+
+    def test_a_login_lasts_two_weeks(self):
+        self.assertEqual(settings.SESSION_COOKIE_AGE,
+                         timedelta(weeks=2).total_seconds())
+
+    def test_only_expired_sessions_are_cleared(self):
+        self.session('expired', days=-1)
+        live = self.session('live', days=1)
+        self.assertEqual(clear_expired_sessions(), 1)
+        self.assertEqual(Session.objects.get(), live)
+
+    def test_running_twice_is_harmless(self):
+        self.session('expired', days=-1)
+        clear_expired_sessions()
+        self.assertEqual(clear_expired_sessions(), 0)
+
+    def test_the_command_reports_it(self):
+        self.session('expired', days=-1)
+        out = StringIO()
+        call_command('reconcile_pending', stdout=out)
+        self.assertIn('Cleared 1 expired session.', out.getvalue())

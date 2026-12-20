@@ -4,6 +4,7 @@ twice."""
 
 from datetime import timedelta
 
+from django.contrib.sessions.models import Session
 from django.db.models import Q
 from django.utils import timezone
 
@@ -25,6 +26,11 @@ ABANDONED_AFTER = timedelta(days=7)
 # Something queued this recently is still being sent after its commit,
 # so a retry leaves it alone.
 RETRY_AFTER = timedelta(minutes=5)
+# How long a booking stays linked to its customer after the screening,
+# as the privacy page says (4.30).
+CUSTOMER_KEPT_YEARS = 6
+# How long an email is kept after it was written, sent or not (4.30).
+EMAILS_KEPT_FOR = timedelta(days=90)
 
 
 def recheck_stuck_payments():
@@ -125,3 +131,41 @@ def retry_fees():
         if booking.stripe_fee_pence is not None:
             counts['filled'] += 1
     return counts
+
+
+def years_before(moment, years):
+    """The same date and time that many years earlier. The 29th of
+    February counts from the 28th in a year without one."""
+    try:
+        return moment.replace(year=moment.year - years)
+    except ValueError:
+        return moment.replace(year=moment.year - years, day=28)
+
+
+def forget_old_customers():
+    """Remove the customer from bookings whose screening was over six
+    years ago, keeping them as sales figures (4.30). Returns how many
+    were changed."""
+    cutoff = years_before(timezone.now(), CUSTOMER_KEPT_YEARS)
+    return Booking.objects.filter(
+        user__isnull=False, screening__date_time__lt=cutoff,
+    ).update(user=None)
+
+
+def delete_old_emails():
+    """Delete emails written over 90 days ago, as the privacy page says
+    (4.30). One that never sent goes too, since it holds the same
+    address and booking details. Returns how many were deleted."""
+    deleted, _ = OutboundEmail.objects.filter(
+        created_at__lt=timezone.now() - EMAILS_KEPT_FOR,
+    ).delete()
+    return deleted
+
+
+def clear_expired_sessions():
+    """Delete login sessions that have run out, which Django leaves in
+    the database (4.30). Returns how many were cleared."""
+    cleared, _ = Session.objects.filter(
+        expire_date__lt=timezone.now(),
+    ).delete()
+    return cleared

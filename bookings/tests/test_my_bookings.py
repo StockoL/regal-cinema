@@ -32,6 +32,22 @@ class MyBookingsTests(TestCase):
             date_time=timezone.now() - timedelta(days=7),
         )
 
+    def test_it_links_to_the_data_download_and_deleting_the_account(self):
+        """With or without a booking (journey 7, "Download my data" and
+        "Delete my account")."""
+        response = self.client.get(self.url)
+        for name in ('accounts:my_data', 'accounts:delete_account'):
+            with self.subTest(name=name):
+                self.assertContains(response, f'href="{reverse(name)}"')
+
+    def test_staff_arent_offered_deletion(self):
+        """It refuses a staff account (4.30)."""
+        self.user.is_staff = True
+        self.user.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, reverse('accounts:my_data'))
+        self.assertNotContains(response, reverse('accounts:delete_account'))
+
     def book(self, screening, number=1, user=None, paid=True):
         seat = Seat.objects.create(
             screen=screening.screen, layout=screening.layout,

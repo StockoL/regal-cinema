@@ -12,7 +12,7 @@ User = get_user_model()
 
 class CustomerPageTests(TestCase):
     """Staff look a customer up by email and see their account with
-    every booking under it (journey 12; architecture 4.32)."""
+    every booking under it (journey 11; architecture 4.32)."""
 
     url = '/staff/accounts/'
 
@@ -83,7 +83,7 @@ class CustomerPageTests(TestCase):
 
 class AccountAccessFormTests(TestCase):
     """Deactivating or reactivating from the customer's page, for staff
-    holding deactivate_account (journey 12, "Deactivate an account")."""
+    holding deactivate_account (journey 11, "Deactivate an account")."""
 
     def setUp(self):
         self.customer = User.objects.create_user('jo@example.com',

@@ -21,7 +21,7 @@ User = get_user_model()
 
 class AttentionPageTests(TestCase):
     """One page listing what needs a person, each with its action
-    (journey 12, "Needs attention"; architecture 4.32)."""
+    (journey 11, "Needs attention"; architecture 4.32)."""
 
     url = '/staff/bookings/attention/'
 
@@ -306,7 +306,7 @@ class AttentionPageTests(TestCase):
 
 class AttentionCountTests(TestCase):
     """The staff home shows how many things need a person, beside the
-    link to the page (journey 12, "Needs attention")."""
+    link to the page (journey 11, "Needs attention")."""
 
     url = reverse('staff:home')
 

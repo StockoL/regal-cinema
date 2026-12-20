@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+
+{% block title %}Privacy{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow prose">
+    <h1>Privacy</h1>
+    <p>Regal Cinema is a made-up venue, built for a course project. This page says what the site keeps about you, why, for how long, and who else handles it.</p>
+
+    <h2>What the site keeps</h2>
+    <ul>
+      <li>Your email address and password, so you can log in. The password is stored in a form that can't be turned back into the password.</li>
+      <li>Your bookings: the screening, seats, ticket types and what you paid.</li>
+      <li>Any cancellation request, with the reason you gave and the reply.</li>
+      <li>The emails the site sent you, such as booking confirmations.</li>
+    </ul>
+    <p>It doesn't ask for your name, phone number, date of birth or address. Card details are typed into Stripe's own page and never reach this site.</p>
+
+    <h2>Why</h2>
+    <p>To sell you tickets, let the box office find your booking at the door, and handle a cancellation if you ask for one. Nothing is used for marketing, and no marketing email is sent.</p>
+
+    <h2>Who else handles it</h2>
+    <ul>
+      <li>Stripe takes the payment.</li>
+      <li>Google's Gmail sends the site's emails.</li>
+      <li>Render hosts the site, and Neon hosts its database, both in Frankfurt.</li>
+    </ul>
+    <p>Staff at the venue can see your email address and bookings, to help you at the door or on the phone.</p>
+
+    <h2>How long it's kept</h2>
+    <ul>
+      <li>Your account, until you delete it.</li>
+      <li>Your bookings and payments stay linked to you for six years after the screening. After that they're kept only as sales figures, with nothing to say they were yours. Six years is the venue's choice for its accounts.</li>
+      <li>Emails the site sent you, 90 days.</li>
+      <li>A login, two weeks, unless you log out sooner.</li>
+      <li>Seats you held but didn't pay for, a day after the hold ran out, and a booking you never paid for, seven days.</li>
+      <li>To stop people trying passwords over and over, the site counts recent attempts from each connection. It stores a scrambled form of the address, never the address itself, and forgets it within the hour.</li>
+    </ul>
+
+    <h2>Cookies</h2>
+    <p>The site sets two cookies, both needed for it to work: one keeps you logged in and holds the seats you've chosen, and one protects the forms from being sent by another site. Your choice of light or dark theme is kept in your own browser and never sent to the site. There are no analytics, no advertising and no scripts from other companies on these pages, so there's no cookie banner to ask you about them.</p>
+
+    <h2>Your data, your choice</h2>
+    <p>When you're logged in, you can go to <a href="{% url 'bookings:booking_list' %}">My bookings</a> to download everything the site holds about you as a file, or delete your account. Deleting it removes the account and the emails sent to you. Your bookings stay as sales figures, with nothing to say they were yours.</p>
+    <p>For anything else, call the box office on <a href="tel:{{ venue.phone|cut:' ' }}">{{ venue.phone }}</a>.</p>
+  </div>
+</div>
+{% endblock %}
