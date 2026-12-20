@@ -2,7 +2,12 @@
 Only the one that fits is downloaded, and its shape is set here, so
 nothing moves as it loads. Takes alt, and optionally wide (the file's
 name in img/brand) with wide_width and wide_height.{% endcomment %}
+{% with light='(forced-colors: active) and (prefers-color-scheme: light)' %}
 <picture>
+  {# Brass is too faint on a light high-contrast theme, so it gets black. #}
+  {% if wide %}<source media="{{ light }} and (min-width: 47.5rem)" srcset="{% static 'img/brand/'|add:wide|add:'-black.svg' %}" width="{{ wide_width }}" height="{{ wide_height }}">{% endif %}
+  <source media="{{ light }}" srcset="{% static 'img/brand/wordmark-black.svg' %}" width="568" height="140">
   {% if wide %}<source media="(min-width: 47.5rem)" srcset="{% static 'img/brand/'|add:wide|add:'.svg' %}" width="{{ wide_width }}" height="{{ wide_height }}">{% endif %}
   <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="{{ alt }}">
 </picture>
+{% endwith %}

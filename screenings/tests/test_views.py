@@ -103,6 +103,23 @@ class WhatsOnPageTests(TestCase):
                 page, '<img src="/static/img/brand/wordmark.svg"'
             )
 
+    def test_light_high_contrast_themes_get_the_black_marks(self):
+        """Brass is too faint on a white high-contrast background, so
+        the approved black drawings take its place there."""
+        light = '(forced-colors: active) and (prefers-color-scheme: light)'
+        self.assertContains(self.response, (
+            f'<source media="{light} and (min-width: 47.5rem)" '
+            'srcset="/static/img/brand/insignia-black.svg"'
+        ))
+        self.assertContains(self.response, (
+            f'<source media="{light}" '
+            'srcset="/static/img/brand/wordmark-black.svg"'
+        ))
+        login = self.client.get(reverse('accounts:login'))
+        self.assertContains(
+            login, 'srcset="/static/img/brand/lockup-black.svg"'
+        )
+
     def test_current_page_is_marked_in_the_nav(self):
         self.assertContains(
             self.response, 'href="/" aria-current="page"'
