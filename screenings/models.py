@@ -14,6 +14,8 @@ from django.utils.text import slugify
 
 from venue.models import get_settings
 
+TMDB_IMAGES = 'https://image.tmdb.org/t/p'
+
 
 class Film(models.Model):
     """A film or event in the local catalogue, filled from TMDb or by hand
@@ -49,6 +51,13 @@ class Film(models.Model):
 
     def __str__(self):
         return self.title
+
+    @property
+    def poster_url(self):
+        """Posters stay on TMDb's own server, 342px wide (4.15)."""
+        if not self.poster_path:
+            return ''
+        return f'{TMDB_IMAGES}/w342/{self.poster_path.lstrip("/")}'
 
     @property
     def minimum_age(self):

@@ -1,0 +1,6 @@
+{% load static %}{% comment %}A film's poster, or the house picture if it has none. The title is always
+beside it, so it has no alt text. Needs film in the context, and position if
+it's in a list: those further down wait until they're scrolled to.{% endcomment %}
+<img class="poster" alt="" width="342" height="513"
+     src="{% if film.poster_path %}{{ film.poster_url }}{% else %}{% static 'img/poster-unavailable.webp' %}{% endif %}"
+     referrerpolicy="no-referrer"{% if position > 3 %} loading="lazy"{% endif %}>

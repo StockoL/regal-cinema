@@ -47,6 +47,13 @@ class FilmTests(TestCase):
         with self.assertRaises(IntegrityError):
             self.make_film(tmdb_id=426063)
 
+    def test_the_poster_comes_from_tmdbs_image_server(self):
+        film = self.make_film(poster_path='/nosferatu.jpg')
+        self.assertEqual(
+            film.poster_url, 'https://image.tmdb.org/t/p/w342/nosferatu.jpg'
+        )
+        self.assertEqual(self.make_film().poster_url, '')
+
     def test_age_rating_must_be_a_bbfc_certificate(self):
         film = Film(title='Nosferatu', duration_minutes=132, age_rating='R')
         with self.assertRaises(ValidationError):

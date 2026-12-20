@@ -151,8 +151,18 @@ class WhatsOnByDateTests(TestCase):
         self.schedule(self.nosferatu, self.today, 14)
         self.schedule(self.paddington, self.today, 11)
         self.assertContains(
-            self.get(), '<li class="card" data-frame="stepped">', count=2
+            self.get(), '<li class="card film-card" data-frame="stepped">',
+            count=2,
         )
+
+    def test_a_film_shows_its_poster_or_the_house_picture(self):
+        self.nosferatu.poster_path = '/nosferatu.jpg'
+        self.nosferatu.save()
+        self.schedule(self.nosferatu, self.today, 14)
+        self.schedule(self.paddington, self.today, 11)
+        response = self.get()
+        self.assertContains(response, self.nosferatu.poster_url, count=1)
+        self.assertContains(response, 'img/poster-unavailable.webp', count=1)
 
     def test_cancelled_and_private_screenings_are_left_out(self):
         self.schedule(self.nosferatu, self.today, 11, is_private=True)

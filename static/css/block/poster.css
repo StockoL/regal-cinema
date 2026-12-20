@@ -1,0 +1,8 @@
+/* Posters are always 2:3, and keep their space while they load. */
+.poster {
+  display: block;
+  block-size: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  background-color: var(--color-surface-sunken);
+}

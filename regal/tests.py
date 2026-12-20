@@ -125,7 +125,8 @@ class PrivacyPageTests(TestCase):
         self.assertContains(page, f'href="{self.url}"')
 
     def test_it_names_who_processes_the_data(self):
-        for name in ('Stripe', 'Gmail', 'Render', 'Neon', 'Frankfurt'):
+        for name in ('Stripe', 'Gmail', 'Render', 'Neon', 'Frankfurt',
+                     'TMDb'):
             with self.subTest(name=name):
                 self.assertContains(self.response, name)
 

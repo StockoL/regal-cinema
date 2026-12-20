@@ -1,0 +1,55 @@
+/* A film on What's on. On a phone the poster sits beside the details, so
+   a few films fit on the screen. With room for columns it goes on top. */
+.film-grid {
+  --grid-min-item-size: 100%;
+}
+
+.film-card {
+  /* The library's card would crop its picture to 16:9. */
+  --card-media-ratio: 2 / 3;
+
+  display: flex;
+  gap: var(--space-xs);
+  /* Enough to keep the poster clear of the frame's corners. */
+  padding: var(--space-xs);
+}
+
+.film-card .poster {
+  flex: none;
+  inline-size: clamp(4.5rem, 25vw, 6rem);
+  align-self: flex-start;
+}
+
+.film-card__details {
+  --flow-space: var(--space-2xs);
+
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.film-card__link {
+  color: var(--color-link);
+}
+
+/* The whole card opens the film's page, the poster included. */
+.film-card__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+@media (min-width: 40rem) {
+  .film-grid {
+    --grid-min-item-size: 14rem;
+    --grid-placement: auto-fill;
+  }
+
+  .film-card {
+    flex-direction: column;
+  }
+
+  .film-card .poster {
+    inline-size: 100%;
+  }
+}

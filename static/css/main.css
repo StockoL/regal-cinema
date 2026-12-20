@@ -8,8 +8,10 @@
 @import url("global/lists.css") layer(global);
 @import url("block/controls.css") layer(blocks);
 @import url("block/day-strip.css") layer(blocks);
+@import url("block/film-card.css") layer(blocks);
 @import url("block/frame-stepped.css") layer(blocks);
 @import url("block/masthead.css") layer(blocks);
+@import url("block/poster.css") layer(blocks);
 @import url("block/seat-map.css") layer(blocks);
 @import url("block/site-footer.css") layer(blocks);
 @import url("block/site-logo.css") layer(blocks);

@@ -14,12 +14,13 @@
   <h2>{{ day|date:"l j F" }}</h2>
 
   {% if listings %}
-    <ul class="flow" role="list">
+    <ul class="grid film-grid" role="list">
       {% for film, screenings in listings %}
-        <li class="card" data-frame="stepped">
-          <div class="card__body flow">
+        <li class="card film-card" data-frame="stepped">
+          {% include 'screenings/_poster.html' with position=forloop.counter %}
+          <div class="film-card__details flow">
             <h3>
-              <a href="{% url 'screenings:film_detail' film.slug %}?date={{ day.isoformat }}">{{ film.title }}</a>
+              <a class="film-card__link" href="{% url 'screenings:film_detail' film.slug %}?date={{ day.isoformat }}">{{ film.title }}</a>
               {% if film.age_rating %}<span class="badge">{{ film.age_rating }}</span>{% endif %}
             </h3>
             <p>{{ film.duration_minutes|runtime }}</p>
