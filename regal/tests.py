@@ -9,6 +9,7 @@ from django.db import connection
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from django.views.defaults import server_error
 from django_looseleaf import tokens
 
 from regal.email_config import email_settings
@@ -122,6 +123,31 @@ class MissingPageTests(TestCase):
     def test_a_film_that_has_gone_gets_the_same_page(self):
         self.assertContains(self.client.get('/films/gone/'),
                             'Page not found', status_code=404)
+
+
+class ServerErrorPageTests(TestCase):
+    """What people see when the site itself fails, which may be because
+    the database has (4.17, errors in text)."""
+
+    def setUp(self):
+        with self.assertNumQueries(0):
+            self.response = server_error(RequestFactory().get('/'))
+        self.page = self.response.content.decode()
+
+    def test_it_says_what_to_do_without_the_database(self):
+        self.assertEqual(self.response.status_code, 500)
+        self.assertInHTML('<h1>Something went wrong</h1>', self.page)
+        self.assertIn('before paying again', self.page)
+
+    def test_it_has_no_menu_as_it_cant_tell_who_is_logged_in(self):
+        self.assertNotIn('aria-label="Main"', self.page)
+        self.assertNotIn('Log in', self.page)
+
+    def test_its_phone_number_is_the_settings_default(self):
+        """It can't read the settings, so the number is written in."""
+        phone = VenueSettings._meta.get_field('phone').default
+        link = f'<a href="tel:{phone.replace(" ", "")}">{phone}</a>'
+        self.assertInHTML(link, self.page)
 
 
 class PrivacyPageTests(TestCase):

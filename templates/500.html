@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+
+{% comment %}Shown when the site itself fails. Django gives it no request or
+settings, and the database may be what failed, so it has no menu and the
+phone number is written in. A test checks that against the settings'
+default.{% endcomment %}
+
+{% block title %}Something went wrong{% endblock %}
+
+{% block nav %}{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <h1>Something went wrong</h1>
+    <p>Sorry, that's a problem at our end. Please try again in a few minutes, or book by calling the box office on <a href="tel:01632960123">01632 960 123</a>.</p>
+    <p>If you were paying, check <a href="{% url 'bookings:booking_list' %}">My bookings</a> before paying again.</p>
+  </div>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}
