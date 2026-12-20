@@ -49,6 +49,12 @@ class FilmPageTests(TestCase):
         self.assertContains(response, 'Rated 15')
         self.assertContains(response, 'Strong bloody images.')
 
+    def test_shows_the_poster_or_the_house_picture(self):
+        self.assertContains(self.get(), 'poster-unavailable')
+        self.film.poster_path = '/nosferatu.jpg'
+        self.film.save()
+        self.assertContains(self.get(), f'src="{self.film.poster_url}"')
+
     def test_a_film_with_no_rating_yet_says_so(self):
         film = Film.objects.create(title='Preview', duration_minutes=90)
         self.assertContains(self.get(film), 'Rating to be confirmed')
