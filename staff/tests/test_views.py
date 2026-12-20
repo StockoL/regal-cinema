@@ -26,6 +26,24 @@ class StaffAreaTests(TestCase):
         response = self.client.get(self.url)
         self.assertRedirects(response, f'{self.login}?next={self.url}')
 
+    def test_staff_pages_look_different_from_the_customer_site(self):
+        """Their own colours and the name alone for a logo, which leads
+        back to the staff area."""
+        self.client.force_login(self.staff('Manager'))
+        for name in ('staff:home', 'bookings_staff:check_in',
+                     'bookings_staff:screening_list',
+                     'bookings_staff:attention',
+                     'bookings_staff:cancellation_list',
+                     'accounts_staff:customer', 'venue_staff:online_sales'):
+            with self.subTest(name=name):
+                page = self.client.get(reverse(name))
+                self.assertContains(page, '<html lang="en-GB" '
+                                          'data-area="staff">')
+                self.assertContains(page, 'img/brand/wordmark.svg')
+                self.assertNotContains(page, 'img/brand/lockup.svg')
+                self.assertContains(page, f'staff-brand" href="{self.url}"')
+        self.assertNotContains(self.client.get('/'), 'data-area')
+
     def test_a_customer_is_refused(self):
         self.client.force_login(
             User.objects.create_user('customer@example.com', 'a-long-pw-1')

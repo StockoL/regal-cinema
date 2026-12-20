@@ -1,5 +1,5 @@
 {% load looseleaf static %}<!doctype html>
-<html lang="en-GB">
+<html lang="en-GB"{% block area %}{% endblock %}>
 <head>
   <meta charset="utf-8">
   {% looseleaf_meta icon='img/icons/apple-touch-icon.png' %}
@@ -20,6 +20,7 @@
   <header class="navbar">
     <div class="wrapper">
       <div class="cluster" style="--cluster-justify: space-between;">
+        {% block brand %}
         <a class="navbar__brand site-logo" href="{% url 'screenings:screening_list' %}">
           {# Only the one that fits is downloaded. #}
           <picture>
@@ -28,6 +29,7 @@
             <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema, home">
           </picture>
         </a>
+        {% endblock %}
         {% with current=request.resolver_match.view_name %}
         <nav id="main-nav" class="navbar__menu" aria-label="Main">
           <a class="navbar__link" href="{% url 'screenings:screening_list' %}"{% if current == 'screenings:screening_list' %} aria-current="page"{% endif %}>What's on</a>

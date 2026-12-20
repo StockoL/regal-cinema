@@ -1,0 +1,21 @@
+/* The top of a staff page: the logo's name alone, then "Staff", so it's
+   clear at a glance that this isn't the customer site. */
+.staff-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.staff-brand img {
+  display: block;
+  inline-size: 8.75rem;
+  block-size: auto;
+}
+
+.staff-brand__area {
+  padding-inline-start: var(--space-xs);
+  border-inline-start: 1px solid var(--color-accent);
+  color: var(--color-link);
+  font-weight: var(--weight-medium);
+  letter-spacing: normal;
+}

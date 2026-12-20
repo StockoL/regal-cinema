@@ -6,6 +6,7 @@
 @import url("global/page.css") layer(global);
 @import url("global/type.css") layer(global);
 @import url("global/lists.css") layer(global);
+@import url("global/staff.css") layer(global);
 @import url("composition/center.css") layer(compositions);
 @import url("block/account-panel.css") layer(blocks);
 @import url("block/booking.css") layer(blocks);
@@ -20,5 +21,6 @@
 @import url("block/showtime.css") layer(blocks);
 @import url("block/site-footer.css") layer(blocks);
 @import url("block/site-logo.css") layer(blocks);
+@import url("block/staff-brand.css") layer(blocks);
 @import url("utilities/nowrap.css") layer(utilities);
 @import url("utilities/print.css") layer(utilities);

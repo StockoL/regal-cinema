@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block area %} data-area="staff"{% endblock %}
+
+{% block brand %}
+<a class="navbar__brand staff-brand" href="{% url 'staff:home' %}">
+  <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema">
+  <span class="staff-brand__area">Staff</span>
+</a>
+{% endblock %}

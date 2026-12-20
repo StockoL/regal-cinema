@@ -383,6 +383,25 @@ class StylesheetTests(TestCase):
             for surface in ('surface', 'surface-raised', 'surface-sunken')
         ], 3)
 
+    def test_the_staff_colours_meet_wcag_aa(self):
+        """The staff pages' own palette, held to the same contrast. A
+        colour it doesn't change is the customer one."""
+        staff = dict(re.findall(r'--color-([\w-]+): (#[0-9a-f]{6})',
+                                read_css('global/staff.css')))
+        surfaces = ('surface', 'surface-raised', 'surface-sunken',
+                    'masthead')
+        pairs = [(name, surface, 4.5) for surface in surfaces
+                 for name in ('text', 'text-muted', 'link')]
+        pairs += [(name, surface, 3) for surface in surfaces
+                  for name in ('border-strong', 'focus')]
+        pairs += [('action-text', 'action', 4.5),
+                  ('action-text', 'action-hover', 4.5)]
+        for first, second, minimum in pairs:
+            with self.subTest(pair=(first, second)):
+                colours = [staff.get(name) or tokens.get(f'color.{name}')
+                           for name in (first, second)]
+                self.assertGreaterEqual(contrast_ratio(*colours), minimum)
+
     def assert_contrast(self, pairs, minimum):
         for scheme in ('light', 'dark'):
             for first, second in pairs:
