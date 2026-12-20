@@ -95,6 +95,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'venue.context_processors.venue',
+                'staff.context_processors.staff_area',
             ],
         },
     },

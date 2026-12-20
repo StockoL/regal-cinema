@@ -345,13 +345,14 @@ class AttentionCountTests(TestCase):
         self.assertNotContains(self.client.get(self.url),
                                reverse('bookings_staff:attention'))
 
-    def test_counting_makes_one_query_a_list_however_many_there_are(self):
-        """Five counts, the venue settings for the footer, and the
-        login and permission lookups every staff page makes."""
+    def test_counting_makes_one_query_however_many_there_are(self):
+        """One count for all five lists, the venue settings for the
+        footer, and the login and permission lookups every staff page
+        makes."""
         self.stuck()
-        with self.assertNumQueries(10):
+        with self.assertNumQueries(6):
             self.client.get(self.url)
         for _ in range(5):
             self.stuck()
-        with self.assertNumQueries(10):
+        with self.assertNumQueries(6):
             self.client.get(self.url)

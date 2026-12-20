@@ -75,6 +75,37 @@ class StaffAreaTests(TestCase):
         self.client.force_login(self.staff('Manager'))
         self.assertContains(self.client.get(self.url), 'Venue settings')
 
+    def menu(self, name='staff:home'):
+        html = self.client.get(reverse(name)).content.decode()
+        start = html.index('<nav class="staff-menu')
+        return html[start:html.index('</nav>', start)]
+
+    def test_the_menu_has_only_the_tools_staff_may_use(self):
+        """A permission, never a role (4.9)."""
+        user = self.staff('FrontOfHouse')
+        self.client.force_login(user)
+        self.assertIn(reverse('bookings_staff:check_in'), self.menu())
+        self.assertNotIn('Venue settings', self.menu())
+        user.groups.clear()
+        self.assertNotIn('Check-in', self.menu())
+
+    def test_the_menu_marks_the_current_page(self):
+        self.client.force_login(self.staff('Manager'))
+        url = reverse('bookings_staff:check_in')
+        menu = self.menu('bookings_staff:check_in')
+        self.assertIn(f'<a href="{url}" aria-current="page">', menu)
+        self.assertEqual(menu.count('aria-current'), 1)
+
+    def test_the_customer_menu_is_left_out(self):
+        self.client.force_login(self.staff())
+        page = self.client.get(self.url)
+        self.assertNotContains(page, 'aria-label="Main"')
+        self.assertNotContains(page, reverse('bookings:booking_list'))
+        self.assertContains(page, reverse('accounts:logout'))
+
+    def test_the_login_page_has_no_menu(self):
+        self.assertNotContains(self.client.get(self.login), 'staff-menu"')
+
     def test_no_customer_page_links_to_the_staff_area(self):
         for url in ('/', reverse('accounts:login'),
                     reverse('accounts:register')):

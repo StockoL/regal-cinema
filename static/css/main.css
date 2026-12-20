@@ -22,5 +22,6 @@
 @import url("block/site-footer.css") layer(blocks);
 @import url("block/site-logo.css") layer(blocks);
 @import url("block/staff-brand.css") layer(blocks);
+@import url("block/staff-menu.css") layer(blocks);
 @import url("utilities/nowrap.css") layer(utilities);
 @import url("utilities/print.css") layer(utilities);

@@ -30,6 +30,7 @@
           </picture>
         </a>
         {% endblock %}
+        {% block nav %}
         {% with current=request.resolver_match.view_name %}
         <nav id="main-nav" class="navbar__menu" aria-label="Main">
           <a class="navbar__link" href="{% url 'screenings:screening_list' %}"{% if current == 'screenings:screening_list' %} aria-current="page"{% endif %}>What's on</a>
@@ -46,9 +47,12 @@
           {% endif %}
         </nav>
         {% endwith %}
+        {% endblock %}
       </div>
     </div>
   </header>
+
+  {% block menu %}{% endblock %}
 
   <main id="main" tabindex="-1">
     {% if user.is_authenticated and not user.email_verified or messages %}

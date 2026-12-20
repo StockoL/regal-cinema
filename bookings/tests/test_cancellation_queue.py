@@ -112,16 +112,17 @@ class CancellationQueueTests(TestCase):
                             self.url)
 
     def test_more_requests_make_no_more_queries(self):
-        """Eight: the session, the user, their own and their group's
+        """Nine: the session, the user, their own and their group's
         permissions, the waiting requests, their seats, the venue
-        settings and the recent decisions."""
+        settings, the recent decisions and the menu's count of things
+        needing attention."""
         self.client.get(self.url)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.client.get(self.url)
         other = Booking.objects.create(
             screening=self.booking.screening, user=self.booking.user,
             status=Booking.Status.PAID,
         )
         request_cancellation(other)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.client.get(self.url)

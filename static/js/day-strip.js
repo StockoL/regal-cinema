@@ -1,8 +1,8 @@
-// On a phone the days scroll sideways, and choosing one reloads the page
-// with the strip back at its start. This brings the chosen day into view.
-// Only the strip moves, never the page.
-document.querySelectorAll('.day-strip').forEach((strip) => {
-  const chosen = strip.querySelector('[aria-current="date"]');
+// On a phone the days on What's on and the staff menu scroll sideways, and
+// choosing one loads a page with the row back at its start. This brings
+// the current one into view. Only the row moves, never the page.
+document.querySelectorAll('.day-strip, .staff-menu__list').forEach((strip) => {
+  const chosen = strip.querySelector('[aria-current]');
   if (chosen) {
     strip.scrollLeft = chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2;
   }
