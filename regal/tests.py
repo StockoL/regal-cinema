@@ -84,14 +84,27 @@ class ClockTests(TestCase):
 
 
 class FooterTests(TestCase):
-    """The footer gives the box office number from the venue settings,
-    so a venue changes it in one place (4.23)."""
+    """The footer gives the box office's details from the venue settings,
+    so a venue changes them in one place (4.23)."""
 
     def test_the_footer_phone_comes_from_the_settings(self):
         VenueSettings.objects.filter(pk=1).update(phone='01632 960 999')
         response = self.client.get(reverse('screenings:screening_list'))
         self.assertContains(response, '<a href="tel:01632960999">'
                                       '01632 960 999</a>', html=True)
+
+    def test_it_gives_the_hours_and_address_once_they_are_set(self):
+        url = reverse('screenings:screening_list')
+        before = self.client.get(url)
+        self.assertNotContains(before, 'Opening hours')
+        self.assertNotContains(before, '<address')
+        VenueSettings.objects.filter(pk=1).update(
+            opening_hours='Daily from 11:00\nto the last film',
+            address='1 Example Street\nSampleton',
+        )
+        after = self.client.get(url)
+        self.assertContains(after, 'Daily from 11:00<br>to the last film')
+        self.assertContains(after, '1 Example Street<br>Sampleton')
 
 
 class PrivacyPageTests(TestCase):
@@ -315,6 +328,7 @@ class StylesheetTests(TestCase):
             for status in ('success', 'warning', 'danger', 'info')
         ]
         pairs += [('color.text', 'color.masthead'),
+                  ('color.text-muted', 'color.masthead'),
                   ('color.link', 'color.masthead')]
         self.assert_contrast(pairs, 4.5)
 

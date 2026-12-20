@@ -1,0 +1,27 @@
+/* The foot of every page, on the same near-black as the header. */
+.site-footer {
+  background-color: var(--color-masthead);
+  border-block-start: 1px solid var(--color-border);
+  font-size: var(--text-small);
+}
+
+/* Hours or an address can run to several lines, so they line up by the
+   first. */
+.site-footer__details {
+  --cluster-align: baseline;
+  --cluster-space: var(--space-2xs) var(--space-l);
+}
+
+.site-footer address {
+  font-style: normal;
+}
+
+/* A thumb needs more than a line of small text to land on. */
+.site-footer a {
+  display: inline-block;
+  padding-block: var(--space-3xs);
+}
+
+.site-footer__note {
+  color: var(--color-text-muted);
+}

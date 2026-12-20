@@ -3,4 +3,12 @@
    phone. */
 body {
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100dvh;
+}
+
+/* A short page still has its footer at the bottom of the screen. */
+main {
+  flex-grow: 1;
 }

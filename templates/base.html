@@ -66,11 +66,15 @@
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="region" data-size="small">
+  <footer class="site-footer region" data-size="small">
     <div class="wrapper flow">
-      <p>Phone <a href="tel:{{ venue.phone|cut:' ' }}">{{ venue.phone }}</a></p>
-      <p><a href="{% url 'privacy' %}">Privacy</a></p>
-      <p>Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.</p>
+      <div class="cluster site-footer__details">
+        <p>Box office <a href="tel:{{ venue.phone|cut:' ' }}">{{ venue.phone }}</a></p>
+        {% if venue.opening_hours %}<p>Opening hours: {{ venue.opening_hours|linebreaksbr }}</p>{% endif %}
+        {% if venue.address %}<address>{{ venue.address|linebreaksbr }}</address>{% endif %}
+        <p><a href="{% url 'privacy' %}">Privacy</a></p>
+      </div>
+      <p class="site-footer__note">Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.</p>
     </div>
   </footer>
 </body>
