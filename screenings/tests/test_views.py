@@ -64,6 +64,12 @@ class WhatsOnPageTests(TestCase):
             self.response.content.decode(),
         )
 
+    def test_the_day_heading_has_a_section_rule(self):
+        self.assertContains(
+            self.response,
+            '<div class="heading-rule" data-variant="section">',
+        )
+
     def test_header_is_a_looseleaf_navbar(self):
         """Its links wrap on a phone instead of hiding behind a button
         (docs/ux_design.md, Skeleton)."""

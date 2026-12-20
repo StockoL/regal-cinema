@@ -12,7 +12,10 @@
 
   {% include 'screenings/_day_strip.html' %}
 
-  <h2>{{ day|date:"l j F" }}</h2>
+  <div class="heading-rule" data-variant="section">
+    <h2>{{ day|date:"l j F" }}</h2>
+    <span class="heading-rule__line" aria-hidden="true"></span>
+  </div>
 
   {% if listings %}
     <ul class="grid film-grid" role="list">

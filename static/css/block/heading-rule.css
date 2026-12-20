@@ -52,7 +52,16 @@
 }
 
 /* A section's rule starts with the diamond and runs on to the end,
-   fading from brass into the green. */
+   fading from brass into the green. Its heading is a step smaller than
+   LooseLeaf's h2, so it never competes with the page's own. */
+.heading-rule[data-variant="section"] {
+  gap: var(--space-2xs);
+}
+
+.heading-rule[data-variant="section"] > :first-child {
+  font-size: var(--heading-3);
+}
+
 .heading-rule[data-variant="section"] .heading-rule__line {
   max-inline-size: none;
   background-image: linear-gradient(
