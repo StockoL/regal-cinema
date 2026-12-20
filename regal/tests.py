@@ -102,7 +102,7 @@ class NoticeTests(TestCase):
         for level, status, word, role in levels:
             with self.subTest(status=status):
                 html = render_to_string('_messages.html', {
-                    'messages': [Message(level, 'Approved RGL-7KQ4M.')],
+                    'messages': [Message(level, 'Online sales are on.')],
                 })
                 self.assertIn(
                     f'class="alert flow" data-status="{status}" '
@@ -111,7 +111,7 @@ class NoticeTests(TestCase):
                 self.assertInHTML(
                     f'<p class="alert__status">{word}</p>', html
                 )
-                self.assertIn('Approved RGL-7KQ4M.', html)
+                self.assertIn('Online sales are on.', html)
                 self.assertIn('class="alert__close"', html)
 
     def test_every_page_uses_the_sites_messages(self):

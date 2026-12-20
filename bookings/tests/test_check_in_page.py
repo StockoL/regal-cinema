@@ -63,7 +63,8 @@ class CheckInPageTests(TestCase):
         response = self.client.post(self.check_in_url, follow=True)
         self.assertRedirects(response,
                              f'{self.url}?q={self.booking.reference}')
-        self.assertContains(response, f'Checked in {self.booking.reference}')
+        self.assertContains(response, 'Checked in <span class="nowrap">'
+                                      f'{self.booking.reference}</span>')
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.checked_in_by, self.staff)
 
