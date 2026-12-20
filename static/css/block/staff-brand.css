@@ -19,3 +19,29 @@
   font-weight: var(--weight-medium);
   letter-spacing: normal;
 }
+
+/* On a phone "Log out" stays beside the logo. Its padding runs into the
+   page's margin, so the words line up with the edge of the page. */
+@container navbar (width < 45rem) {
+  .staff-brand + form {
+    margin-inline-end: calc(-1 * var(--space-2xs));
+  }
+
+  .staff-brand + form .button {
+    padding-inline: var(--space-2xs);
+  }
+}
+
+@container navbar (width < 22.5rem) {
+  .staff-brand {
+    gap: var(--space-2xs);
+  }
+
+  .staff-brand img {
+    inline-size: 7rem;
+  }
+
+  .staff-brand__area {
+    padding-inline-start: var(--space-2xs);
+  }
+}

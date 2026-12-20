@@ -67,12 +67,19 @@
   .navbar__menu {
     display: flex;
     flex-direction: row;
-    flex-basis: 100%;
+    flex-basis: calc(100% + 2 * var(--space-2xs));
     padding-block-start: 0;
-    margin-inline-start: calc(-1 * var(--space-2xs));
+    margin-inline: calc(-1 * var(--space-2xs));
   }
 
   .navbar__menu :is(.navbar__link, .button) {
     padding-inline: var(--space-2xs);
+  }
+}
+
+/* The narrowest phones: small enough text to keep the menu on one row. */
+@container navbar (width < 22.5rem) {
+  .navbar__menu :is(.navbar__link, .button) {
+    font-size: var(--step--1);
   }
 }
