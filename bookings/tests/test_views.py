@@ -1,5 +1,5 @@
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -59,6 +59,17 @@ class ScreeningSeatsPageTests(TestCase):
         response = self.get(make_future_screening())
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Nosferatu')
+
+    def test_the_way_back_goes_to_the_films_times_that_day(self):
+        # Just after midnight in summer, so the day in London isn't the
+        # day in UTC.
+        screening = make_future_screening(
+            date_time=datetime(2027, 6, 10, 23, 30, tzinfo=UTC)
+        )
+        film_page = reverse('screenings:film_detail',
+                            args=[screening.film.slug])
+        self.assertContains(self.get(screening),
+                            f'<a href="{film_page}?date=2027-06-11">')
 
     def test_a_private_screening_is_not_found(self):
         """Journey 1, "Private screenings hidden"."""
