@@ -1,6 +1,6 @@
 # How the look was designed
 
-This page covers the visual design pass in December 2026 that gave the site its green, ivory and gold look: what I decided, why, and how each decision shows in the site. I directed it at every stage and used ChatGPT to produce the options, the mock-ups and the artwork. The finished look is summed up in the [Surface section of the UX design strategy](ux_design.md#v-surface).
+This page covers the visual design pass in December 2026 that gave the site its green, ivory and gold look: what I decided, why, and how each decision shows in the site. I directed it at every stage and used ChatGPT to produce the options, the mock-ups and the artwork. Once it was live I refined it, which is covered in [Refining the finish](#refining-the-finish) and [Placing the insignia](#placing-the-insignia). The finished look is summed up in the [Surface section of the UX design strategy](ux_design.md#v-surface).
 
 The quotes are my own messages from the design conversation. I've picked the ones that changed something, so this isn't a full transcript. The mock-ups are ChatGPT's images, with made-up films and times, and are labelled to keep them apart from screenshots of the site.
 
@@ -96,18 +96,65 @@ _Mock-up: the corner before and after it was redrawn._
 
 **In the site:** this frame isn't used yet. It's waiting for gift vouchers, the first thing grand enough to need it.
 
+## Refining the finish
+
+With the look live, I put What's on beside the approved mock-up and the design system and went through them point by point. The layout was right, but the page read as LooseLeaf's dark theme in Regal's colours rather than the picture house in the mock-up: a flat green page, flat panels, underlined titles, and headings that all seemed equally important. I treated it as a refinement, not a new design. LooseLeaf stayed the base, the changes went in as Regal tokens and blocks, and I did What's on first so I could judge it before changing any other page.
+
+<img src="screenshots/new-look/whats-on-desktop.png" alt="What's on before the refinement: a flat green page, the full logo in a tall black header, underlined gold film titles and filled time buttons" width="400"> <img src="screenshots/refinement/whats-on-desktop.png" alt="What's on after the refinement: lamplight over the green, the insignia in a shorter header with a brass line under it, a champagne heading with a brass rule and diamond, and lit film cards with ivory titles and rating marks" width="400">
+
+_Screenshots: What's on before and after, with test data. Every film shows the house picture here, as it would with no poster._
+
+**In the site:**
+
+- The page is lit from the top left and darkens towards the edges. The header runs from green to ink with a brass line along its foot, and the footer closes the page in ink under a fine gold line. The gradients are tokens in [`material.css`](../static/css/global/material.css), and a test checks that text keeps a contrast of 4.5:1 on every colour they pass through.
+- Film cards and the day buttons are lit panels with a faint highlight along the top edge. Posters have a hairline edge, so a dark poster doesn't sink into its card.
+- "What's on" is in champagne, with a brass rule ending in a diamond. The day's heading is a step smaller with a rule of its own, so the two don't compete. On a narrow screen the rules shorten rather than push the headings, and high-contrast mode and printing leave them out.
+- Film titles are ivory at the design system's film-title size and aren't underlined until you point at the card. The browser never hyphenates them, because a hyphen the title doesn't have misspells it. On the smallest phones the poster is a little narrower, so a long word in a title fits whole.
+- The rating is a square certificate mark beside the title, and the running time is smaller and muted. On wider screens the times line up across each row, however long the titles are.
+- A time you can book is lit and turns brass under the pointer. One you can't book has a dashed outline as well as its words.
+- Menu links are regular weight, and only the current page's link is medium.
+
+Reviewing the page at six widths, in high-contrast mode and by keyboard, I found five smaller things to fix:
+
+- The dark backing behind the current menu link was a flat tile, which showed as a dark box on a phone. It now sits only under the brightest part of the light and fades into the header. A test checks the gold text against every point of the light, and the lowest is 4.69:1, the same as before.
+- Keyboard focus on a long title traced it line by line, a jagged shape over four lines on a phone. The card is the link, so focus now rings the whole card, and the title turns gold and underlined.
+- In high-contrast mode the chosen day looked like every other day. It now takes the system's selection colours.
+- On a phone there was more space between the short header and the heading than the page needed, so the first section starts a step closer.
+- In a light high-contrast theme the brass logo was faint on white, so the site switches to the black versions of the same drawings there.
+
+<img src="screenshots/refinement/focus-phone.png" alt="A film card in keyboard focus on a phone: one gold ring around the whole card, and the four-line title in gold and underlined" width="260"> <img src="screenshots/refinement/high-contrast-light-phone.png" alt="What's on in a light high-contrast theme: the name in black, and the chosen day filled in the system's selection colour" width="260"> <img src="screenshots/refinement/high-contrast-dark-phone.png" alt="What's on in a dark high-contrast theme: the brass name on black, and the chosen day filled in the system's selection colour" width="260">
+
+## Placing the insignia
+
+The mock-up has the full insignia in the header. The first version of the site did too, on What's on, but at its full 320 pixels it made the header 246 pixels tall, a third of a laptop screen, so I moved every page to the smaller lockup. That fixed the height but left What's on without its emblem. I tried four arrangements on the live page:
+
+1. The lockup in the header, with the full insignia beside "What's on" from 1280 pixels up. That put two full logos on one screen.
+2. The name alone in the header on What's on, with the insignia at 320 pixels beside the heading. The header drops to 93 pixels.
+3. The insignia centred in the footer of every page. It's tidy, but it's below the fold, so it does nothing for the programme.
+4. The original arrangement, insignia on the left and menu on the right, with the insignia smaller.
+
+<img src="screenshots/refinement/masthead-option-2.png" alt="Option 2: the name alone in a short header, and the full insignia to the right of the What's on heading and the days" width="400"> <img src="screenshots/refinement/masthead-option-4.png" alt="Option 4: the full insignia at 240 pixels on the left of the header and the menu on the right" width="400">
+
+_Screenshots: option 2, mocked up by changing the live page in the browser, and option 4 as built._
+
+Option 2 gave the shortest header, but the insignia beside the heading looked like a separate decoration, and with the name above it the identity appeared twice. The original problem had been the header's height, not where the insignia sat, so I chose option 4.
+
+**In the site:** What's on has the full insignia at 240 pixels, with the header's padding trimmed, so the header is 175 pixels rather than 246. The logo guidelines give 320 pixels as the insignia's usual width. Going below that is deliberate: at 240 "CINEMA" is still readable, finest on an ordinary screen and sharp on a high-density one, and it's the only size that keeps the original arrangement without the height. Other pages keep the lockup and phones the name alone, so the logo still steps down with the space. The menu wraps beside the insignia rather than under it, so the links still to come, such as membership and gift vouchers, won't add a row beneath it.
+
 ## Where the site differs from the mock-ups
 
 - On a phone, the poster sits beside the film's details, as in the [wireframes](wireframes.md). The mock-up's tall cards are for wider screens.
 - The mock-up's film cards sit in a row that scrolls sideways. In the site they wrap onto new rows, so no film is hidden off the edge.
-- The mock-up has the full emblem in the header, and at first so did What's on on a wide screen. Once it was live, the emblem made the header a third of a laptop screen and twice the height it was on every other page, so the header now uses the smaller lockup everywhere.
+- The mock-up has the full emblem in the header at 320 pixels. At that size it made the header a third of a laptop screen, so What's on has it at 240 pixels and every other page has the lockup. [Placing the insignia](#placing-the-insignia) covers the options I compared.
+- The mock-up's current menu link sits on a flat dark tile under its light. In the site the dark part fades into the header, so on a phone it doesn't show as a box. The gold text keeps the same contrast.
+- On the smallest phones the poster is a little narrower than in the wireframes, so a long word in a film's title isn't split.
 - The mock-up shows menu links and a discounted row for parts of the site that aren't built yet. They'll appear when there's something behind them.
 
 ## What ChatGPT produced
 
 ChatGPT drew these files to my direction, and they're used in the site:
 
-- the logo in its three forms, in [`static/img/brand/`](../static/img/brand/)
+- the logo in its three forms, in brass and in black for light high-contrast themes, in [`static/img/brand/`](../static/img/brand/)
 - the browser and phone icons, in [`static/img/icons/`](../static/img/icons/)
 - the stepped corners on the film cards, in [`static/img/frames/`](../static/img/frames/)
 - the picture for a film with no poster, [`poster-unavailable.webp`](../static/img/poster-unavailable.webp)
