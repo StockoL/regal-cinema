@@ -164,6 +164,7 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 - [LooseLeaf UI](https://github.com/StockoL/looseleaf-ui) is my own design system, a separate MIT-licensed project installed from PyPI as `django-looseleaf`. Its stylesheet, scripts and templates aren't copied into this repository. The Regal theme in [`static/theme/`](static/theme/) is compiled from [`design-tokens.json`](static/theme/design-tokens.json) with LooseLeaf's command-line tool.
 - LooseLeaf's fluid type and space scales are generated with [Utopia](https://utopia.fyi), by James Gilyead and Trys Mudford. The Regal theme sets body text from 18px to 20px.
+- The fonts are [Jost](https://github.com/indestructible-type/Jost), by the Jost Project Authors, and [Josefin Sans](https://github.com/ThomasJockin/JosefinSansFont-master), by the Josefin Sans Project Authors. Both are under the SIL Open Font License 1.1, and each licence sits beside its font in [`static/fonts/`](static/fonts/). Jost is cut down to Latin letters, and Josefin Sans is unaltered apart from compression.
 
 ### Repository layout
 
