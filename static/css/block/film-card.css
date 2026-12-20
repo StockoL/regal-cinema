@@ -39,6 +39,13 @@
   line-height: 1.2;
 }
 
+.film-card__head {
+  display: flex;
+  align-items: first baseline;
+  justify-content: space-between;
+  gap: var(--space-2xs);
+}
+
 .film-card__link {
   color: var(--color-text);
   text-decoration: none;

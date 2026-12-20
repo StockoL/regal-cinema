@@ -168,6 +168,16 @@ class WhatsOnByDateTests(TestCase):
         self.assertContains(response, 'Paddington')
         self.assertNotContains(response, 'Nosferatu')
 
+    def test_each_film_says_its_rating(self):
+        """Beside the title, read out as "Rated 15"."""
+        self.schedule(self.nosferatu, self.today, 20)
+        self.assertContains(
+            self.get(),
+            '<span class="rating"><span class="visually-hidden">Rated '
+            '</span>15</span>',
+            html=True,
+        )
+
     def test_screenings_are_grouped_under_their_film(self):
         self.schedule(self.nosferatu, self.today, 14)
         self.schedule(self.nosferatu, self.today, 20)
