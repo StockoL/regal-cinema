@@ -20,6 +20,8 @@
   --regal-panel-fill:
     linear-gradient(151deg, #1d493c 0%, #12372e 34%, #0c2d26 77%, #092820 100%);
   --regal-panel-highlight: inset 0 1px 0 rgb(228 197 139 / 0.2);
+  /* A small control on the page, such as a day to choose. */
+  --regal-control-fill: linear-gradient(155deg, #224c3f, #0e332a);
   /* Warm champagne brass for rules: bright in the middle, gone at the
      ends. The edge colour is the frames' champagne. */
   --regal-brass-edge: #9d7e49;

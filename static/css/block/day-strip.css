@@ -23,6 +23,23 @@
   font-weight: var(--weight-medium);
 }
 
+:root:not([data-area="staff"]) .day-strip .button[data-variant="secondary"] {
+  background-image: var(--regal-control-fill);
+  box-shadow: var(--regal-panel-highlight);
+}
+
+@media (hover: hover) {
+  :root:not([data-area="staff"]) .day-strip .button[data-variant="secondary"]:hover {
+    background-image: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :root:not([data-area="staff"]) .day-strip .button[data-variant="secondary"] {
+    background-image: none;
+  }
+}
+
 .day-strip__date {
   font-size: var(--text-small);
   font-weight: var(--weight-regular);

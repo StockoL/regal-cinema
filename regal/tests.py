@@ -504,7 +504,7 @@ class StylesheetTests(TestCase):
         they pass through."""
         css = read_css('global/material.css')
         for fill in ('page-fill', 'page-fill-compact', 'masthead-fill',
-                     'panel-fill'):
+                     'panel-fill', 'control-fill'):
             value = re.search(rf'--regal-{fill}:(.*?);', css, re.S)[1]
             stops = re.findall('#[0-9a-f]{6}', value)
             self.assertGreater(len(stops), 1)
