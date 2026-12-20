@@ -5,6 +5,7 @@
 
 {% block content %}
 <article class="wrapper region flow">
+  <p><a href="{% url 'screenings:screening_list' %}?date={{ day|date:'Y-m-d' }}"><span aria-hidden="true">← </span>What's on</a></p>
   <h1>{{ film.title }}</h1>
 
   <ul class="cluster" role="list">

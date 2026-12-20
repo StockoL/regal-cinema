@@ -181,6 +181,14 @@ class FilmShowtimesTests(TestCase):
                       args=[response.context['screenings'][0].pk])
         self.assertContains(response, f'<a class="showtime" href="{url}">')
 
+    def test_the_way_back_keeps_the_chosen_day(self):
+        tomorrow = self.today + timedelta(days=1)
+        home = reverse('screenings:screening_list')
+        self.assertContains(
+            self.get(tomorrow),
+            f'<a href="{home}?date={tomorrow.isoformat()}">',
+        )
+
     def test_hidden_screenings_are_left_out(self):
         self.schedule(self.film, self.today, 11, is_private=True)
         self.schedule(self.film, self.today, 20,
