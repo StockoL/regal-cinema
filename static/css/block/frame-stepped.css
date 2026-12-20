@@ -8,6 +8,13 @@
   border-color: var(--color-accent);
 }
 
+/* On the public pages the panel is lit from its top left corner, with a
+   faint brass catch-light along the top. */
+:root:not([data-area="staff"]) [data-frame="stepped"] {
+  background-image: var(--regal-panel-fill);
+  box-shadow: var(--regal-panel-highlight), var(--shadow-raised);
+}
+
 [data-frame="stepped"]::before {
   content: "";
   position: absolute;
@@ -21,5 +28,9 @@
 @media print, (forced-colors: active) {
   [data-frame="stepped"]::before {
     content: none;
+  }
+
+  :root:not([data-area="staff"]) [data-frame="stepped"] {
+    background-image: none;
   }
 }

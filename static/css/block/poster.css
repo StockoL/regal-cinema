@@ -5,4 +5,8 @@
   aspect-ratio: 2 / 3;
   object-fit: cover;
   background-color: var(--color-surface-sunken);
+  /* A hairline of gold just inside the edge, so a dark poster doesn't
+     melt into the panel. It's drawn over the picture, never round it. */
+  outline: 1px solid rgb(234 197 132 / 0.14);
+  outline-offset: -1px;
 }

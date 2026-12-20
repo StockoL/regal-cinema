@@ -546,6 +546,12 @@ class StylesheetTests(TestCase):
                     contrast_ratio(tokens.get(text), peak), 4.5
                 )
 
+    def test_film_cards_and_dialogs_are_lit_panels(self):
+        """Frame B on the public pages gets the panel gradient, whose
+        stops are held to 4.5:1 above."""
+        self.assertIn('background-image: var(--regal-panel-fill)',
+                      read_css('block/frame-stepped.css'))
+
     def test_controls_are_outlined_in_the_stronger_border(self):
         """The quiet border is for dividing lines. On a panel it's under
         the 3:1 that a text box or button needs (4.17)."""
