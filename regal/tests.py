@@ -515,6 +515,17 @@ class StylesheetTests(TestCase):
                             contrast_ratio(tokens.get(text), stop), 4.5
                         )
 
+    def test_public_pages_are_lit_and_staff_pages_stay_flat(self):
+        """Staff work in the pages for a whole shift, so they keep the
+        quieter, flat greens (docs/ux_design.md)."""
+        css = read_css('global/page.css')
+        for fill in ('page-fill', 'page-fill-compact'):
+            with self.subTest(fill=fill):
+                self.assertRegex(css, (
+                    r':root:not\(\[data-area="staff"\]\) body \{\s*'
+                    rf'background-image: var\(--regal-{fill}\);'
+                ))
+
     def test_controls_are_outlined_in_the_stronger_border(self):
         """The quiet border is for dividing lines. On a panel it's under
         the 3:1 that a text box or button needs (4.17)."""
