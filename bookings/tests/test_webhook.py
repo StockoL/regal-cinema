@@ -1,4 +1,5 @@
 import json
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -82,6 +83,22 @@ class WebhookTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(StripeEvent.objects.count(), 1)
         self.assertEqual(self.booking.seats.count(), 1)
+
+    def test_a_failed_confirmation_saves_nothing(self):
+        """Named in the testing doc's failure modes (4.32). The last
+        step fails after the seats are sold and the booking marked paid,
+        so all of it has to be undone, and Stripe's next try works."""
+        with mock.patch('bookings.services.queue_booking_confirmation',
+                        side_effect=RuntimeError('Failed halfway')):
+            with self.assertRaises(RuntimeError):
+                self.send(completed('cs_fake_1'))
+        self.assertEqual(self.status(), Booking.Status.PENDING)
+        self.assertIsNone(self.booking.stripe_payment_intent_id)
+        self.assertEqual(self.booking.seats.count(), 0)
+        self.assertEqual(self.booking.holds.count(), 1)
+        self.assertFalse(StripeEvent.objects.exists())
+        self.send(completed('cs_fake_1'))
+        self.assertEqual(self.status(), Booking.Status.PAID)
 
     def test_a_forged_webhook_is_refused(self):
         response = self.send(completed('cs_fake_1'), signature='forged')
