@@ -93,6 +93,16 @@
   }
 }
 
+/* The menu takes the rest of the row and wraps its own links, so more
+   links push it to a second line beside the logo instead of beneath
+   it. */
+@container navbar (width >= 45rem) {
+  .navbar__menu {
+    flex: 1 1 18rem;
+    justify-content: flex-end;
+  }
+}
+
 @container navbar (width < 45rem) {
   .navbar__menu {
     display: flex;

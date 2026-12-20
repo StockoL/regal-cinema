@@ -546,6 +546,16 @@ class StylesheetTests(TestCase):
                     contrast_ratio(tokens.get(text), peak), 4.5
                 )
 
+    def test_the_menu_wraps_beside_the_logo_not_under_it(self):
+        """More links later (membership, gift vouchers) wrap within the
+        menu, so the header grows by a line rather than the menu
+        dropping beneath the insignia."""
+        self.assertRegex(read_css('block/masthead.css'), (
+            r'@container navbar \(width >= 45rem\) \{\s*'
+            r'\.navbar__menu \{\s*flex: 1 1 \d+rem;\s*'
+            r'justify-content: flex-end;'
+        ))
+
     def test_film_cards_and_dialogs_are_lit_panels(self):
         """Frame B on the public pages gets the panel gradient, whose
         stops are held to 4.5:1 above."""
