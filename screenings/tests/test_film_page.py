@@ -177,6 +177,9 @@ class FilmShowtimesTests(TestCase):
         self.assertEqual(response.context['day'], tomorrow)
         self.assertEqual(len(response.context['screenings']), 1)
         self.assertContains(response, 'Captioned')
+        url = reverse('bookings:screening_seats',
+                      args=[response.context['screenings'][0].pk])
+        self.assertContains(response, f'<a class="showtime" href="{url}">')
 
     def test_hidden_screenings_are_left_out(self):
         self.schedule(self.film, self.today, 11, is_private=True)

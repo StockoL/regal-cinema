@@ -48,10 +48,8 @@
         {% for screening in screenings %}
           <li class="card">
             <div class="card__body cluster">
-              <time datetime="{{ screening.date_time|date:'c' }}">{{ screening.date_time|time:"H:i" }}</time>
+              {% include 'screenings/_showtime.html' %}
               <span>{{ screening.ticket_class }}. {{ screening.screen }}.</span>
-              {% if screening.has_captions %}<span class="badge">Captioned</span>{% endif %}
-              {% if screening.has_audio_description %}<span class="badge">Audio described</span>{% endif %}
             </div>
           </li>
         {% endfor %}

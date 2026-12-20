@@ -1,7 +1,9 @@
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -12,8 +14,14 @@ from screenings.models import (
     SeatingLayout,
     TicketClass,
 )
+from venue.models import VenueSettings
 
 LONDON = ZoneInfo('Europe/London')
+
+
+def seats_link(screening):
+    url = reverse('bookings:screening_seats', args=[screening.pk])
+    return f'<a class="showtime" href="{url}">'
 
 
 class WhatsOnPageTests(TestCase):
@@ -191,6 +199,38 @@ class WhatsOnByDateTests(TestCase):
         response = self.get()
         self.assertContains(response, 'Captioned')
         self.assertContains(response, 'Audio described')
+
+    def test_a_time_links_to_choosing_its_seats(self):
+        tomorrow = self.today + timedelta(days=1)
+        screening = self.schedule(self.nosferatu, tomorrow, 20)
+        self.assertContains(self.get(tomorrow), seats_link(screening))
+
+    def test_a_time_that_cant_be_booked_online_says_why(self):
+        """Journey 2, "Sales closed", and 4.23 for a pause."""
+        tomorrow = self.today + timedelta(days=1)
+        screening = self.schedule(self.nosferatu, tomorrow, 20)
+        for reason, settings in (
+            # Three days, so tomorrow's screening is past its cut-off.
+            ('Sales closed', {'online_sales_close_minutes': 3 * 24 * 60}),
+            ('Sales paused', {'online_sales_close_minutes': 0,
+                              'online_sales_paused': True}),
+        ):
+            VenueSettings.objects.filter(pk=1).update(**settings)
+            with self.subTest(reason=reason):
+                response = self.get(tomorrow)
+                self.assertContains(response, reason)
+                self.assertContains(response, '>20:00</time>')
+                self.assertNotContains(response, seats_link(screening))
+
+    def test_more_times_make_no_more_queries(self):
+        tomorrow = self.today + timedelta(days=1)
+        self.schedule(self.nosferatu, tomorrow, 11)
+        with CaptureQueriesContext(connection) as one:
+            self.get(tomorrow)
+        for hour in (14, 17, 20):
+            self.schedule(self.nosferatu, tomorrow, hour)
+        with self.assertNumQueries(len(one)):
+            self.get(tomorrow)
 
     def test_the_day_strip_offers_a_week_and_marks_the_chosen_day(self):
         response = self.get(self.today + timedelta(days=2))
