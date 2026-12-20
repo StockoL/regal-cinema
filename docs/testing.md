@@ -36,7 +36,7 @@ I'm building test-first. For each journey step I write a test from its Given/Whe
 
 | Check | What I used | What it found on 20 December | Resolved? |
 | ----- | ----------- | ---------------------------- | --------- |
-| Automated tests | `python manage.py test` (Django's test runner, with the fake payment provider swapped in by `regal.test_runner`) | 848 tests, all passing, at `60ef7fe` ([section 4](#4-automated-tests)) | Nothing to resolve |
+| Automated tests | `python manage.py test` (Django's test runner, with the fake payment provider swapped in by `regal.test_runner`) | 850 tests, all passing, at `3398fc5` ([section 4](#4-automated-tests)) | Nothing to resolve |
 | Deployment settings | `python manage.py check --deploy` with `DEBUG` off and Render's host name | Two warnings: HSTS isn't set for every subdomain, and the site isn't on the browsers' HSTS preload list. One check is silenced on purpose, `security.W008`, Django's own HTTPS redirect, because Render redirects plain HTTP to HTTPS itself ([dev log, 25 October](development_log.md#25-october-2026-first-deploy)) | Both warnings left as they are on purpose: the site is on `onrender.com`, which Render shares between all its customers, so its subdomains aren't mine to make promises about ([dev log, 9 November](development_log.md#9-november-2026-deploying-the-accounts-and-a-500)). The error reported at the first deploy, the console email backend, went with the email setup on 9 November |
 | Migrations | `python manage.py makemigrations --check --dry-run` | No changes detected | Nothing to resolve |
 | Leftover debugging | `git grep` for `print(`, `breakpoint(`, `pdb`, `TODO` and `FIXME` in the Python, JavaScript and templates, outside migrations | None | Nothing to resolve |
@@ -89,7 +89,7 @@ All four are inside the budget. Two things these numbers don't show:
 
 ## 4. Automated tests
 
-The suite has 848 tests, run on 20 December 2026 at `60ef7fe`; all passed. The test runner swaps in the fake payment provider whatever the environment says, so the suite never calls Stripe, and a test checks that it does. The two concurrency tests open two real database connections, which is one reason the project runs on PostgreSQL even on my own machine ([dev log, 9 November](development_log.md#9-november-2026-the-double-booking-spike)).
+The suite has 850 tests, run on 20 December 2026 at `3398fc5`; all passed. The test runner swaps in the fake payment provider whatever the environment says, so the suite never calls Stripe, and a test checks that it does. The two concurrency tests open two real database connections, which is one reason the project runs on PostgreSQL even on my own machine ([dev log, 9 November](development_log.md#9-november-2026-the-double-booking-spike)).
 
 | File | Tests | What it covers |
 | ---- | ----- | -------------- |
@@ -104,10 +104,10 @@ The suite has 848 tests, run on 20 December 2026 at `60ef7fe`; all passed. The t
 | `bookings/tests/test_attention.py` | 31 | The needs-attention page: which payments, emails, refunds, disputes and second payments are listed and for how long, sending an email again, trying a refund again, the permissions for each, and the count on the staff home |
 | `bookings/tests/test_basket.py` | 13 | The booking rules: a seat needed, the venue's limit on tickets, children and infants with a ticket that doesn't need an adult, no cap on infants, no infants on a 15 film, and companions with a full-price ticket and never outnumbering them |
 | `bookings/tests/test_bookings.py` | 15 | A new booking, its phone-readable reference without 0, O, 1, I or L, one Checkout Session per booking, the deletion policy, a pending booking's holds, the Stripe fee, the check-in fields and when a dispute is open |
-| `bookings/tests/test_cancellation_queue.py` | 11 | The staff queue of cancellation requests: what staff see, approving and declining with a note, recent decisions, and who may use it |
+| `bookings/tests/test_cancellation_queue.py` | 12 | The staff queue of cancellation requests: what staff see, approving and declining with a note, recent decisions, references kept on one line, and who may use it |
 | `bookings/tests/test_cancellations.py` | 30 | Asking for a cancellation outside the cutoff and being sent to the phone inside it, declining, and approving, with the voucher, the fee, the released seats, the emails and the audit entry, and headings that never skip a level |
 | `bookings/tests/test_check_in.py` | 4 | Checking a party in once, only when paid, with who and when recorded and logged |
-| `bookings/tests/test_check_in_page.py` | 13 | The check-in page: what the door sees, proof reminders, a disputed booking flagged, searches that find nothing, and the permissions |
+| `bookings/tests/test_check_in_page.py` | 14 | The check-in page: what the door sees, a reference kept on one line, proof reminders, a disputed booking flagged, searches that find nothing, and the permissions |
 | `bookings/tests/test_check_with_stripe.py` | 9 | Check with Stripe: a paid, unpaid, too recent or already settled session, seats lost by then, and Stripe out of reach |
 | `bookings/tests/test_concurrency.py` | 2 | Two customers holding the same seat at the same instant, and a seat taken between the check and the insert |
 | `bookings/tests/test_confirmation_email.py` | 5 | The confirmation email: its contents, sent once through the outbox, and a booking that stands when it can't be sent |
@@ -385,6 +385,7 @@ Taken from the commit history and the development log. Each was found while buil
 | `76c6af6` | Request a cancellation went from its main heading to a third-level one, so a screen reader user moving by heading would think something was missing. Found by the HTML checker. `test_the_headings_go_down_a_level_at_a_time` |
 | `a4b86f7` | No page had a description for search engines, so Lighthouse gave SEO 91. `test_it_describes_the_site_for_search_engines` and `test_its_search_description_is_its_own` |
 | `6d0f4ba` | An address that didn't exist showed Django's bare "Not Found", with no menu and nothing to press, and axe found no landmarks on it. `test_it_offers_a_way_back_to_whats_on` |
+| `d8951a9`, `3398fc5` | A check-in result and the cancellation requests page could still break a reference at its hyphen. Found by checking every page that shows one. `test_a_reference_stays_on_one_line` on each |
 | `1f6d2c2` | The database driver waited up to 130 seconds for a database it couldn't reach, but the server stops a request at 30, so the error page would never have shown. Found while writing that page. `test_an_unreachable_database_is_given_up_on_in_time` |
 
 ### The overlap bug in full
@@ -405,7 +406,6 @@ Limitations I've accepted, or that wait for a later phase, as opposed to things 
 
 | Issue | Effect | Why it's not fixed yet |
 | ----- | ------ | ---------------------- |
-| A booking reference can split at its hyphen on two staff pages | On a narrow screen, a check-in result and the cancellation requests page can show RGL- at the end of one line and the rest on the next. Every customer page, the guest list, needs attention and a customer's account keep it whole | Found while checking every page that shows a reference. The same one-line fix goes on these two next |
 | A real payment hasn't been made end to end | The webhook, confirming and refunds are tested against the fake provider and signed test events, not yet against a real Stripe payment | Deferred until screenings can be created through the real flow, so the journey starts where a customer's would ([row M24](#m24)) |
 | Stripe's page offers payment methods other than cards | A customer could pay with Klarna, Revolut Pay, Amazon Pay or Link, which the refund and reconciliation design doesn't cover | Stripe's API no longer takes the methods per session; they have to be switched off in the Stripe dashboard |
 | A session that was replaced stays open at Stripe | If a customer changes their basket after pressing Pay, the old session can still be paid. The payment is matched to the booking by its reference, and refunded if the booking is already paid, but the customer is charged and refunded when they needn't be | The old session should be expired when the basket changes (4.32). That comes with changing a booking during payment |
