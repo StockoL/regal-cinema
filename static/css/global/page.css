@@ -1,0 +1,6 @@
+/* LooseLeaf's reset leaves the browser's own margin round the page, which
+   stops the header short of the screen's edges and takes 16px from a
+   phone. */
+body {
+  margin: 0;
+}
