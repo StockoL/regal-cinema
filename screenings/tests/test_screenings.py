@@ -14,7 +14,7 @@ from screenings.models import (
     SeatingLayout,
     TicketClass,
 )
-from venue.models import VenueSettings
+from venue.models import VenueSettings, get_settings
 
 LONDON = ZoneInfo('Europe/London')
 
@@ -45,6 +45,19 @@ class ScreeningTests(TestCase):
         self.assertEqual(
             screening.ends_at, self.start + timedelta(minutes=20 + 100 + 15)
         )
+
+    def test_seat_delivery_follows_the_venue_unless_overridden(self):
+        """A screening can switch seat delivery off or on (4.1, 4.3)."""
+        screening = self.schedule(self.start)
+        venue = get_settings()
+        self.assertTrue(screening.seat_delivery_on_under(venue))
+        venue.table_service_default = False
+        self.assertFalse(screening.seat_delivery_on_under(venue))
+        screening.table_service_enabled = True
+        self.assertTrue(screening.seat_delivery_on_under(venue))
+        venue.table_service_default = True
+        screening.table_service_enabled = False
+        self.assertFalse(screening.seat_delivery_on_under(venue))
 
     def test_overlap_on_the_same_screen_is_rejected(self):
         self.schedule(self.start)

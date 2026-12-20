@@ -342,6 +342,9 @@ class Screening(models.Model):
     is_private = models.BooleanField(default=False)
     has_captions = models.BooleanField(default=False)
     has_audio_description = models.BooleanField(default=False)
+    # Empty uses the venue's default. Off for one screening, such as a
+    # live event with no table service, leaves bar collection only.
+    table_service_enabled = models.BooleanField(null=True, blank=True)
 
     objects = ScreeningQuerySet.as_manager()
 
@@ -392,6 +395,14 @@ class Screening(models.Model):
             minutes=venue.online_sales_close_minutes
         )
         return timezone.now() >= cutoff
+
+    def seat_delivery_on_under(self, venue):
+        """Whether food can be brought to the seats (4.3): this
+        screening's own choice, or the venue's default when it has
+        none."""
+        if self.table_service_enabled is None:
+            return venue.table_service_default
+        return self.table_service_enabled
 
     def seats(self):
         """The screen's fixed seats plus this screening's layout, leaving
