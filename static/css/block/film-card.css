@@ -16,7 +16,9 @@
 
 .film-card .poster {
   flex: none;
-  inline-size: clamp(4.5rem, 25vw, 6rem);
+  /* Narrower on the smallest phones, which leaves room for a long word
+     in a title to fit whole. */
+  inline-size: clamp(4.5rem, 30vw - 1.5rem, 6rem);
   align-self: flex-start;
 }
 
@@ -24,12 +26,34 @@
   --flow-space: var(--space-2xs);
 
   min-inline-size: 0;
+  /* A title breaks between words. Only a word too long for the card is
+     split, and never with a hyphen the title doesn't have. */
   overflow-wrap: break-word;
-  hyphens: auto;
+}
+
+/* The title in ivory at the design system's film-title size. The whole
+   card is the link, so it's the card that answers the pointer, with
+   the title turning gold and underlined. */
+.film-card h3 {
+  font-size: var(--heading-4);
+  line-height: 1.2;
 }
 
 .film-card__link {
-  color: var(--color-link);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .film-card:hover {
+    border-color: var(--color-link);
+  }
+
+  .film-card:hover .film-card__link {
+    color: var(--color-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
 }
 
 /* The whole card opens the film's page, the poster included. */

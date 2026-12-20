@@ -552,6 +552,13 @@ class StylesheetTests(TestCase):
         self.assertIn('background-image: var(--regal-panel-fill)',
                       read_css('block/frame-stepped.css'))
 
+    def test_film_titles_are_never_hyphenated_by_the_browser(self):
+        """A long title breaks between words, and a hyphen the title
+        doesn't have would misspell it."""
+        css = read_css('block/film-card.css')
+        self.assertNotIn('hyphens', css)
+        self.assertIn('overflow-wrap: break-word', css)
+
     def test_controls_are_outlined_in_the_stronger_border(self):
         """The quiet border is for dividing lines. On a panel it's under
         the 3:1 that a text box or button needs (4.17)."""
