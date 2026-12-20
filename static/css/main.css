@@ -9,6 +9,7 @@
 @import url("global/staff.css") layer(global);
 @import url("composition/center.css") layer(compositions);
 @import url("block/account-panel.css") layer(blocks);
+@import url("block/alert.css") layer(blocks);
 @import url("block/booking.css") layer(blocks);
 @import url("block/controls.css") layer(blocks);
 @import url("block/day-strip.css") layer(blocks);

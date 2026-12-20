@@ -412,6 +412,10 @@ class StylesheetTests(TestCase):
             (f'color.status-{status}-text', f'color.status-{status}-surface')
             for status in ('success', 'warning', 'danger', 'info')
         ]
+        pairs += [
+            (f'color.status-{status}-text', 'color.surface-raised')
+            for status in ('success', 'warning', 'danger', 'info')
+        ]
         pairs += [('color.text', 'color.masthead'),
                   ('color.text-muted', 'color.masthead'),
                   ('color.link', 'color.masthead')]
@@ -436,6 +440,18 @@ class StylesheetTests(TestCase):
                     f'{outline}: var(--color-border-strong)', css
                 )
 
+    def test_notices_are_panels_with_a_line_in_their_status_colour(self):
+        """Frame A (docs/ux_design.md, Surface): the same surface and
+        edge as the panels around them, instead of a tinted fill."""
+        css = read_css('block/alert.css')
+        self.assertIn('--alert-bg: var(--color-surface-raised)', css)
+        self.assertIn('--alert-border: var(--color-border)', css)
+        for status in ('info', 'success', 'warning', 'danger'):
+            with self.subTest(status=status):
+                self.assertIn(
+                    f'--alert-line: var(--color-status-{status}-text)', css
+                )
+
     def test_edges_and_focus_stand_out_from_every_surface(self):
         """WCAG 2.1 asks 3:1 of whatever marks out a control (4.17)."""
         self.assert_contrast([
@@ -457,6 +473,8 @@ class StylesheetTests(TestCase):
                   for name in ('border-strong', 'focus')]
         pairs += [('action-text', 'action', 4.5),
                   ('action-text', 'action-hover', 4.5)]
+        pairs += [(f'status-{status}-text', 'surface-raised', 4.5)
+                  for status in ('info', 'success', 'warning', 'danger')]
         for first, second, minimum in pairs:
             with self.subTest(pair=(first, second)):
                 colours = [staff.get(name) or tokens.get(f'color.{name}')
