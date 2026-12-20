@@ -5,16 +5,16 @@
 {% block content %}
 <div class="wrapper region flow">
   <p><a href="{% url 'staff:home' %}">Staff</a></p>
-  <h1>Screenings</h1>
+  <h1 id="screenings">Screenings</h1>
   <nav class="cluster" aria-label="Day">
     <a href="?date={{ previous_day.isoformat }}">Previous day</a>
     <span>{{ day|date:"l j F Y" }}</span>
     <a href="?date={{ next_day.isoformat }}">Next day</a>
   </nav>
   {% if screenings %}
-    <div class="table-wrapper">
+    <div class="table-wrapper" role="region" aria-labelledby="screenings" tabindex="0">
     <table class="table">
-      <thead><tr><th scope="col">Time</th><th scope="col">Film</th><th scope="col">Screen</th><th scope="col">Bookings</th><th scope="col"><span class="visually-hidden">Guest list</span></th></tr></thead>
+      <thead><tr><th scope="col">Time</th><th scope="col">Film</th><th scope="col">Screen</th><th scope="col">Bookings</th><th scope="col">Guest list</th></tr></thead>
       <tbody>
         {% for screening in screenings %}
           <tr>
