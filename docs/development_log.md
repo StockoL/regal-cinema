@@ -1,6 +1,6 @@
 # 6. Development log and engineering phases
 
-The phases below are the planned build order, worked out from the dependencies between apps in [section 4](architecture.md). They aren't a commit history yet, because the build hasn't started. Each phase's `<details>` block will be filled in with the real narrative, decisions and problems as development happens, and the planned scope is what those entries get checked against. The Must steps in [section 1](user_stories.md) are the spine of the build. Should and Could steps are added once the spine works.
+The phases below are the planned build order, worked out from the dependencies between apps in [section 4](architecture.md). Each phase's `<details>` block starts with its planned scope, then has dated entries on what was built, what I decided and what went wrong, so the plan can be checked against what happened. Parts of a later phase are sometimes built early, and are logged with the work that needed them. The Must steps in [section 1](user_stories.md) are the spine of the build. Should and Could steps are added once the spine works.
 
 ## Phase 1: Foundations, auth and screenings catalogue
 
@@ -312,6 +312,28 @@ Ran 444 tests in 68.465s
 OK
 ```
 
+### 20 December 2026: when a payment goes wrong
+
+The last entry got one payment through. This one, built mostly between 20 and 24 November, covers what happens when something fails along the way (4.32): a customer who pays twice, a webhook that never comes, a refund Stripe refuses, an email that won't send.
+
+Paying twice is possible because a booking can have had more than one Stripe session. If a second payment arrives for a booking that's already settled, it's refunded against itself and the booking is left alone. Working on that turned up a worse case. A customer who pressed Pay, went back and changed their seats got a new session, but could still pay on the old one. That payment matched no booking, so the site would have kept the money with nothing to show for it. The webhook now falls back to the booking reference that every session carries.
+
+Emails are no longer sent in the middle of other work. Each is written to an outbox in the same transaction as the change it reports, and sent once that has committed, so a mail server that's down can't undo a booking. An email that fails is tried up to five times.
+
+A lost webhook is the failure I worried about most, since the customer has paid and the site doesn't know. The site can now ask Stripe directly whether a session was paid, and settles the booking through the same function the webhook uses. The booking's row is locked first, so a webhook arriving at the same moment can't confirm it a second time. Staff have a Check with Stripe button, and a scheduled job does the same for any payment that's been waiting between 10 minutes and a day.
+
+That job is one management command, `reconcile_pending`, run when cron-job.org posts to a single address with a secret token. It also sends failed refunds and emails again, fills in any Stripe fee that wasn't ready when the booking was paid, and clears out old holds and abandoned bookings. Every step is safe to run twice. A refund keeps the same idempotency key however often it's sent, so it can't pay out twice. I'll run the job about once an hour and not at the pace of the `/health/` ping, because it uses the database and Neon's free plan limits how long that can be awake each month.
+
+Whatever the job can't fix goes to a person. The needs-attention page lists payments with no word from Stripe, emails that wouldn't send, refunds that failed, open disputes, and second payments refunded in the last week. The staff home shows how many there are.
+
+<img src="screenshots/attention/attention-desktop.png" alt="The needs-attention page: two payments with a Check with Stripe button each, an unsent email with Send again, a failed refund with Try again, an open dispute and a second payment refunded, each in its own table">
+
+With real recovery in place, the admin's Mark as paid action from Phase 2 had to go. It confirmed a booking with no payment behind it and left no trace in the audit log.
+
+Every way a payment can fail that I listed in 4.32 now has a named test, in the [failure modes table](testing.md#failure-modes). The last two already passed when I wrote them, so I ran the one for a confirmation that fails halfway with the database transactions switched off, to be sure it could fail. It did.
+
+What none of this has had yet is a real payment from start to finish ([row M24](testing.md#m24)).
+
 </details>
 
 ## Phase 4: Food and drink, membership and discounts
@@ -342,6 +364,38 @@ Planned scope: priority booking logic and the greyed-out listing state (4.18); t
 <summary>Phase 6</summary>
 
 Planned scope: staff-assisted card-in-person bookings (4.14) and check-in at the door (4.2); the `staff` app (audit log, refunds, customer cancellation requests, sales dashboard per 4.9 and 4.22); the permission groups and the separate `/staff/` login (4.9, 4.12). This is last among the functional work because it depends on bookings, payments and discounts already existing.
+
+### 20 December 2026: the staff area and my account
+
+I brought this part of the phase forward, because the site could take a booking but nobody at the venue could do anything with one. In-venue booking, the sales dashboard and staff refunds are still to come.
+
+The staff area has its own login at `/staff/`, and no customer page links to it. What someone can do there depends on permissions, one for each sensitive action, and never on a role name (4.9). A venue starts with two groups, Front of House and Manager, and can change what each one holds. Those actions write an audit entry with who did it and why, in the same step as the change, so the log can't be skipped.
+
+<img src="screenshots/attention/staff-home-badge.png" alt="The staff home on a phone: links to check-in, screenings and guest lists, customer accounts, needs attention with a count of 6, cancellation requests, pausing online sales, venue settings and the admin" width="300"> <img src="screenshots/staff-area/check-in.png" alt="Check-in on a phone: the booking found by its reference, with the film, seats, ticket types, one under 2, and a button reading Check in 3 seats and 1 infant" width="300">
+
+Check-in is laid out for a phone, since it's used at the door. It finds a booking by reference or by part of an email address, and forgives small letters, spaces and a missing RGL. I left out matching look-alike characters, because a reference never contains 0, O, 1, I or L. If one of those is typed, the page says so. The guest list covers the evening when the site is down: it prints without the menu and footer, and downloads as a spreadsheet.
+
+<img src="screenshots/staff-area/guest-list.png" alt="A screening's guest list: four bookings, nine seats, one checked in, with each customer's seats and any proof to bring">
+
+A customer asks for a cancellation from My bookings, up to 24 hours before the start unless the venue sets another limit. Staff approve or decline it with a note the customer is sent. Approving releases the seats at once and issues a voucher that lasts a year, and both the customer's page and the staff one say so before anyone presses a button.
+
+<img src="screenshots/my-account/request-cancellation.png" alt="Request a cancellation on a phone: the booking, what happens next with a voucher for £16.50, an optional reason, Send request and Keep my booking" width="300"> <img src="screenshots/my-account/my-bookings.png" alt="My bookings on a phone: three confirmed bookings, a cancelled one with its voucher code, and links to download data or delete the account" width="300">
+
+<img src="screenshots/staff-area/cancellation-requests.png" alt="The staff queue: one request waiting with its reason, a note box, Approve, issue voucher and Decline, and a table of recent decisions">
+
+Whoever is on shift can pause online sales if something breaks, and has to say why. It has its own permission, so pausing doesn't mean being able to change prices. While sales are paused nobody can start a booking, but one already waiting for payment can still be paid for.
+
+<img src="screenshots/staff-area/online-sales-paused.png" alt="The staff page while sales are paused, saying what customers can still do, with a reason box and Resume online sales" width="300"> <img src="screenshots/booking/sales-paused.png" alt="What a customer sees: online sales are paused for now, with the box office number" width="300">
+
+The privacy page says what the site keeps, who else handles it and for how long (4.30). I didn't want it to promise anything the code doesn't do, so it stayed off `main` until the scheduled job enforced every period on it. A customer can download everything held about them, or delete their account. Deleting it keeps the bookings as sales figures, with no customer attached.
+
+<img src="screenshots/my-account/delete-account.png" alt="Delete my account on a phone: what goes, what stays, a link to download the data first, and a password box" width="300">
+
+Taking these pictures found more than the tests had. I measured every page at 320, 390 and 1280 pixels wide, and two staff pages scrolled sideways on a phone. My earlier fix for the same fault on the needs-attention page turned out to be wrong as well: I'd put all five scrolling wrappers around the first table, so the page stopped scrolling and looked right while four of its tables sat in the wrong section. A test now checks every table in every template. The staff page for pausing sales also said customers could still look at seats, which they can't, and I only noticed when I had pictures of both pages.
+
+Running the dependency check again for the testing doc found 11 known vulnerabilities in Django 6.1.2, all published since the check on 24 November. The update to 6.1.4 went out the same day. I'd been treating that check as done once it passed, and it needs running again before every release.
+
+The suite stands at 804 tests, all passing.
 
 ### To be completed during development
 

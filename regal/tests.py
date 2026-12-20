@@ -40,6 +40,29 @@ class HealthCheckTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+class TableTests(TestCase):
+    """On a phone a wide table scrolls by itself, never the whole page,
+    and a keyboard can reach it to scroll it (4.17)."""
+
+    def test_every_table_is_in_its_own_scrolling_region(self):
+        found = 0
+        for path in django_settings.BASE_DIR.glob('*/templates/**/*.html'):
+            html = path.read_text(encoding='utf-8')
+            for before, table in re.findall(
+                r'([^\n]*)\n\s*<table class="table">(.*?)</table>', html, re.S,
+            ):
+                found += 1
+                with self.subTest(template=path.name, table=found):
+                    self.assertRegex(before, (
+                        '<div class="table-wrapper" role="region" '
+                        'aria-labelledby="[a-z-]+" tabindex="0">'
+                    ))
+                    # Hidden text is taken out of the wrapper's flow, so
+                    # it widens the page instead.
+                    self.assertNotIn('visually-hidden', table)
+        self.assertGreater(found, 0)
+
+
 class FooterTests(TestCase):
     """The footer gives the box office number from the venue settings,
     so a venue changes it in one place (4.23)."""

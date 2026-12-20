@@ -282,9 +282,9 @@ class ChooseSeatsTests(TestCase):
 
 
 class SalesPausedSeatsTests(TestCase):
-    """While staff have paused online sales, the seats can still be
-    seen but not chosen (journey 2, "Sales paused"; architecture
-    4.23)."""
+    """While staff have paused online sales, the page gives the box
+    office number in place of the seats (journey 2, "Sales paused";
+    architecture 4.23)."""
 
     def setUp(self):
         screening = make_future_screening()

@@ -1,3 +1,5 @@
+import json
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -6,6 +8,7 @@ from django.utils import timezone
 from bookings.models import Booking
 from bookings.services import confirm_booking
 from bookings.tests import test_views
+from bookings.tests.test_webhook import completed
 from payments.fake import FakeProvider
 
 
@@ -56,6 +59,25 @@ class ConfirmingPageTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, 'refunding the £15.50 you paid')
         self.assertNotContains(response, "We're confirming your payment")
+
+    def test_a_webhook_before_the_redirect_confirms_once(self):
+        """Named in the testing doc's failure modes (4.32): Stripe's
+        message can beat the customer back to the site."""
+        FakeProvider.reset()
+        self.client.post(reverse('bookings:booking_pay',
+                                 args=[self.booking.reference]))
+        self.booking.refresh_from_db()
+        payload = json.dumps(completed(
+            self.booking.stripe_checkout_session_id,
+        )).encode()
+        self.client.post(reverse('bookings:stripe_webhook'), payload,
+                         content_type='application/json',
+                         HTTP_STRIPE_SIGNATURE=FakeProvider.sign(payload))
+        for visit in ('back from Stripe', 'a refresh'):
+            with self.subTest(visit=visit):
+                self.assertContains(self.client.get(self.url),
+                                    'Booking confirmed')
+        self.assertEqual(self.booking.seats.count(), 2)
 
 
 class PayTests(TestCase):

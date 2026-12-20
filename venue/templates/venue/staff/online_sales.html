@@ -9,7 +9,7 @@
     <h1>Online sales</h1>
     {% if venue.online_sales_paused %}
       <div class="alert flow" data-status="warning">
-        <p>Online sales are paused. Customers can still look at screenings and seats, and are asked to call {{ venue.phone }}. Bookings already waiting for payment can still be paid for, and sales at the box office carry on.</p>
+        <p>Online sales are paused. Customers can still browse films and times, and are asked to call {{ venue.phone }} to book. Bookings already waiting for payment can still be paid for, and sales at the box office carry on.</p>
       </div>
     {% else %}
       <div class="alert flow" data-status="success">
