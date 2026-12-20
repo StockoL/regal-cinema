@@ -1,0 +1,70 @@
+# Runs on every branch I push, with settings of its own: a throwaway
+# PostgreSQL 17 database, a key that exists only here, and no Stripe or
+# email secrets. Only main deploys, to Render, with production settings.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: regal_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      SECRET_KEY: ci-only-key-never-used-anywhere-else-0123456789abcdefghijk
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/regal_ci
+      ALLOWED_HOSTS: localhost
+      DEBUG: "True"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install the requirements
+        run: pip install -r requirements-dev.txt
+
+      - name: Python style
+        run: flake8
+
+      - name: No migrations missing
+        run: python manage.py makemigrations --check --dry-run
+
+      # The tests check plain static file names, so they run with DEBUG
+      # on, the same as on my own machine.
+      - name: Tests
+        run: python manage.py test
+
+      - name: Known vulnerabilities
+        run: pip-audit -r requirements.txt -r requirements-dev.txt
+
+      # The production settings: secure cookies, HSTS and hashed static
+      # files. collectstatic fails if a stylesheet points at a missing
+      # file, which would otherwise only show up as a failed deploy.
+      - name: Production settings
+        env:
+          DEBUG: "False"
+        run: |
+          python manage.py check --deploy
+          python manage.py collectstatic --noinput
