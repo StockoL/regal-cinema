@@ -610,6 +610,18 @@ class StylesheetTests(TestCase):
             r'\.film-card__link:focus-visible \{\s*outline: none;'
         ))
 
+    def test_the_chosen_day_stands_out_in_high_contrast_mode(self):
+        """High-contrast mode paints every day alike, so the chosen one
+        takes the system's selection colours."""
+        self.assertRegex(read_css('block/day-strip.css'), (
+            r'@media \(forced-colors: active\) \{[^@]*'
+            r'\.day-strip \.button\[aria-current="date"\] \{\s*'
+            r'forced-color-adjust: none;\s*'
+            r'background-color: Highlight;\s*'
+            r'border-color: Highlight;\s*'
+            r'color: HighlightText;'
+        ))
+
     def test_a_closed_time_is_set_apart_by_more_than_colour(self):
         """A dashed edge marks a time that can't be booked online, as
         well as its words (4.17)."""
