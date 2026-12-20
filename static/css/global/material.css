@@ -23,6 +23,9 @@
   /* Warm champagne brass for rules: bright in the middle, gone at the
      ends. The edge colour is the frames' champagne. */
   --regal-brass-edge: #9d7e49;
+  /* Behind the uplit current link, so its gold stays readable wherever
+     the masthead's light falls (REGAL-17). */
+  --regal-uplight-backing: #091512;
   --regal-brass-rule:
     linear-gradient(90deg, transparent, rgb(234 199 140 / 0.65) 22%, rgb(251 231 181 / 0.85) 45%, #9f763f 71%, transparent);
 }

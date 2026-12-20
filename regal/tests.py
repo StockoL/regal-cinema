@@ -526,6 +526,26 @@ class StylesheetTests(TestCase):
                     rf'background-image: var\(--regal-{fill}\);'
                 ))
 
+    def test_the_uplit_link_stays_readable_at_its_brightest(self):
+        """REGAL-17: the light peaks at 35% gold just above the line,
+        over its own dark backing, so it never depends on where the
+        masthead's light falls."""
+        backing = re.search(r'--regal-uplight-backing: (#[0-9a-f]{6})',
+                            read_css('global/material.css'))[1]
+        self.assertIn('background-color: var(--regal-uplight-backing)',
+                      read_css('block/masthead.css'))
+        gold = tokens.get('color.action')
+        channels = [
+            0.35 * int(gold[i:i + 2], 16) + 0.65 * int(backing[i:i + 2], 16)
+            for i in (1, 3, 5)
+        ]
+        peak = '#' + ''.join(f'{round(c):02x}' for c in channels)
+        for text in ('color.link', 'color.focus'):
+            with self.subTest(text=text):
+                self.assertGreaterEqual(
+                    contrast_ratio(tokens.get(text), peak), 4.5
+                )
+
     def test_controls_are_outlined_in_the_stronger_border(self):
         """The quiet border is for dividing lines. On a panel it's under
         the 3:1 that a text box or button needs (4.17)."""

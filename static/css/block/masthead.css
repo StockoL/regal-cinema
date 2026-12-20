@@ -5,6 +5,24 @@
   --navbar-bg: var(--color-masthead);
 }
 
+/* On the public pages: green at the top left going to ink, edged in
+   brass, with a brighter brass rule fading out at both ends. */
+:root:not([data-area="staff"]) .navbar {
+  --navbar-border: var(--regal-brass-edge);
+
+  background-image: var(--regal-masthead-fill);
+}
+
+:root:not([data-area="staff"]) .navbar::after {
+  content: "";
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline: 4%;
+  block-size: 1px;
+  background-image: var(--regal-brass-rule);
+  pointer-events: none;
+}
+
 .navbar__menu {
   column-gap: var(--space-2xs);
   row-gap: 0;
@@ -28,6 +46,7 @@
 .navbar__link[aria-current="page"] {
   color: var(--color-link);
   border-block-end-color: currentColor;
+  background-color: var(--regal-uplight-backing);
   background-image: radial-gradient(
     65% 86% at 50% 100%,
     color-mix(in srgb, var(--color-action) 35%, transparent),
@@ -47,7 +66,7 @@
    glow that would leave the gold text too faint. */
 .navbar__link[aria-current="page"]:is(:hover, :focus-visible) {
   color: var(--color-link);
-  background-color: transparent;
+  background-color: var(--regal-uplight-backing);
 }
 
 /* High-contrast mode paints a transparent border in, which would
@@ -60,6 +79,14 @@
   .navbar__link[aria-current="page"] {
     background-image: none;
     border-block-end-color: LinkText;
+  }
+
+  :root:not([data-area="staff"]) .navbar {
+    background-image: none;
+  }
+
+  :root:not([data-area="staff"]) .navbar::after {
+    content: none;
   }
 }
 
