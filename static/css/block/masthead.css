@@ -44,18 +44,26 @@
 
 /* Where you are: a gold line with light rising from it, like a wall
    lamp. The line and aria-current carry the meaning, so the light can go
-   without losing anything. It isn't used for hover or focus. */
+   without losing anything. It isn't used for hover or focus.
+   The dark backing (REGAL-17) sits only under the brightest part of the
+   light and fades into the masthead by 60% of the way to its edge, so
+   it has no edges of its own. regal/tests.py checks every point. */
 .navbar__link[aria-current="page"] {
   color: var(--color-link);
   font-weight: var(--weight-medium);
   border-block-end-color: currentColor;
-  background-color: var(--regal-uplight-backing);
-  background-image: radial-gradient(
-    65% 86% at 50% 100%,
-    color-mix(in srgb, var(--color-action) 35%, transparent),
-    color-mix(in srgb, var(--color-action-hover) 15%, transparent) 43%,
-    transparent
-  );
+  background-image:
+    radial-gradient(
+      65% 86% at 50% 100%,
+      color-mix(in srgb, var(--color-action) 35%, transparent),
+      color-mix(in srgb, var(--color-action-hover) 15%, transparent) 43%,
+      transparent
+    ),
+    radial-gradient(
+      39% 51.6% at 50% 100%,
+      var(--regal-uplight-backing),
+      transparent
+    );
 }
 
 @media (hover: hover) {
@@ -69,7 +77,7 @@
    glow that would leave the gold text too faint. */
 .navbar__link[aria-current="page"]:is(:hover, :focus-visible) {
   color: var(--color-link);
-  background-color: var(--regal-uplight-backing);
+  background-color: transparent;
 }
 
 /* High-contrast mode paints a transparent border in, which would

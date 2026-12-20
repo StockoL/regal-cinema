@@ -529,22 +529,51 @@ class StylesheetTests(TestCase):
     def test_the_uplit_link_stays_readable_at_its_brightest(self):
         """REGAL-17: the light peaks at 35% gold just above the line,
         over its own dark backing, so it never depends on where the
-        masthead's light falls."""
+        masthead's light falls.
+
+        The backing fades out by 60% of the way to the light's edge, so
+        it has no edges of its own. Every point along the light is
+        checked over the masthead's lightest green."""
+        material = read_css('global/material.css')
         backing = re.search(r'--regal-uplight-backing: (#[0-9a-f]{6})',
-                            read_css('global/material.css'))[1]
-        self.assertIn('background-color: var(--regal-uplight-backing)',
-                      read_css('block/masthead.css'))
+                            material)[1]
+        masthead = re.search(r'--regal-masthead-fill:(.*?);', material,
+                             re.S)[1]
+        lightest = max(re.findall('#[0-9a-f]{6}', masthead),
+                       key=lambda c: contrast_ratio(c, '#000000'))
+        css = read_css('block/masthead.css')
+        self.assertIn('65% 86% at 50% 100%', css)
+        self.assertRegex(css, (
+            r'radial-gradient\(\s*39% 51\.6% at 50% 100%,\s*'
+            r'var\(--regal-uplight-backing\),\s*transparent\s*\)'
+        ))
+
         gold = tokens.get('color.action')
-        channels = [
-            0.35 * int(gold[i:i + 2], 16) + 0.65 * int(backing[i:i + 2], 16)
-            for i in (1, 3, 5)
-        ]
-        peak = '#' + ''.join(f'{round(c):02x}' for c in channels)
-        for text in ('color.link', 'color.focus'):
-            with self.subTest(text=text):
-                self.assertGreaterEqual(
-                    contrast_ratio(tokens.get(text), peak), 4.5
-                )
+        hover = tokens.get('color.action-hover')
+
+        def mix(top, under, amount):
+            return [amount * a + (1 - amount) * b for a, b in zip(top, under)]
+
+        def rgb(colour):
+            return [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+
+        for step in range(101):
+            out = step / 100
+            if out <= 0.43:
+                strength = 0.35 - 0.2 * out / 0.43
+                light = mix(rgb(hover), rgb(gold), out / 0.43)
+            else:
+                strength = 0.15 * (1 - (out - 0.43) / 0.57)
+                light = rgb(hover)
+            under = mix(rgb(backing), rgb(lightest), max(0, 1 - out / 0.6))
+            pixel = '#' + ''.join(
+                f'{round(c):02x}' for c in mix(light, under, strength)
+            )
+            for text in ('color.link', 'color.focus'):
+                with self.subTest(out=out, text=text):
+                    self.assertGreaterEqual(
+                        contrast_ratio(tokens.get(text), pixel), 4.5
+                    )
 
     def test_the_menu_wraps_beside_the_logo_not_under_it(self):
         """More links later (membership, gift vouchers) wrap within the
