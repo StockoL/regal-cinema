@@ -376,6 +376,16 @@ Taken from the commit history and the development log. Each was found while buil
 | `71e547e` | Django 6.1.2 had 11 known vulnerabilities, found by rerunning pip-audit. Updated to 6.1.4 |
 | `a36e8db` | Cancellation requests and the day's screenings scrolled sideways on a phone, and `41bb268` above had put all five of the needs-attention page's wrappers around its first table. Found by measuring each page at three widths. `test_every_table_is_in_its_own_scrolling_region` |
 | `28da50f` | The page for pausing sales said customers could still look at seats, which they can't. Found in the screenshots |
+| `114ec57` | On a 320 pixel phone the menu wrapped to a second row in the stand-in font, then jumped back when Jost arrived, shifting the page by up to 0.20, over the 0.1 budget in 4.35. Found by measuring layout shift on a slow connection. Jost is now fetched first. `test_the_text_font_is_fetched_before_the_styles` |
+| `f00175f` | Every page with one centred column had two side margins, one inside the other, which cost a sixth of a 320 pixel screen and split long headings. Found in a browser |
+| `0d227c6` | On a phone, "Stalls" and "Circle" scrolled out of sight with the seat map's left edge. Found in a browser |
+| `7a4781c` | The seats in the seat map's key had no set size, so they were drawn squashed. Found in a browser |
+| `007bde2`, `814516e` | References in the needs-attention tables and a customer's bookings could break at their hyphen, and "Try again" split over two lines. Found in a browser |
+| `741e29b` | Log out dropped below the logo on staff pages under 390 pixels, and in the customer menu under 375. Found by measuring each page at five widths |
+| `76c6af6` | Request a cancellation went from its main heading to a third-level one, so a screen reader user moving by heading would think something was missing. Found by the HTML checker. `test_the_headings_go_down_a_level_at_a_time` |
+| `a4b86f7` | No page had a description for search engines, so Lighthouse gave SEO 91. `test_it_describes_the_site_for_search_engines` and `test_its_search_description_is_its_own` |
+| `6d0f4ba` | An address that didn't exist showed Django's bare "Not Found", with no menu and nothing to press, and axe found no landmarks on it. `test_it_offers_a_way_back_to_whats_on` |
+| `1f6d2c2` | The database driver waited up to 130 seconds for a database it couldn't reach, but the server stops a request at 30, so the error page would never have shown. Found while writing that page. `test_an_unreachable_database_is_given_up_on_in_time` |
 
 ### The overlap bug in full
 
@@ -395,7 +405,7 @@ Limitations I've accepted, or that wait for a later phase, as opposed to things 
 
 | Issue | Effect | Why it's not fixed yet |
 | ----- | ------ | ---------------------- |
-| A booking reference can split at its hyphen | On a phone, check-in and needs attention can show RGL- on one line and the rest on the next | The guest list already keeps it whole; the same fix goes on the other pages with the next change to how they look |
+| A booking reference can split at its hyphen on two staff pages | On a narrow screen, a check-in result and the cancellation requests page can show RGL- at the end of one line and the rest on the next. Every customer page, the guest list, needs attention and a customer's account keep it whole | Found while checking every page that shows a reference. The same one-line fix goes on these two next |
 | A real payment hasn't been made end to end | The webhook, confirming and refunds are tested against the fake provider and signed test events, not yet against a real Stripe payment | Deferred until screenings can be created through the real flow, so the journey starts where a customer's would ([row M24](#m24)) |
 | Stripe's page offers payment methods other than cards | A customer could pay with Klarna, Revolut Pay, Amazon Pay or Link, which the refund and reconciliation design doesn't cover | Stripe's API no longer takes the methods per session; they have to be switched off in the Stripe dashboard |
 | A session that was replaced stays open at Stripe | If a customer changes their basket after pressing Pay, the old session can still be paid. The payment is matched to the booking by its reference, and refunded if the booking is already paid, but the customer is charged and refunded when they needn't be | The old session should be expired when the basket changes (4.32). That comes with changing a booking during payment |
