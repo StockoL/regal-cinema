@@ -23,6 +23,7 @@ from .services import (
     HoldsExpired,
     SeatsUnavailable,
     amend_booking,
+    basket_lines,
     basket_total,
     cancel_pending_booking,
     cancellation_state,
@@ -225,7 +226,8 @@ def owned_pending_booking(request, reference):
     booking = (
         Booking.objects.filter(owner_filter(request), reference=reference,
                                status=Booking.Status.PENDING)
-        .select_related('screening__film').distinct().first()
+        .select_related('screening__film', 'screening__screen')
+        .distinct().first()
     )
     if booking is None:
         raise Http404('No such booking.')
@@ -242,7 +244,7 @@ def booking_checkout(request, reference):
     expiries = [hold.expires_at for hold in holds]
     return render(request, 'bookings/booking_checkout.html', {
         'booking': booking,
-        'holds': holds,
+        'lines': basket_lines(booking, holds),
         'held_until': min(expiries) if expiries else None,
         'total_pence': basket_total(booking, holds),
         # Stripe's cancel link brings the customer back here (4.13 step 6).
