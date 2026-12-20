@@ -16,6 +16,8 @@
   --regal-masthead-fill:
     radial-gradient(ellipse 31rem 11.5rem at 11% 0%, #203e32 0%, #0c211b 42%, transparent 100%),
     linear-gradient(111deg, #071b17, #091512 60%, #080e10);
+  /* The foot of the page: ink with the faintest green. */
+  --regal-footer-fill: linear-gradient(160deg, #091f19, #080f12);
   /* A raised panel, lit from its top left corner. */
   --regal-panel-fill:
     linear-gradient(151deg, #1d493c 0%, #12372e 34%, #0c2d26 77%, #092820 100%);
