@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from bookings.reconcile import (
+    delete_old_emails,
     forget_old_customers,
     recheck_stuck_payments,
     retry_emails,
@@ -53,3 +54,6 @@ class Command(BaseCommand):
         noun = 'booking' if forgotten == 1 else 'bookings'
         self.stdout.write(f'Removed the customer from {forgotten} {noun} '
                           f'over six years old.')
+        deleted = delete_old_emails()
+        noun = 'email' if deleted == 1 else 'emails'
+        self.stdout.write(f'Deleted {deleted} {noun} over 90 days old.')

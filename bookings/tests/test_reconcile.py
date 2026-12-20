@@ -14,6 +14,7 @@ from django.utils import timezone
 from accounts.models import get_system_user
 from bookings.models import Booking, OutboundEmail, Refund, SeatHold
 from bookings.reconcile import (
+    delete_old_emails,
     forget_old_customers,
     recheck_stuck_payments,
     retry_emails,
@@ -393,3 +394,42 @@ class OldCustomerTests(TestCase):
         call_command('reconcile_pending', stdout=out)
         self.assertIn('Removed the customer from 1 booking over six years '
                       'old.', out.getvalue())
+
+
+class OldEmailTests(TestCase):
+    """The site keeps an email for 90 days after it was written, as the
+    privacy page says (architecture 4.30, 4.32)."""
+
+    def email(self, days_ago, **fields):
+        email = OutboundEmail.objects.create(
+            kind=OutboundEmail.Kind.CONFIRMATION,
+            recipient='jo@example.com', subject='Your booking',
+            text_body='Your seats',
+            **{'status': OutboundEmail.Status.SENT, **fields},
+        )
+        OutboundEmail.objects.filter(pk=email.pk).update(
+            created_at=timezone.now() - timedelta(days=days_ago),
+        )
+        return email
+
+    def test_an_email_over_90_days_old_is_deleted(self):
+        self.email(days_ago=91)
+        kept = self.email(days_ago=89)
+        self.assertEqual(delete_old_emails(), 1)
+        self.assertEqual(OutboundEmail.objects.get(), kept)
+
+    def test_one_that_never_sent_goes_too(self):
+        """It holds the same address and booking details."""
+        self.email(days_ago=91, status=OutboundEmail.Status.FAILED)
+        self.assertEqual(delete_old_emails(), 1)
+
+    def test_running_twice_is_harmless(self):
+        self.email(days_ago=91)
+        delete_old_emails()
+        self.assertEqual(delete_old_emails(), 0)
+
+    def test_the_command_reports_it(self):
+        self.email(days_ago=91)
+        out = StringIO()
+        call_command('reconcile_pending', stdout=out)
+        self.assertIn('Deleted 1 email over 90 days old.', out.getvalue())

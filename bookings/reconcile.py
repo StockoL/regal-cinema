@@ -28,6 +28,8 @@ RETRY_AFTER = timedelta(minutes=5)
 # How long a booking stays linked to its customer after the screening,
 # as the privacy page says (4.30).
 CUSTOMER_KEPT_YEARS = 6
+# How long an email is kept after it was written, sent or not (4.30).
+EMAILS_KEPT_FOR = timedelta(days=90)
 
 
 def recheck_stuck_payments():
@@ -147,3 +149,13 @@ def forget_old_customers():
     return Booking.objects.filter(
         user__isnull=False, screening__date_time__lt=cutoff,
     ).update(user=None)
+
+
+def delete_old_emails():
+    """Delete emails written over 90 days ago, as the privacy page says
+    (4.30). One that never sent goes too, since it holds the same
+    address and booking details. Returns how many were deleted."""
+    deleted, _ = OutboundEmail.objects.filter(
+        created_at__lt=timezone.now() - EMAILS_KEPT_FOR,
+    ).delete()
+    return deleted
