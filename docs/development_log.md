@@ -444,6 +444,36 @@ My first runs in Firefox and WebKit gave me a scare: WebKit seemed to stop after
 
 These were run on my own machine, so the live site still needs checking once this is deployed, along with Safari itself, real phones, 200% zoom and large text. The suite stands at 850 tests, all passing.
 
+### 20 December 2026: refining the finish on What's on
+
+Seen beside the approved mock-up, the new look was closer to LooseLeaf's dark theme in Regal's colours than to a picture house after dark. I refined it, starting with What's on, and only once that was right would the rest of the site follow. The decisions and the reasons for them are in [Refining the finish](design_process.md#refining-the-finish) and [Placing the insignia](design_process.md#placing-the-insignia). Nothing about booking changed.
+
+<img src="screenshots/new-look/whats-on-desktop.png" alt="What's on before: a flat green page, a tall black header with the full logo, underlined gold titles and filled time buttons" width="400"> <img src="screenshots/refinement/whats-on-desktop.png" alt="What's on after: lamplight over the green, the insignia in a shorter header edged in brass, a champagne heading with a brass rule, and lit cards with ivory titles and rating marks" width="400">
+
+The page is now lit, with the header in green going to ink, brass rules under the two headings and lit film cards. The materials are tokens in one file, [`material.css`](../static/css/global/material.css), and the rules are a Regal block, [`heading-rule.css`](../static/css/block/heading-rule.css), so the other pages can use them unchanged. Staff pages are untouched.
+
+<img src="screenshots/refinement/whats-on-phone.png" alt="What's on on a phone: the name in the header, a champagne heading with a short brass rule, the days in one row, and film cards with the rating beside each title and dashed closed times" width="300"> <img src="screenshots/refinement/bookable-phone.png" alt="Tomorrow on a phone: lit time buttons that can be booked, two of them marked Audio described" width="300">
+
+The film cards had to hold up with real data, so I tested them with a film whose title runs to four lines on a phone ("The Extraordinarily Long Misadventures of Christopher Featherstonehaugh"), with no poster, two times and several notes on each time. On a 320 pixel phone the last word split in half at first, because it was 150 pixels wide in a 144 pixel column. Making the poster a little narrower there gave the column 152 pixels. On wider screens the times line up across each row, so a long title in one card doesn't leave the others' times at a different height.
+
+For the header I compared four arrangements and put the full insignia back on What's on at 240 pixels, which makes the header 175 pixels rather than the original 246. I also added three made-up menu links at 1024 and 768 pixels to check there was room for the links still to come. The whole menu dropped under the insignia, adding 70 pixels, so it now wraps its own links beside it.
+
+<img src="screenshots/refinement/bookable-desktop.png" alt="Tomorrow on a desktop: the insignia header, and three lit film cards with bookable times in solid outlines">
+
+Reviewing the page then found five smaller things, each now fixed with its own test: the current menu link's dark backing showed as a box on a phone, keyboard focus traced a long title line by line, the chosen day looked like any other in high-contrast mode, the space under the phone header was too large, and the brass logo was faint in a light high-contrast theme.
+
+<img src="screenshots/refinement/focus-phone.png" alt="Keyboard focus on a phone: one ring round the whole film card, with its title gold and underlined" width="260"> <img src="screenshots/refinement/high-contrast-light-phone.png" alt="A light high-contrast theme: the name in black and the chosen day in the selection colour" width="260"> <img src="screenshots/refinement/high-contrast-dark-phone.png" alt="A dark high-contrast theme: the brass name on black and the chosen day in the selection colour" width="260">
+
+Checks, on my own machine in Chromium, on a day with every time closed and a day with times to book:
+
+- axe (WCAG 2.0 and 2.1 A and AA, and best practice) at 320, 390, 768, 1024, 1280 and 1440 pixels: no violations.
+- No sideways scrolling at any of those widths.
+- High-contrast mode, dark and light: the gradients and ornament go, and the underline, outlines, chosen day and logo stay clear.
+- Keyboard: every card, time and day can be reached, and focus is visible on each.
+- Contrast: tests check every colour in every gradient against the text, and the current menu link's gold at every point of its light. The lowest is 4.69:1.
+
+The suite stands at 875 tests, all passing. What's still to do: applying the same finish to the other customer pages, then checking the live site, Safari, real phones, 200% zoom and large text.
+
 ### To be completed during development
 
 </details>
