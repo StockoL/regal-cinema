@@ -155,6 +155,7 @@
       "light": "{neutral.800}",
       "dark": "{neutral.800}"
     },
+    "masthead": "#081013",
     "text": {
       "light": "{neutral.100}",
       "dark": "{neutral.100}"

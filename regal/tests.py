@@ -314,6 +314,8 @@ class StylesheetTests(TestCase):
             (f'color.status-{status}-text', f'color.status-{status}-surface')
             for status in ('success', 'warning', 'danger', 'info')
         ]
+        pairs += [('color.text', 'color.masthead'),
+                  ('color.link', 'color.masthead')]
         self.assert_contrast(pairs, 4.5)
 
     def test_edges_and_focus_stand_out_from_every_surface(self):

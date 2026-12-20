@@ -1,6 +1,6 @@
 {
   "$version": "2.5.1",
-  "$generated": "2026-12-20T18:16:08.018Z",
+  "$generated": "2026-12-20T18:20:36.483Z",
   "neutral.0": {
     "name": "--neutral-0",
     "tier": 1,
@@ -807,6 +807,15 @@
     "tier": 2,
     "light": "#194037",
     "dark": "#194037",
+    "themed": false,
+    "overridden": false,
+    "purpose": "Semantic colour roles. The only colour tokens blocks may use."
+  },
+  "color.masthead": {
+    "name": "--color-masthead",
+    "tier": 2,
+    "light": "#081013",
+    "dark": "#081013",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."

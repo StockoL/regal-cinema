@@ -48,10 +48,11 @@ class WhatsOnPageTests(TestCase):
         self.assertEqual(self.response.content.decode().count('<h1'), 1)
 
     def test_header_is_a_looseleaf_navbar(self):
-        """The menu opens without JavaScript on a narrow screen."""
+        """Its links wrap on a phone instead of hiding behind a button
+        (docs/ux_design.md, Skeleton)."""
         self.assertContains(self.response, '<header class="navbar">')
         self.assertContains(self.response, 'class="navbar__brand ')
-        self.assertContains(self.response, '<details class="navbar__toggle">')
+        self.assertNotContains(self.response, 'navbar__toggle')
 
     def test_the_logo_links_home_and_says_so(self):
         self.assertContains(self.response, 'alt="Regal Cinema, home"')

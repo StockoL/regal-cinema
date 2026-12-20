@@ -26,9 +26,6 @@
             <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema, home">
           </picture>
         </a>
-        <details class="navbar__toggle">
-          <summary aria-controls="main-nav">Menu</summary>
-        </details>
         {% with current=request.resolver_match.view_name %}
         <nav id="main-nav" class="navbar__menu" aria-label="Main">
           <a class="navbar__link" href="{% url 'screenings:screening_list' %}"{% if current == 'screenings:screening_list' %} aria-current="page"{% endif %}>What's on</a>

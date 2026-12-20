@@ -131,6 +131,7 @@
   --color-surface: var(--neutral-950);
   --color-surface-raised: var(--neutral-900);
   --color-surface-sunken: var(--neutral-800);
+  --color-masthead: #081013;
   --color-text: var(--neutral-100);
   --color-text-muted: var(--neutral-400);
   --color-text-inverse: #081013;
