@@ -24,6 +24,11 @@
     {% else %}
       <p>You haven't booked anything yet. <a href="{% url 'screenings:screening_list' %}">See what's on</a></p>
     {% endif %}
+    <h2>Your account</h2>
+    <ul class="flow" role="list">
+      <li><a href="{% url 'accounts:my_data' %}">Download my data</a>, everything the site holds about you, as a file</li>
+      {% if not user.is_staff %}<li><a href="{% url 'accounts:delete_account' %}">Delete my account</a></li>{% endif %}
+    </ul>
   </div>
 </div>
 {% endblock %}

@@ -42,7 +42,7 @@
     <p>The site sets two cookies, both needed for it to work: one keeps you logged in and holds the seats you've chosen, and one protects the forms from being sent by another site. Your choice of light or dark theme is kept in your own browser and never sent to the site. There are no analytics, no advertising and no scripts from other companies on these pages, so there's no cookie banner to ask you about them.</p>
 
     <h2>Your data, your choice</h2>
-    <p>When you're logged in, you can download everything the site holds about you as a file, or delete your account. Deleting it removes the account and the emails sent to you. Your bookings stay as sales figures, with nothing to say they were yours.</p>
+    <p>When you're logged in, you can go to <a href="{% url 'bookings:booking_list' %}">My bookings</a> to download everything the site holds about you as a file, or delete your account. Deleting it removes the account and the emails sent to you. Your bookings stay as sales figures, with nothing to say they were yours.</p>
     <p>For anything else, call the box office on <a href="tel:{{ venue.phone|cut:' ' }}">{{ venue.phone }}</a>.</p>
   </div>
 </div>

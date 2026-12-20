@@ -80,6 +80,10 @@ class PrivacyPageTests(TestCase):
             with self.subTest(period=period):
                 self.assertContains(self.response, period)
 
+    def test_it_says_where_to_download_or_delete(self):
+        link = f'<a href="{reverse("bookings:booking_list")}">My bookings</a>'
+        self.assertContains(self.response, f'you can go to {link}')
+
     def test_it_says_why_there_is_no_cookie_banner(self):
         self.assertContains(self.response, 'no cookie banner')
         self.assertContains(self.response, 'no analytics')
