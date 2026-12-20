@@ -39,11 +39,19 @@
   line-height: 1.2;
 }
 
+/* The rating sits beside the title's first line. If the title's
+   longest word leaves no room for it, it moves under the title rather
+   than spill out of the card. */
 .film-card__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: first baseline;
   justify-content: space-between;
-  gap: var(--space-2xs);
+  gap: var(--space-3xs) var(--space-2xs);
+}
+
+.film-card__head > h3 {
+  flex: 1 1 min-content;
 }
 
 .film-card__meta {
