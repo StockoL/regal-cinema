@@ -522,6 +522,13 @@ class DatabaseSettingsTests(TestCase):
         self.assertGreater(database['CONN_MAX_AGE'], 0)
         self.assertTrue(database['CONN_HEALTH_CHECKS'])
 
+    def test_an_unreachable_database_is_given_up_on_in_time(self):
+        """The limit is for each address, and Neon gives three. All of them
+        have to fail inside gunicorn's 30 seconds, or the error page never
+        gets to show."""
+        options = django_settings.DATABASES['default']['OPTIONS']
+        self.assertLess(options['connect_timeout'] * 3, 30)
+
 
 class CacheSettingsTests(TestCase):
     """Rate limits count in a cache both workers share; the layout and

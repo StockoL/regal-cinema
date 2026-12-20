@@ -116,6 +116,10 @@ DATABASES = {
         conn_health_checks=True,
     ),
 }
+# Seconds to try each of the database's addresses. The driver's own limit
+# is 130, and gunicorn stops a stuck request at 30, before the error page
+# could show.
+DATABASES['default'].setdefault('OPTIONS', {})['connect_timeout'] = 5
 
 
 # Custom user with email as the login, set before the first migration
