@@ -97,7 +97,7 @@ The staff area has its own navigation in its own base template: Screenings, Film
 
 ## V. Surface
 
-The look is an Art Deco picture house after dark: deep green, ivory and champagne gold, with the film artwork as the brightest thing on the page. It's a theme over LooseLeaf UI, set through LooseLeaf's own tokens, with a few Regal blocks where the library has nothing suitable.
+The look is an Art Deco picture house after dark: deep green, ivory and champagne gold, with the film artwork as the brightest thing on the page. It's a theme over LooseLeaf UI, set through LooseLeaf's own tokens, with a few Regal blocks where the library has nothing suitable. [How the look was designed](design_process.md) goes through the decisions behind it, with the mock-ups.
 
 - Palette, customer pages: a deep green page (`#061f1a`) with lighter green panels (`#10342b`), ivory text (`#f5e9d4`) and champagne gold (`#e5c38a`) for links and the one main action in each panel. Staff pages use a flatter, quieter set of the same greens, because they're worked in for a whole shift.
 - Meaning: success, warning and danger each have their own colour and always say so in words too. Gold means the way forward. It's never used for a warning, or for an action that can't be undone.

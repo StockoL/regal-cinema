@@ -160,6 +160,10 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Jesse James Garrett, _The Elements of User Experience_
 - The three Dribbble concepts linked in [Research](docs/research.md#modern-cinema-booking-interfaces-dribbble)
 
+### Visual design
+
+The visual design is my own direction: I set the brief, chose the colours and fonts, decided what to change in each version and approved the result. ChatGPT produced the mock-ups and drew the artwork from my ideas, including the logo, the icons, the corners on the film cards and the picture for a film with no poster. [How the look was designed](docs/design_process.md) goes through each decision. This note covers the visual design only.
+
 ### Code from other sources
 
 - [LooseLeaf UI](https://github.com/StockoL/looseleaf-ui) is my own design system, a separate MIT-licensed project installed from PyPI as `django-looseleaf`. Its stylesheet, scripts and templates aren't copied into this repository. The Regal theme in [`static/theme/`](static/theme/) is compiled from [`design-tokens.json`](static/theme/design-tokens.json) with LooseLeaf's command-line tool.
