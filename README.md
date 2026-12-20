@@ -33,6 +33,7 @@ The full list, app by app, is in [Core features](docs/features.md).
 ## Contents
 
 - [Documentation](#documentation)
+- [Data schema](#data-schema)
 - [Deployment guide](#deployment)
 - [Credits and acknowledgements](#credits)
 
@@ -50,6 +51,417 @@ I've kept the design and planning detail in [`docs/`](docs/) so this README stay
 | 6 | [Development log](docs/development_log.md)                 | The build phases: what was planned, what was built, and what went wrong                                              |
 | 7 | [Testing and quality assurance](docs/testing.md)           | The testing plan, validators, Lighthouse, browser checks and known issues                                            |
 | 8 | [Future business ideas](docs/future_ideas.md)              | Loyalty points, newsletters and goodwill discounts, kept out of the initial build on purpose                         |
+
+## <a name="data-schema"></a> Data schema
+
+The data lives in PostgreSQL, in 20 models across six Django apps. This section describes the schema as it's built now. The full design, including the models still to come, is in [section 4 of the architecture](docs/architecture.md), and this section changes as each phase adds to it.
+
+### How the models relate
+
+Each line reads from the "one" side to the "many": one screening has many bookings, and one booking has many sold seats. A circle on the line means the link can be empty.
+
+```mermaid
+erDiagram
+    Screen ||--o{ SeatingLayout : "is arranged as"
+    Screen ||--o{ Seat : "has fixed"
+    SeatingLayout |o--o{ Seat : "adds"
+    Film ||--o{ Screening : "is shown at"
+    Screen ||--o{ Screening : "hosts"
+    SeatingLayout ||--o{ Screening : "is used by"
+    TicketClass ||--o{ Screening : "prices"
+    Screening ||--o{ ScreeningClosedArea : "closes"
+    Screening ||--o{ ScreeningPrice : "has"
+    TicketType ||--o{ ScreeningPrice : "is priced in"
+    Screening ||--o{ SeatHold : "has"
+    Seat ||--o{ SeatHold : "is held by"
+    TicketType ||--o{ SeatHold : "is chosen for"
+    User |o--o{ SeatHold : "holds"
+    Booking |o--o{ SeatHold : "keeps"
+    User |o--o{ Booking : "makes"
+    Screening ||--o{ Booking : "is booked by"
+    Booking ||--o{ SeatBooking : "buys"
+    Screening ||--o{ SeatBooking : "sells"
+    Seat ||--o{ SeatBooking : "is sold as"
+    TicketType ||--o{ SeatBooking : "is sold as"
+    Booking ||--o{ Cancellation : "may have"
+    Booking ||--o{ Refund : "may have"
+    Booking |o--o{ OutboundEmail : "sends"
+    Booking |o--o{ Voucher : "is replaced by"
+    User |o--o{ Voucher : "buys"
+    User ||--o{ AuditLogEntry : "acts in"
+    Booking |o--o{ AuditLogEntry : "is named in"
+    Voucher |o--o{ AuditLogEntry : "is named in"
+    User ||--o{ Refund : "issues"
+    User |o--o{ Cancellation : "decides"
+```
+
+`Booking` also links to `User` as the staff member who made it and the one who checked the party in, and `AuditLogEntry` links to the account acted on. `StripeEvent` and `VenueSettings` stand alone. A `User` belongs to Django's permission groups.
+
+### What the database enforces
+
+These rules are constraints in PostgreSQL, so they hold however the data is written, not only through the site's forms:
+
+- Two screenings that aren't cancelled can't overlap on one screen. Each runs from its start time through the trailers, the film and the turnaround after it (an exclusion constraint on a time range).
+- A seat has only one live sale per screening. A released seat keeps its row, with `released_at` set, so it can be sold again.
+- A seat has only one hold per screening.
+- A screening has one price for each ticket type.
+- A screen has at most one default layout, and a seat's area, row and number are unique within its screen and layout.
+- An area can be closed once for each screening.
+- A booking gets at most one confirmation, one reminder and one cancellation email.
+- A voucher's balance never goes above what it started with.
+- References, voucher codes, film slugs, email addresses and Stripe event and session ids are unique.
+
+Money is always a whole number of pence, never a decimal. Prices include VAT, and each sold seat keeps the price and VAT rate it was bought at, so a past booking is never worked out again from today's prices.
+
+What happens to a row when the row it links to is deleted follows [4.21](docs/architecture.md#421-data-integrity-and-deletion-policy). `PROTECT` stops the delete, for anything with financial or historical value, such as a booking's screening. `SET_NULL` empties the link, so a booking survives its customer deleting their account. `CASCADE` deletes the child as well, only where it means nothing on its own, such as a seat hold.
+
+### Every model and field
+
+Each table lists the model's fields as built, apart from the id every model has. "Link to" names the model it points at and what happens on delete.
+
+<details>
+<summary><code>accounts</code>: User</summary>
+
+#### User
+
+A customer or member of staff. Logs in with an email address instead of a username.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `password` | Text | Stored hashed, never as typed |
+| `last_login` | Date and time (optional) | |
+| `is_superuser` | True or false | Has every permission without being given them |
+| `first_name` | Text | Left empty: the site collects an email and nothing else |
+| `last_name` | Text | Left empty, as above |
+| `is_staff` | True or false | Can log in to the staff area |
+| `is_active` | True or false | False once an account is deactivated, so it can't log in |
+| `date_joined` | Date and time | |
+| `email` | Email (unique) | What people log in with. Stored in lower case, so it's unique in any case |
+| `email_verified_at` | Date and time (optional) | When the address was confirmed. Empty until then |
+| `groups` | Links to Group | Permission groups. A venue starts with Front of House and Manager |
+| `user_permissions` | Links to Permission | Permissions given to this person directly |
+
+</details>
+
+<details>
+<summary><code>screenings</code>: Film, Screen, SeatingLayout, Seat, TicketClass, TicketType, Screening, ScreeningClosedArea, ScreeningPrice</summary>
+
+#### Film
+
+A film in the programme, filled from TMDb or by hand.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `tmdb_id` | Whole number (optional, unique) | The film's id at TMDb. Empty for a film entered by hand |
+| `title` | Text | |
+| `slug` | Text (unique) | Used in the film page's address |
+| `synopsis` | Long text | |
+| `poster_path` | Text | TMDb's path to the poster. The house picture is shown when it's empty |
+| `trailer_key` | Text | The YouTube video for the trailer link |
+| `age_rating` | Text | BBFC rating: U, PG, 12A, 12, 15 or 18. Decides which ticket types and infants a screening allows |
+| `content_advice` | Text | The BBFC's short advice, shown beside the rating |
+| `duration_minutes` | Whole number | |
+| `is_active` | True or false | False once a film is retired, which hides its screenings |
+
+#### Screen
+
+An auditorium.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `name` | Text (unique) | |
+| `is_active` | True or false | |
+
+#### SeatingLayout
+
+One way of arranging a screen, such as rows or cabaret tables.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `screen` | Link to Screen, CASCADE | |
+| `name` | Text | Unique within its screen, such as Standard or Cabaret |
+| `is_default` | True or false | At most one per screen, enforced by the database |
+
+#### Seat
+
+One seat or wheelchair space. Fixed seats belong to the screen, the rest to a layout.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `screen` | Link to Screen, CASCADE | |
+| `layout` | Link to SeatingLayout, CASCADE (optional) | Empty for a fixed seat, which every layout of the screen has |
+| `row_label` | Text | |
+| `number` | Whole number | |
+| `table_number` | Whole number (optional) | For seats at a table, in layouts that have them |
+| `area` | Text | stalls or circle |
+| `row_index` | Whole number | Its row on the seat map's grid |
+| `column_index` | Whole number | Its column on the seat map's grid |
+| `is_wheelchair_space` | True or false | Only in the stalls |
+| `is_companion_seat` | True or false | Beside a wheelchair space |
+| `is_active` | True or false | False while it's out of use |
+| `label_override` | Text | Replaces the label built from area, row and number |
+
+#### TicketClass
+
+A kind of showing with its own starting prices.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `name` | Text (unique) | Such as Standard, or a discounted showing |
+| `description` | Long text | |
+| `default_price_pence` | Pence (optional) | Copied into a new screening's prices, which staff can then change |
+| `is_active` | True or false | |
+
+#### TicketType
+
+Adult, Child and so on, with the rules about who can book it.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `name` | Text (unique) | Adult, Child, Student, OAP, Companion and so on |
+| `description` | Text | Shown beside the price, such as an age range |
+| `requires_adult` | True or false | Can only be booked with a ticket that doesn't need an adult |
+| `requires_proof` | True or false | Shows a reminder to bring proof. Never stops a booking |
+| `is_companion` | True or false | Free, for someone with a disabled guest. Needs a full ticket for each companion |
+| `max_age` | Whole number (optional) | Upper age limit, if it has one |
+| `vat_rate_percent` | Whole number | Copied onto each sale |
+| `is_active` | True or false | |
+
+#### Screening
+
+One showing of a film, on one screen, in one layout.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `film` | Link to Film, PROTECT | |
+| `screen` | Link to Screen, PROTECT | |
+| `layout` | Link to SeatingLayout, PROTECT | Must belong to the same screen |
+| `ticket_class` | Link to TicketClass, PROTECT | Decides the starting prices |
+| `date_time` | Date and time | When it starts, stored in UTC and shown in UK time |
+| `ends_at` | Date and time | Worked out on save: trailers, the film and the turnaround time from the venue settings |
+| `cancelled_at` | Date and time (optional) | Empty unless the screening is cancelled |
+| `public_onsale_at` | Date and time (optional) | When public sales open. For priority booking, which isn't built yet |
+| `is_private` | True or false | A private hire, never listed or bookable online |
+| `has_captions` | True or false | |
+| `has_audio_description` | True or false | |
+
+#### ScreeningClosedArea
+
+Part of a screen closed for one screening, such as the circle on a quiet night.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `screening` | Link to Screening, CASCADE | |
+| `area` | Text | stalls or circle, closed for this screening only |
+
+#### ScreeningPrice
+
+The price of one ticket type at one screening.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `screening` | Link to Screening, CASCADE | |
+| `ticket_type` | Link to TicketType, PROTECT | |
+| `price_pence` | Pence | Including VAT |
+
+</details>
+
+<details>
+<summary><code>bookings</code>: SeatHold, Booking, SeatBooking, Cancellation, Refund, StripeEvent, OutboundEmail</summary>
+
+#### SeatHold
+
+A seat kept for a customer while they book. It lasts a few minutes, and is never a sale.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `screening` | Link to Screening, CASCADE | |
+| `seat` | Link to Seat, CASCADE | |
+| `ticket_type` | Link to TicketType, CASCADE | Chosen on the tickets page |
+| `session_key` | Text | The browser session that holds it |
+| `user` | Link to User, CASCADE (optional) | Set once the customer is logged in |
+| `booking` | Link to Booking, CASCADE (optional) | The pending booking it belongs to |
+| `expires_at` | Date and time | After this it's ignored, and the scheduled job deletes it |
+
+#### Booking
+
+One customer's booking for one screening, from choosing seats to paying and beyond.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `user` | Link to User, SET_NULL (optional) | The customer. Emptied if they delete their account, so the sale stays in the figures |
+| `screening` | Link to Screening, PROTECT | |
+| `reference` | Text (unique) | Such as RGL-7KQ4M. Leaves out 0, O, 1, I and L |
+| `status` | Text | pending, paid, cancellation_requested, cancelled or refunded |
+| `channel` | Text | online, or in_venue for bookings at the box office (not built yet) |
+| `payment_method` | Text | card_online or card_in_person |
+| `stripe_checkout_session_id` | Text (optional, unique) | The current Stripe Checkout Session |
+| `checkout_started_at` | Date and time (optional) | When the customer pressed Pay |
+| `stripe_payment_intent_id` | Text (optional) | Stripe's payment, used for refunds |
+| `amount_charged_pence` | Pence (optional) | What the customer paid |
+| `stripe_fee_pence` | Pence (optional) | Stripe's fee |
+| `stripe_net_pence` | Pence (optional) | What the venue receives after the fee |
+| `disputed_at` | Date and time (optional) | When the customer's bank disputed the payment |
+| `dispute_closed_at` | Date and time (optional) | |
+| `created_by` | Link to User, SET_NULL (optional) | The staff member, for a booking made at the venue |
+| `checked_in_at` | Date and time (optional) | |
+| `checked_in_by` | Link to User, SET_NULL (optional) | |
+| `infant_count` | Whole number | Under 2s on a lap, who have no seat |
+| `seat_count` | Whole number | How many seats it should have, so confirming notices if a hold was lost |
+| `paid_at` | Date and time (optional) | |
+| `created_at` | Date and time | |
+
+#### SeatBooking
+
+One sold seat, with its price and VAT rate as they were when it was bought.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `booking` | Link to Booking, PROTECT | |
+| `screening` | Link to Screening, PROTECT | Copied from the booking, so the database can enforce one live sale per seat |
+| `seat` | Link to Seat, PROTECT | |
+| `ticket_type` | Link to TicketType, PROTECT | |
+| `price_pence` | Pence | The price when it was bought, never worked out again |
+| `vat_rate_percent` | Whole number | The VAT rate when it was bought |
+| `released_at` | Date and time (optional) | Set when the seat goes back on sale. The row is kept |
+
+#### Cancellation
+
+A request to cancel a booking, and what was decided.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `booking` | Link to Booking, PROTECT | |
+| `kind` | Text | customer_request or screening_cancelled |
+| `reason` | Long text | The customer's own words, optional |
+| `requested_at` | Date and time | |
+| `status` | Text | requested, approved or declined |
+| `outcome` | Text | voucher or refund |
+| `decided_by` | Link to User, SET_NULL (optional) | |
+| `decided_at` | Date and time (optional) | |
+| `decision_note` | Long text | Sent to the customer |
+| `fee_pence` | Pence | The venue's fee at the time, kept with the decision |
+
+#### Refund
+
+Money sent back through Stripe, one row per refund.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `booking` | Link to Booking, PROTECT | |
+| `amount_pence` | Pence | |
+| `reason` | Text | |
+| `stripe_payment_intent_id` | Text | The payment being refunded, which may be a second payment |
+| `stripe_refund_id` | Text (optional) | Set once Stripe accepts it |
+| `status` | Text | pending, succeeded or failed |
+| `error` | Long text | Stripe's reason, when it fails |
+| `created_by` | Link to User, PROTECT | Staff, or the system user for automatic refunds |
+| `created_at` | Date and time | |
+
+#### StripeEvent
+
+The id of each Stripe webhook event already handled.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `event_id` | Text (unique) | Each event Stripe sends is handled once |
+| `event_type` | Text | |
+| `processed_at` | Date and time | |
+
+#### OutboundEmail
+
+An email waiting to be sent, or sent. Emails about bookings go out after the change that caused them is saved.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `kind` | Text | confirmation, cancellation, refund_issued and so on |
+| `booking` | Link to Booking, SET_NULL (optional) | Empty for an email that isn't about a booking |
+| `recipient` | Email | |
+| `subject` | Text | |
+| `text_body` | Long text | |
+| `html_body` | Long text | |
+| `status` | Text | queued, sent or failed |
+| `attempts` | Whole number | It gives up after five |
+| `last_error` | Long text | |
+| `created_at` | Date and time | |
+| `sent_at` | Date and time (optional) | |
+
+</details>
+
+<details>
+<summary><code>membership</code>: Voucher</summary>
+
+#### Voucher
+
+Credit to spend on a later booking, issued when a booking or screening is cancelled.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `code` | Text (unique) | What the customer types in |
+| `initial_value_pence` | Pence | |
+| `remaining_value_pence` | Pence | Never more than its starting value, enforced by the database |
+| `expires_at` | Date and time | A year after it's issued |
+| `source` | Text | purchased, screening_cancelled or booking_cancelled |
+| `purchased_by` | Link to User, SET_NULL (optional) | For a gift voucher (not built yet) |
+| `stripe_checkout_session_id` | Text (optional, unique) | For a bought voucher |
+| `stripe_payment_intent_id` | Text (optional) | For a bought voucher |
+| `source_booking` | Link to Booking, SET_NULL (optional) | The cancelled booking it replaced |
+| `is_active` | True or false | False once it has been switched off |
+| `created_at` | Date and time | |
+
+</details>
+
+<details>
+<summary><code>staff</code>: AuditLogEntry</summary>
+
+#### AuditLogEntry
+
+A record of a sensitive staff action: who, what, why and when.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `actor` | Link to User, PROTECT | Who did it |
+| `action_type` | Text | refund, booking_cancelled, checked_in, setting_changed and so on |
+| `related_booking` | Link to Booking, PROTECT (optional) | |
+| `related_voucher` | Link to Voucher, PROTECT (optional) | |
+| `related_user` | Link to User, SET_NULL (optional) | The account acted on, such as one deactivated |
+| `reason` | Long text | Required |
+| `created_at` | Date and time | |
+
+</details>
+
+<details>
+<summary><code>venue</code>: VenueSettings</summary>
+
+#### VenueSettings
+
+The venue's own policies and details. There's only ever one row, read through `get_settings()`.
+
+| Field | Type | Notes |
+| ----- | ---- | ----- |
+| `cancellation_cutoff_hours` | Whole number | How close to the start a customer can still ask to cancel online |
+| `cancellation_fee_pence` | Pence | Taken off the voucher when a cancellation is approved |
+| `seat_hold_minutes` | Whole number | How long seats are held while choosing tickets |
+| `online_sales_close_minutes` | Whole number | How long before the start online sales stop |
+| `trailer_minutes` | Whole number | Adverts and trailers before the film |
+| `turnaround_minutes` | Whole number | Clearing the screen before the next one |
+| `gift_voucher_min_pounds` | Whole number | For gift vouchers (not built yet) |
+| `gift_voucher_max_pounds` | Whole number | As above |
+| `withdrawal_days` | Whole number | How many days after buying a membership or gift voucher it can be refunded unused (not built yet) |
+| `food_order_cutoff_minutes` | Whole number | For food and drink (not built yet) |
+| `bar_collection_minutes_before` | Whole number | As above |
+| `table_service_default` | True or false | As above |
+| `max_tickets_per_booking` | Whole number | |
+| `online_sales_paused` | True or false | Set from the staff page for pausing sales, with a reason |
+| `phone` | Text | The box office number shown across the site |
+| `address` | Long text | Shown in the footer once it's set |
+| `opening_hours` | Long text | As above |
+
+</details>
+
+### Still to come
+
+These are designed in [section 4](docs/architecture.md) and arrive with their phase: `Profile`, `MembershipTier` and `MembershipPurchase` for membership; `Product`, `OrderItem` and `StockMovement` for food and drink; `PromoCode`; `EnquiryRequest` for private hire; and `TillReconciliation` for card payments at the box office. `Booking` will gain its discount, promo code, voucher, membership and food fields, `Screening` a switch for seat delivery, `Film` a release date from TMDb, and `TicketClass` a flag for the discounted row on What's on.
 
 ## <a name="deployment"></a> Deployment guide
 
