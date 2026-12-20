@@ -23,6 +23,17 @@ def pounds(pence):
 
 
 @register.filter
+def why_not_online(screening, venue):
+    """Why this screening can't be booked online now, in the fewest
+    words, or nothing if it can. The seat page explains in full."""
+    if screening.online_sales_closed_under(venue):
+        return 'Sales closed'
+    if venue.online_sales_paused:
+        return 'Sales paused'
+    return ''
+
+
+@register.filter
 def get_item(mapping, key):
     """Look a key up in a dict from a template."""
     return mapping.get(key, '')

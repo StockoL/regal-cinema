@@ -1,16 +1,15 @@
-{% load screenings_extras %}<li class="card">
-  <div class="card__body flow">
-    <div class="cluster" style="--cluster-justify: space-between;">
-      <h3>{{ booking.screening.film.title }}</h3>
-      <span class="badge">{% if booking.status == 'paid' %}Confirmed{% else %}{{ booking.get_status_display }}{% endif %}</span>
-    </div>
-    <p>{{ booking.screening.date_time|date:"D j M" }}, {{ booking.screening.date_time|time:"g:i a" }}, {{ booking.screening.screen.name }}</p>
-    <ul role="list">
-      {% for sold in booking.seats.all %}<li>{{ sold.seat.label }}, {{ sold.ticket_type.name }}</li>{% endfor %}
-      {% if booking.infant_count %}<li>{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap</li>{% endif %}
-    </ul>
-    <p>Reference {{ booking.reference }}.{% if booking.amount_charged_pence is not None %} {{ booking.amount_charged_pence|pounds }} {% if booking.status == 'refunded' %}refunded{% else %}paid{% endif %}{% endif %}</p>
-    {% for voucher in booking.vouchers_issued.all %}<p>Voucher {{ voucher.code }} for {{ voucher.initial_value_pence|pounds }}, valid until {{ voucher.expires_at|date:"j F Y" }}. It has been emailed to you.</p>{% endfor %}
-    {% if offer_cancel and booking.cancel_state %}<p><a class="button" data-variant="secondary" href="{% url 'bookings:cancellation_request' booking.reference %}">Request a cancellation</a></p>{% endif %}
+{% load screenings_extras %}{% comment %}One booking on My bookings. A past, cancelled or refunded one is quieter
+than one still to come. Needs booking in the context, with over for one
+that's past and offer_cancel to show the way to cancel.{% endcomment %}
+<li class="card booking-panel booking-card flow"{% if over or booking.status == 'cancelled' or booking.status == 'refunded' %} data-quiet{% endif %}>
+  <div class="booking-card__heading">
+    <h3>{{ booking.screening.film.title }}</h3>
+    <span class="badge" data-status="{% if booking.status == 'paid' %}success{% elif booking.status == 'cancellation_requested' %}warning{% elif booking.status == 'refunded' %}info{% else %}danger{% endif %}">{% if booking.status == 'paid' %}Confirmed{% else %}{{ booking.get_status_display }}{% endif %}</span>
   </div>
+  <p>{{ booking.screening.date_time|date:"D j M" }}, {{ booking.screening.date_time|time:"H:i" }}, <span class="nowrap">{{ booking.screening.screen.name }}</span></p>
+  <p>Reference <strong class="booking-card__reference nowrap">{{ booking.reference }}</strong></p>
+  {% include 'bookings/_booking_lines.html' with lines=booking.price_lines %}
+  {% if booking.amount_charged_pence is not None %}<p class="booking-total"><span>{% if booking.status == 'refunded' %}Total refunded{% else %}Total paid{% endif %}</span> <strong>{{ booking.amount_charged_pence|pounds }}</strong></p>{% endif %}
+  {% for voucher in booking.vouchers_issued.all %}<p class="booking-card__voucher">Voucher <strong class="nowrap">{{ voucher.code }}</strong> for {{ voucher.initial_value_pence|pounds }}, valid until {{ voucher.expires_at|date:"j F Y" }}. It has been emailed to you.</p>{% endfor %}
+  {% if offer_cancel and booking.cancel_state %}<p><a class="button booking-next" data-variant="secondary" href="{% url 'bookings:cancellation_request' booking.reference %}">Request a cancellation</a></p>{% endif %}
 </li>

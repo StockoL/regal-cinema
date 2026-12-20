@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -186,6 +187,12 @@ class CancellationPageTests(TestCase):
         self.assertNotContains(response, 'Send request')
         self.client.post(self.url)
         self.assertFalse(self.booking.cancellations.exists())
+
+    def test_the_headings_go_down_a_level_at_a_time(self):
+        """Screen readers move by heading, and a skipped level reads as a
+        missing part (4.17)."""
+        page = self.client.get(self.url).content.decode()
+        self.assertEqual(re.findall(r'<h(\d)', page)[:3], ['1', '2', '3'])
 
     def test_a_past_booking_has_no_cancellation_page(self):
         """Journey 7, "Past or cancelled"."""

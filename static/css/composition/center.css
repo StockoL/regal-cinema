@@ -1,0 +1,6 @@
+/* A centred column inside the wrapper. Both come from LooseLeaf with a
+   margin at each side, and the two together take 54px more than they need
+   from a phone. The wrapper's is enough. */
+.wrapper > .center {
+  --center-gutters: 0;
+}

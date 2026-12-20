@@ -10,27 +10,27 @@
 
   /* --- neutral: Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks. --- */
   --neutral-0: #ffffff;
-  --neutral-50: #f9f9ff;
-  --neutral-100: #f4f4fc;
-  --neutral-200: #e4e4eb;
-  --neutral-300: #d3d3db;
-  --neutral-400: #a1a1a8;
-  --neutral-500: #74747a;
-  --neutral-600: #525258;
-  --neutral-700: #3f3f45;
-  --neutral-800: #26262b;
-  --neutral-900: #18181d;
-  --neutral-950: #07070b;
+  --neutral-50: #edfff8;
+  --neutral-100: #f5e9d4;
+  --neutral-200: #d2ebe2;
+  --neutral-300: #c1dbd2;
+  --neutral-400: #bbc6be;
+  --neutral-500: #86a194;
+  --neutral-600: #55766a;
+  --neutral-700: #2f453e;
+  --neutral-800: #194037;
+  --neutral-900: #10342b;
+  --neutral-950: #061f1a;
 
   /* --- action: Raw action hue (500, a lighter 400 and a darker 600), derived from $palette.action. --- */
-  --action-400: #c69b18;
-  --action-500: #906f00;
-  --action-600: #674f00;
+  --action-400: #e5c38a;
+  --action-500: #d3a15e;
+  --action-600: #6a4d15;
 
   /* --- accent: Raw accent hue (500, a lighter 400 and a darker 600), derived from $palette.accent. --- */
-  --accent-400: #c69b18;
-  --accent-500: #906f00;
-  --accent-600: #674f00;
+  --accent-400: #e5c38a;
+  --accent-500: #a78b59;
+  --accent-600: #6a4d15;
 
   /* --- success: Raw success status colours for both schemes, derived from $palette.status.success. --- */
   --success-base: #278733;
@@ -40,7 +40,7 @@
   --success-base-dark: #5bb661;
   --success-surface-dark: #0f1f0f;
   --success-border-dark: #1e4420;
-  --success-text-dark: #9be39d;
+  --success-text-dark: #9cd7b4;
 
   /* --- warning: Raw warning status colours for both schemes, derived from $palette.status.warning. --- */
   --warning-base: #9d6300;
@@ -50,7 +50,7 @@
   --warning-base-dark: #d98b09;
   --warning-surface-dark: #261706;
   --warning-border-dark: #533201;
-  --warning-text-dark: #ffc075;
+  --warning-text-dark: #f0c385;
 
   /* --- danger: Raw danger status colours for both schemes, derived from $palette.status.danger. --- */
   --danger-base: #b94642;
@@ -60,7 +60,7 @@
   --danger-base-dark: #ed756e;
   --danger-surface-dark: #2a1312;
   --danger-border-dark: #5c2926;
-  --danger-text-dark: #ffbab3;
+  --danger-text-dark: #ffb4aa;
 
   /* --- info: Raw info status colours for both schemes, derived from $palette.status.info. --- */
   --info-base: #0079b3;
@@ -122,7 +122,7 @@
   --navbar-stuck-padding: var(--space-2xs);
 
   /* --- shadow: Elevation, derived from $shape.shadow: layered shadows tinted with the neutral hue (shadow.color holds OKLCH components). --- */
-  --shadow-color: 0.2 0.03 286;
+  --shadow-color: 0.2 0.03 172;
   --shadow-raised: 0.22px 0.44px 0.89px -0.06px oklch(var(--shadow-color) / 0.168), 0.89px 1.78px 3.56px -0.22px oklch(var(--shadow-color) / 0.168), 2px 4px 8px -0.5px oklch(var(--shadow-color) / 0.168);
   --shadow-floating: 0.44px 0.88px 1.75px -0.11px oklch(var(--shadow-color) / 0.132), 1.75px 3.5px 7px -0.44px oklch(var(--shadow-color) / 0.132), 3.94px 7.88px 15.75px -0.98px oklch(var(--shadow-color) / 0.132), 7px 14px 28px -1.75px oklch(var(--shadow-color) / 0.132);
   --shadow-overlay: 0.72px 1.44px 2.88px -0.18px oklch(var(--shadow-color) / 0.108), 2.88px 5.76px 11.52px -0.72px oklch(var(--shadow-color) / 0.108), 6.48px 12.96px 25.92px -1.62px oklch(var(--shadow-color) / 0.108), 11.52px 23.04px 46.08px -2.88px oklch(var(--shadow-color) / 0.108), 18px 36px 72px -4.5px oklch(var(--shadow-color) / 0.108);
@@ -131,17 +131,18 @@
   --color-surface: var(--neutral-950);
   --color-surface-raised: var(--neutral-900);
   --color-surface-sunken: var(--neutral-800);
+  --color-masthead: #081013;
   --color-text: var(--neutral-100);
   --color-text-muted: var(--neutral-400);
-  --color-text-inverse: var(--neutral-950);
-  --color-border: var(--neutral-700);
-  --color-border-strong: var(--neutral-600);
+  --color-text-inverse: #081013;
+  --color-border: var(--neutral-600);
+  --color-border-strong: var(--neutral-500);
   --color-link: var(--action-400);
   --color-action: var(--action-400);
   --color-action-hover: var(--action-500);
-  --color-action-text: var(--neutral-950);
+  --color-action-text: #081013;
   --color-accent: var(--accent-500);
-  --color-focus: var(--action-400);
+  --color-focus: #f4df9c;
   --color-backdrop: rgb(0 0 0 / 0.5);
   --color-status-success: var(--success-base-dark);
   --color-status-success-surface: var(--success-surface-dark);
@@ -179,14 +180,15 @@
   --text-lead: var(--step-1);
 
   /* --- heading: Heading sizes; h5 and h6 reuse --text-body. --- */
-  --heading-1: var(--step-5);
-  --heading-2: var(--step-4);
-  --heading-3: var(--step-3);
-  --heading-4: var(--step-2);
+  --heading-1: clamp(1.75rem, 0.95rem + 3.7vw, 3.8rem);
+  --heading-2: var(--step-2);
+  --heading-3: var(--step-1);
+  --heading-4: var(--step-0);
 
-  /* --- font: Font family stacks. Brand-neutral placeholders; override per project. --- */
-  --font-body: system-ui, sans-serif;
-  --font-heading: system-ui, sans-serif;
+  /* --- font: Font family stacks. Display is for a page's main heading only. --- */
+  --font-body: Jost, system-ui, sans-serif;
+  --font-heading: Jost, system-ui, sans-serif;
+  --font-display: 'Josefin Sans', Jost, system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
 
   /* --- weight: Font weights. --- */
@@ -200,8 +202,8 @@
   --leading-body: 1.5;
 
   /* --- radius: Corner radii by what is being rounded. --- */
-  --radius-control: 4px;
-  --radius-surface: 8px;
+  --radius-control: 5px;
+  --radius-surface: 4px;
   --radius-pill: 999px;
 
   /* --- scheme: Which scheme is showing, as a number CSS can calculate with: dark is 0 in the light scheme and 1 in the dark. --- */
@@ -219,11 +221,12 @@
   --layer-popover: 100;
 
   /* --- button: Style of a .button with no data-variant: outlined (transparent) or filled (action). --- */
+  --button-primary-fill: linear-gradient(155deg, #fae6b5, #e7c58b 34%, #f6dda4 47%, #d3a15e);
   --button-default-bg: transparent;
   --button-default-text: var(--color-text);
-  --button-default-border: var(--color-border);
+  --button-default-border: var(--color-border-strong);
   --button-default-bg-hover: var(--color-surface-sunken);
-  --button-default-border-hover: var(--color-border-strong);
+  --button-default-border-hover: var(--color-text-muted);
 
   /* --- link: Decoration of unstyled anchors: underlined always, or only on hover. --- */
   --link-decoration: underline;
@@ -241,7 +244,7 @@
     color-scheme: dark;
 
     /* --- shadow: Elevation, derived from $shape.shadow: layered shadows tinted with the neutral hue (shadow.color holds OKLCH components). --- */
-    --shadow-color: 0.05 0.03 286;
+    --shadow-color: 0.05 0.03 172;
     --shadow-raised: 0.22px 0.44px 0.89px -0.06px oklch(var(--shadow-color) / 0.336), 0.89px 1.78px 3.56px -0.22px oklch(var(--shadow-color) / 0.336), 2px 4px 8px -0.5px oklch(var(--shadow-color) / 0.336);
     --shadow-floating: 0.44px 0.88px 1.75px -0.11px oklch(var(--shadow-color) / 0.264), 1.75px 3.5px 7px -0.44px oklch(var(--shadow-color) / 0.264), 3.94px 7.88px 15.75px -0.98px oklch(var(--shadow-color) / 0.264), 7px 14px 28px -1.75px oklch(var(--shadow-color) / 0.264);
     --shadow-overlay: 0.72px 1.44px 2.88px -0.18px oklch(var(--shadow-color) / 0.216), 2.88px 5.76px 11.52px -0.72px oklch(var(--shadow-color) / 0.216), 6.48px 12.96px 25.92px -1.62px oklch(var(--shadow-color) / 0.216), 11.52px 23.04px 46.08px -2.88px oklch(var(--shadow-color) / 0.216), 18px 36px 72px -4.5px oklch(var(--shadow-color) / 0.216);
@@ -252,9 +255,9 @@
     --color-surface-sunken: var(--neutral-800);
     --color-text: var(--neutral-100);
     --color-text-muted: var(--neutral-400);
-    --color-text-inverse: var(--neutral-950);
-    --color-border: var(--neutral-700);
-    --color-border-strong: var(--neutral-600);
+    --color-text-inverse: #081013;
+    --color-border: var(--neutral-600);
+    --color-border-strong: var(--neutral-500);
     --color-status-success: var(--success-base-dark);
     --color-status-success-surface: var(--success-surface-dark);
     --color-status-success-border: var(--success-border-dark);
@@ -281,7 +284,7 @@
   color-scheme: dark;
 
   /* --- shadow: Elevation, derived from $shape.shadow: layered shadows tinted with the neutral hue (shadow.color holds OKLCH components). --- */
-  --shadow-color: 0.05 0.03 286;
+  --shadow-color: 0.05 0.03 172;
   --shadow-raised: 0.22px 0.44px 0.89px -0.06px oklch(var(--shadow-color) / 0.336), 0.89px 1.78px 3.56px -0.22px oklch(var(--shadow-color) / 0.336), 2px 4px 8px -0.5px oklch(var(--shadow-color) / 0.336);
   --shadow-floating: 0.44px 0.88px 1.75px -0.11px oklch(var(--shadow-color) / 0.264), 1.75px 3.5px 7px -0.44px oklch(var(--shadow-color) / 0.264), 3.94px 7.88px 15.75px -0.98px oklch(var(--shadow-color) / 0.264), 7px 14px 28px -1.75px oklch(var(--shadow-color) / 0.264);
   --shadow-overlay: 0.72px 1.44px 2.88px -0.18px oklch(var(--shadow-color) / 0.216), 2.88px 5.76px 11.52px -0.72px oklch(var(--shadow-color) / 0.216), 6.48px 12.96px 25.92px -1.62px oklch(var(--shadow-color) / 0.216), 11.52px 23.04px 46.08px -2.88px oklch(var(--shadow-color) / 0.216), 18px 36px 72px -4.5px oklch(var(--shadow-color) / 0.216);
@@ -292,9 +295,9 @@
   --color-surface-sunken: var(--neutral-800);
   --color-text: var(--neutral-100);
   --color-text-muted: var(--neutral-400);
-  --color-text-inverse: var(--neutral-950);
-  --color-border: var(--neutral-700);
-  --color-border-strong: var(--neutral-600);
+  --color-text-inverse: #081013;
+  --color-border: var(--neutral-600);
+  --color-border-strong: var(--neutral-500);
   --color-status-success: var(--success-base-dark);
   --color-status-success-surface: var(--success-surface-dark);
   --color-status-success-border: var(--success-border-dark);

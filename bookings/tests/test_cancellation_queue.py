@@ -85,6 +85,15 @@ class CancellationQueueTests(TestCase):
         self.assertContains(response, 'Cancellation declined')
         self.assertContains(response, 'staff@example.com')
 
+    def test_a_reference_stays_on_one_line(self):
+        """Waiting or decided, it never breaks at its hyphen."""
+        whole = f'<span class="nowrap">{self.booking.reference}</span>'
+        with self.subTest('waiting'):
+            self.assertContains(self.client.get(self.url), whole)
+        self.client.post(self.decline_url, {'note': 'Nearly sold out'})
+        with self.subTest('decided'):
+            self.assertContains(self.client.get(self.url), whole)
+
     def test_declining_without_a_note_changes_nothing(self):
         response = self.client.post(self.decline_url, {'note': ''},
                                     follow=True)
@@ -112,16 +121,17 @@ class CancellationQueueTests(TestCase):
                             self.url)
 
     def test_more_requests_make_no_more_queries(self):
-        """Eight: the session, the user, their own and their group's
+        """Nine: the session, the user, their own and their group's
         permissions, the waiting requests, their seats, the venue
-        settings and the recent decisions."""
+        settings, the recent decisions and the menu's count of things
+        needing attention."""
         self.client.get(self.url)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.client.get(self.url)
         other = Booking.objects.create(
             screening=self.booking.screening, user=self.booking.user,
             status=Booking.Status.PAID,
         )
         request_cancellation(other)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.client.get(self.url)

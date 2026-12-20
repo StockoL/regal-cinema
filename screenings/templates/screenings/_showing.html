@@ -1,0 +1,14 @@
+{% load screenings_extras %}{% comment %}One showing on a film's own page: its time and details, then a button to
+its seats, or why it can't be booked online. Needs screening and venue in
+the context.{% endcomment %}
+{% with reason=screening|why_not_online:venue time=screening.date_time|time:"H:i" %}
+<div class="showing__details">
+  <time class="showing__time" datetime="{{ screening.date_time|date:'c' }}">{{ time }}</time>
+  <span class="showing__note">{{ screening.ticket_class }}. <span class="nowrap">{{ screening.screen }}.</span>{% if screening.has_captions %} Captioned.{% endif %}{% if screening.has_audio_description %} <span class="nowrap">Audio described.</span>{% endif %}</span>
+</div>
+{% if reason %}
+  <span class="showing__note">{{ reason }}</span>
+{% else %}
+  <a class="button" data-variant="primary" href="{% url 'bookings:screening_seats' screening.pk %}">Choose seats<span class="visually-hidden"> for {{ time }}</span></a>
+{% endif %}
+{% endwith %}

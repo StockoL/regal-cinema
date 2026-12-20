@@ -1,0 +1,12 @@
+{% load screenings_extras %}{% comment %}One time, linking to its seats, or saying why it can't be booked online. The
+film's name is for a screen reader, which can read links on their own. Needs
+screening and film in the context.{% endcomment %}
+{% with reason=screening|why_not_online:venue %}
+{% if reason %}<span class="showtime">{% else %}<a class="showtime" href="{% url 'bookings:screening_seats' screening.pk %}">{% endif %}
+  <span class="visually-hidden">{{ film.title }},</span>
+  <time class="showtime__time" datetime="{{ screening.date_time|date:'c' }}">{{ screening.date_time|time:"H:i" }}</time>
+  {% if reason %}<span class="showtime__note">{{ reason }}</span>{% endif %}
+  {% if screening.has_captions %}<span class="showtime__note">Captioned</span>{% endif %}
+  {% if screening.has_audio_description %}<span class="showtime__note">Audio described</span>{% endif %}
+{% if reason %}</span>{% else %}</a>{% endif %}
+{% endwith %}

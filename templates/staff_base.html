@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block area %} data-area="staff"{% endblock %}
+
+{% block brand %}
+<a class="navbar__brand staff-brand" href="{% url 'staff:home' %}">
+  <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema">
+  <span class="staff-brand__area">Staff</span>
+</a>
+{% endblock %}
+
+{# The customer menu stays on the customer site. #}
+{% block nav %}
+{% if user.is_authenticated %}
+<form method="post" action="{% url 'accounts:logout' %}">
+  {% csrf_token %}
+  <button class="button" type="submit" data-variant="ghost">Log out</button>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block menu %}
+{% if user.is_staff %}{% include 'staff/_menu.html' %}{% endif %}
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'js/day-strip.js' %}" defer></script>{% endblock %}

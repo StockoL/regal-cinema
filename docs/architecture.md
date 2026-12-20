@@ -427,7 +427,7 @@ No auto-renewal. Membership doesn't renew or charge a saved card when it lapses.
 
 Priority booking. `Screening.public_onsale_at` (4.1) is when a screening opens to the general public. Before that, only a member whose tier's `priority_booking_hours` covers the gap can book it, that is, when `now >= public_onsale_at - tier.priority_booking_hours`. If `public_onsale_at` is blank, the screening is members-only permanently, instead of counting down to a public date. That's the same mechanism as something like a members' Q&A event, with no eventual public on-sale. One field serves both purposes, with no pair of booleans that could contradict each other.
 
-Priority screenings stay visible. A screening that isn't yet open to the public still appears in listings to everyone, greyed out with a clear text label: "Friends can book from Thursday 9am, open to all from Saturday 9am", or just "Friends only" where `public_onsale_at` is blank. The label links to the membership page. A non-member can see a showing they want and exactly what would let them book it, which gives the membership scheme a concrete reason to exist at the moment it matters.
+Priority screenings stay visible. A screening that isn't yet open to the public still appears in listings to everyone, greyed out with a clear text label: "Friends can book from Thursday 09:00, open to all from Saturday 09:00", or just "Friends only" where `public_onsale_at` is blank. The label links to the membership page. A non-member can see a showing they want and exactly what would let them book it, which gives the membership scheme a concrete reason to exist at the moment it matters.
 
 Ticket and food and drink discounts from a member's tier apply through the order in 4.10.
 
@@ -617,7 +617,7 @@ The scheduled job (4.32) removes the customer link from bookings over six years 
 
 Cookies are essential only: the session, CSRF and the theme preference. There are no analytics, no advertising pixels and no third-party scripts on the site's pages (Stripe's hosted page is Stripe's own), so there's no consent banner, and the privacy page says why. Nothing that sets another cookie or loads an outside script goes in without the privacy page changing first.
 
-The site asks for as little as it can: no phone number, date of birth or address. Logs and audit entries hold ids and reasons, never personal or card details. Financial records are kept for six years, which I believe is the requirement but haven't checked, so the privacy page doesn't state it as law. The privacy page lists who processes data for the site: Stripe for payments, Google's Gmail for sending email, Render for hosting, and Neon for the database, both in Frankfurt.
+The site asks for as little as it can: no phone number, date of birth or address. Logs and audit entries hold ids and reasons, never personal or card details. Financial records are kept for six years, which I believe is the requirement but haven't checked, so the privacy page doesn't state it as law. The privacy page lists who processes data for the site: Stripe for payments, Google's Gmail for sending email, Render for hosting, and Neon for the database, both in Frankfurt. It also says that posters load from TMDb's image server (4.15), which sees a visitor's internet address but not which page they're on.
 
 ## 4.31 Backups and restoring
 

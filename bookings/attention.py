@@ -84,9 +84,13 @@ def duplicate_payments():
 
 
 def attention_count():
-    """How many things the page lists, for the staff home. One count
-    query a list, so it costs the same however many there are."""
-    return sum(items.count() for items in (
-        stuck_payments(), unsent_emails(), failed_refunds(),
-        open_disputes(), duplicate_payments(),
-    ))
+    """How many things the page lists, for the menu on every staff page.
+    The lists are joined and counted in one query. One thing can be on
+    two lists, and counts on each, as on the page."""
+    first, *others = (
+        items.order_by().values_list('pk') for items in (
+            stuck_payments(), unsent_emails(), failed_refunds(),
+            open_disputes(), duplicate_payments(),
+        )
+    )
+    return first.union(*others, all=True).count()

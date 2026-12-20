@@ -73,11 +73,11 @@ class CustomerPageTests(TestCase):
 
     def test_more_bookings_make_no_more_queries(self):
         self.find('jo@example.com')
-        with self.assertNumQueries(7):
+        with self.assertNumQueries(8):
             self.find('jo@example.com')
         Booking.objects.create(screening=self.screening, user=self.customer,
                                status=Booking.Status.PAID)
-        with self.assertNumQueries(7):
+        with self.assertNumQueries(8):
             self.find('jo@example.com')
 
 

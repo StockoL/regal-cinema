@@ -1,0 +1,29 @@
+/* The week's days in one row, which scrolls sideways on a phone. The
+   padding leaves room for a focus ring, which the scrolling would
+   otherwise cut off, and the margin pulls the first day back into line
+   with the text above it. The other end runs to the edge of the screen,
+   so a part-hidden day shows there are more. */
+.day-strip {
+  --strip-room: 6px;
+
+  position: relative;
+  gap: var(--space-2xs);
+  padding: var(--strip-room);
+  padding-block-end: var(--space-2xs);
+  margin-inline: calc(-1 * var(--strip-room)) calc(-1 * var(--space-m));
+  scroll-padding-inline: var(--strip-room);
+  scrollbar-width: thin;
+}
+
+.day-strip .button {
+  flex-direction: column;
+  gap: 0;
+  min-inline-size: 6.5rem;
+  padding: var(--space-2xs) var(--space-xs);
+  font-weight: var(--weight-medium);
+}
+
+.day-strip__date {
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+}

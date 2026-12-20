@@ -8,10 +8,10 @@
     <h1>Delete my account</h1>
     <p>This removes your account and the emails the site sent you, straight away. It can't be undone.</p>
     <p>Your bookings stay with the venue as sales figures, with nothing to say they were yours. A booking for a screening still to come is still valid: give its reference at the box office. If you'd like a copy of your data first, <a href="{% url 'accounts:my_data' %}">download it</a>.</p>
-    <form class="flow" method="post">
+    <form class="card account-panel flow" method="post">
       {% csrf_token %}
       <div class="field">
-        <label for="password">Your password, to confirm</label>
+        <label class="label" for="password">Your password, to confirm</label>
         <input class="input" type="password" id="password" name="password" autocomplete="current-password" required{% if error %} aria-invalid="true" aria-describedby="password-error"{% endif %}>
         {% if error %}<p class="field__error" id="password-error">{{ error }}</p>{% endif %}
       </div>

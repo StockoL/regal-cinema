@@ -1,10 +1,9 @@
-{% extends 'base.html' %}
+{% extends 'staff_base.html' %}
 
 {% block title %}Screenings{% endblock %}
 
 {% block content %}
 <div class="wrapper region flow">
-  <p><a href="{% url 'staff:home' %}">Staff</a></p>
   <h1 id="screenings">Screenings</h1>
   <nav class="cluster" aria-label="Day">
     <a href="?date={{ previous_day.isoformat }}">Previous day</a>
@@ -18,7 +17,7 @@
       <tbody>
         {% for screening in screenings %}
           <tr>
-            <td>{{ screening.date_time|time:"g:i a" }}</td>
+            <td>{{ screening.date_time|time:"H:i" }}</td>
             <td>{{ screening.film.title }}{% if screening.is_cancelled %} <span class="badge">Cancelled</span>{% elif screening.is_private %} <span class="badge">Private</span>{% endif %}</td>
             <td>{{ screening.screen.name }}</td>
             <td>{{ screening.booking_count }} booking{{ screening.booking_count|pluralize }}</td>

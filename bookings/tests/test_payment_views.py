@@ -47,6 +47,17 @@ class ConfirmingPageTests(TestCase):
         self.assertContains(response, 'Stalls, seat 1, Adult')
         self.assertContains(response, 'Stalls, seat 2, Child')
 
+    def test_a_paid_booking_shows_what_was_paid(self):
+        """The prices are the ones they paid, even if they change."""
+        confirm_booking(self.booking)
+        Booking.objects.update(amount_charged_pence=1550)
+        self.booking.screening.prices.update(price_pence=2000)
+        html = self.client.get(self.url).content.decode()
+        text = ' '.join(test_views.text_of(html).split())
+        self.assertIn('Stalls, seat 1, Adult £9.00', text)
+        self.assertIn('Stalls, seat 2, Child £6.50', text)
+        self.assertIn('Total paid £15.50', text)
+
     def test_another_visitor_cant_see_it(self):
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 404)
@@ -108,8 +119,8 @@ class PayTests(TestCase):
         self.assertContains(response, f'action="{self.url}"')
         self.assertContains(
             response,
-            '<button class="button" type="submit" data-variant="primary">'
-            'Pay £15.50</button>',
+            '<button class="button booking-next" type="submit" '
+            'data-variant="primary">Pay £15.50</button>',
             html=True,
         )
 
@@ -195,7 +206,14 @@ class PaymentNotCompletedTests(TestCase):
 
     def test_the_page_shows_the_total(self):
         """An Adult at £9.00 and a Child at £6.50."""
-        self.assertContains(self.client.get(self.url), 'Total £15.50')
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('Total £15.50', test_views.text_of(html))
+
+    def test_each_seat_shows_its_price(self):
+        html = self.client.get(self.url).content.decode()
+        text = ' '.join(test_views.text_of(html).split())
+        self.assertIn('Stalls, seat 1, Adult £9.00', text)
+        self.assertIn('Stalls, seat 2, Child £6.50', text)
 
     def test_a_visitor_logs_in_to_pay(self):
         """4.16: paying needs an account. The seats move with them."""
@@ -237,6 +255,12 @@ class ProofReminderTests(TestCase):
         self.assertContains(response,
                             'Stalls, seat 2, Companion. Bring your CEA Card')
         self.assertContains(response, 'Stalls, seat 1, Adult<')
+
+    def test_a_free_ticket_says_free(self):
+        text = test_views.text_of(
+            self.page('booking_checkout').content.decode()
+        )
+        self.assertIn('Bring your CEA Card Free', ' '.join(text.split()))
 
     def test_the_confirmation_reminds_them_too(self):
         confirm_booking(self.booking)

@@ -1,0 +1,27 @@
+/* The site is dark whatever the visitor's device asks for, so the
+   browser's own parts, such as checkboxes and scrollbars, are too. */
+:root {
+  color-scheme: dark;
+}
+
+/* Thicker than LooseLeaf's ring, and further out, so a gold button in
+   focus doesn't blend into it. */
+:focus-visible {
+  outline-width: 3px;
+  outline-offset: 3px;
+}
+
+/* LooseLeaf's reset leaves the browser's own margin round the page, which
+   stops the header short of the screen's edges and takes 16px from a
+   phone. */
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100dvh;
+}
+
+/* A short page still has its footer at the bottom of the screen. */
+main {
+  flex-grow: 1;
+}

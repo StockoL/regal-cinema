@@ -1,0 +1,85 @@
+/* LooseLeaf's navbar with Regal's menu in it. The links wrap where the
+   library would fold them behind a Menu button, since there are few
+   enough to show (docs/ux_design.md). */
+.navbar {
+  --navbar-bg: var(--color-masthead);
+}
+
+.navbar__menu {
+  column-gap: var(--space-2xs);
+  row-gap: 0;
+}
+
+/* Both kinds of item keep room for an underline, so marking the current
+   page moves nothing. */
+.navbar__link {
+  color: var(--color-text);
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+}
+
+.navbar__menu .button {
+  font-weight: var(--weight-medium);
+}
+
+/* Where you are: a gold line with light rising from it, like a wall
+   lamp. The line and aria-current carry the meaning, so the light can go
+   without losing anything. It isn't used for hover or focus. */
+.navbar__link[aria-current="page"] {
+  color: var(--color-link);
+  border-block-end-color: currentColor;
+  background-image: radial-gradient(
+    65% 86% at 50% 100%,
+    color-mix(in srgb, var(--color-action) 35%, transparent),
+    color-mix(in srgb, var(--color-action-hover) 15%, transparent) 43%,
+    transparent
+  );
+}
+
+@media (hover: hover) {
+  .navbar__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+}
+
+/* The library lightens a link under the pointer or in focus. Under the
+   glow that would leave the gold text too faint. */
+.navbar__link[aria-current="page"]:is(:hover, :focus-visible) {
+  color: var(--color-link);
+  background-color: transparent;
+}
+
+/* High-contrast mode paints a transparent border in, which would
+   underline every link. */
+@media (forced-colors: active) {
+  .navbar__link {
+    border-block-end-color: Canvas;
+  }
+
+  .navbar__link[aria-current="page"] {
+    background-image: none;
+    border-block-end-color: LinkText;
+  }
+}
+
+@container navbar (width < 45rem) {
+  .navbar__menu {
+    display: flex;
+    flex-direction: row;
+    flex-basis: calc(100% + 2 * var(--space-2xs));
+    padding-block-start: 0;
+    margin-inline: calc(-1 * var(--space-2xs));
+  }
+
+  .navbar__menu :is(.navbar__link, .button) {
+    padding-inline: var(--space-2xs);
+  }
+}
+
+/* The narrowest phones: small enough text to keep the menu on one row. */
+@container navbar (width < 22.5rem) {
+  .navbar__menu :is(.navbar__link, .button) {
+    font-size: var(--step--1);
+  }
+}

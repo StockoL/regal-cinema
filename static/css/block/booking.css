@@ -1,0 +1,111 @@
+/* The steps after choosing seats: tickets, checkout and confirmation. Each
+   keeps what's being booked in one plain panel. */
+.booking-panel {
+  padding: var(--space-s-m);
+}
+
+/* One line per seat or other choice, ruled off from the next. */
+.booking-panel__lines > li + li {
+  padding-block-start: var(--space-s);
+  border-block-start: 1px solid var(--color-border);
+}
+
+/* What each thing costs: its name on the left, the price on the right. */
+.booking-lines > li,
+.booking-total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.booking-lines > li {
+  padding-block: var(--space-2xs);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.booking-total {
+  align-items: baseline;
+  max-inline-size: none;
+  padding-block-start: var(--space-xs);
+  border-block-start: 2px solid var(--color-accent);
+  font-size: var(--heading-3);
+  font-weight: var(--weight-medium);
+}
+
+.booking-total > strong {
+  color: var(--color-link);
+  font-size: var(--heading-2);
+  font-weight: var(--weight-medium);
+}
+
+/* Shown at the door on a phone, so it's easy to read at arm's length. */
+.booking-reference {
+  display: block;
+  color: var(--color-link);
+  font-size: var(--step-4);
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+/* The button that moves a booking on fills the row on a phone, where a
+   thumb can reach it from either side. */
+@media (max-width: 39.99rem) {
+  .booking-next {
+    inline-size: 100%;
+  }
+}
+
+/* Letting the seats go is there for anyone who wants it, but it shouldn't
+   compete with paying. */
+.booking-release {
+  padding-inline: 0;
+  font-weight: var(--weight-regular);
+  text-decoration: underline;
+}
+
+/* A booking on My bookings. */
+.booking-card {
+  --flow-space: var(--space-xs);
+}
+
+.booking-card__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-s);
+}
+
+.booking-card__heading > .badge {
+  border: 1px solid currentcolor;
+}
+
+.booking-card__reference {
+  color: var(--color-link);
+  font-size: var(--heading-3);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.05em;
+}
+
+/* One that's over, cancelled or refunded steps back behind those still to
+   come. Its voucher doesn't, since that's still to spend. */
+.booking-card[data-quiet] {
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.booking-card[data-quiet] :is(h3, .booking-card__reference, .booking-total, .booking-total > strong) {
+  color: inherit;
+  font-size: inherit;
+}
+
+.booking-card[data-quiet] .booking-total {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.booking-card__voucher {
+  color: var(--color-text);
+}

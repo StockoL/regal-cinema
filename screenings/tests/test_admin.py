@@ -45,6 +45,16 @@ class ScreeningsAdminTests(TestCase):
                     url = reverse(f'admin:screenings_{model}_{page}')
                     self.assertEqual(self.client.get(url).status_code, 200)
 
+    def test_the_screening_list_uses_the_24_hour_clock(self):
+        Screening.objects.create(
+            film=self.film, screen=self.screen, layout=self.layout,
+            ticket_class=self.ticket_class, date_time=self.start,
+        )
+        response = self.client.get(
+            reverse('admin:screenings_screening_changelist')
+        )
+        self.assertContains(response, '14 Nov 2026, 19:00')
+
     def test_screen_page_edits_its_seats(self):
         Seat.objects.create(screen=self.screen, row_label='A', number=1,
                             area=Seat.Area.STALLS, row_index=0,

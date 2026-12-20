@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
-{% load screenings_extras %}
+{% load screenings_extras static %}
 
 {% block title %}What's on{% endblock %}
+
+{% block insignia %}<source media="(min-width: 80rem)" srcset="{% static 'img/brand/insignia.svg' %}" width="800" height="512">{% endblock %}
 
 {% block content %}
 <div class="wrapper region flow">
@@ -12,22 +14,19 @@
   <h2>{{ day|date:"l j F" }}</h2>
 
   {% if listings %}
-    <ul class="flow" role="list">
+    <ul class="grid film-grid" role="list">
       {% for film, screenings in listings %}
-        <li class="card">
-          <div class="card__body flow">
+        <li class="card film-card" data-frame="stepped">
+          {% include 'screenings/_poster.html' with position=forloop.counter %}
+          <div class="film-card__details flow">
             <h3>
-              <a href="{% url 'screenings:film_detail' film.slug %}?date={{ day.isoformat }}">{{ film.title }}</a>
+              <a class="film-card__link" href="{% url 'screenings:film_detail' film.slug %}?date={{ day.isoformat }}">{{ film.title }}</a>
               {% if film.age_rating %}<span class="badge">{{ film.age_rating }}</span>{% endif %}
             </h3>
             <p>{{ film.duration_minutes|runtime }}</p>
-            <ul class="cluster" role="list" aria-label="Times">
+            <ul class="cluster showtimes" role="list" aria-label="Times">
               {% for screening in screenings %}
-                <li>
-                  <time datetime="{{ screening.date_time|date:'c' }}">{{ screening.date_time|time:"g:i a" }}</time>
-                  {% if screening.has_captions %}<span class="badge">Captioned</span>{% endif %}
-                  {% if screening.has_audio_description %}<span class="badge">Audio described</span>{% endif %}
-                </li>
+                <li>{% include 'screenings/_showtime.html' %}</li>
               {% endfor %}
             </ul>
           </div>

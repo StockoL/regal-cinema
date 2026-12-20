@@ -1,12 +1,11 @@
-{% extends 'base.html' %}
+{% extends 'staff_base.html' %}
 
 {% block title %}Guest list: {{ screening.film.title }}{% endblock %}
 
 {% block content %}
 <div class="wrapper region flow">
-  <p class="no-print"><a href="{% url 'staff:home' %}">Staff</a></p>
   <h1 id="guest-list">Guest list</h1>
-  <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"g:i a" }}, {{ screening.screen.name }}</p>
+  <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, {{ screening.screen.name }}</p>
   <p class="no-print"><a href="{% url 'bookings_staff:guest_list_download' screening.pk %}">Download as a spreadsheet (CSV)</a></p>
   <p>{{ bookings|length }} booking{{ bookings|length|pluralize }}, {{ seat_count }} seat{{ seat_count|pluralize }}, {{ checked_in_count }} checked in</p>
   {% if bookings %}
@@ -26,7 +25,7 @@
                 {% if booking.infant_count %}<li>{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap</li>{% endif %}
               </ul>
             </td>
-            <td>{% if booking.checked_in_at %}Checked in at {{ booking.checked_in_at|time:"g:i a" }}{% else %}Not yet{% endif %}</td>
+            <td>{% if booking.checked_in_at %}Checked in at {{ booking.checked_in_at|time:"H:i" }}{% else %}Not yet{% endif %}</td>
           </tr>
         {% endfor %}
       </tbody>

@@ -1,0 +1,102 @@
+/* A film's own page. The poster sits beside the facts at every width. On
+   a phone the synopsis runs full width underneath, and with more room it
+   moves up beside the poster too. */
+.film-page__intro {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-s);
+}
+
+.film-page__poster {
+  /* The library's card would crop its picture to 16:9. */
+  --card-media-ratio: 2 / 3;
+
+  align-self: start;
+  inline-size: clamp(7rem, 34vw, 15rem);
+  /* Enough to keep the poster clear of the frame's corners. */
+  padding: var(--space-xs);
+}
+
+.film-page__poster .poster {
+  inline-size: 100%;
+}
+
+.film-page__facts {
+  --flow-space: var(--space-xs);
+}
+
+.film-page__synopsis {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 40rem) {
+  .film-page__intro {
+    grid-template-rows: auto 1fr;
+    column-gap: var(--space-m);
+  }
+
+  .film-page__poster {
+    grid-row: 1 / -1;
+  }
+
+  .film-page__synopsis {
+    grid-column: 2;
+  }
+}
+
+.film-page__rating {
+  padding: var(--space-3xs) var(--space-2xs);
+  border: 1px solid var(--color-link);
+  border-radius: var(--radius-surface);
+  font-weight: var(--weight-medium);
+}
+
+.film-page__notes {
+  color: var(--color-text-muted);
+}
+
+.film-page__notes > li {
+  --flow-space: var(--space-3xs);
+}
+
+.film-page__showtimes {
+  --flow-space: var(--space-l);
+}
+
+.film-page__showtimes > * {
+  --flow-space: var(--space-s);
+}
+
+.film-page__showings {
+  --grid-min-item-size: min(100%, 22rem);
+  --grid-placement: auto-fill;
+}
+
+/* One showing: its time and details on the left, its button on the right.
+   The button drops underneath when they can't fit side by side. */
+.showing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-s);
+  padding: var(--space-xs) var(--space-s);
+}
+
+.showing__details {
+  flex: 1 1 7rem;
+}
+
+.showing__time {
+  display: block;
+  font-size: var(--heading-3);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.showing__note {
+  display: block;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}

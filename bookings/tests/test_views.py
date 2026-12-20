@@ -1,5 +1,5 @@
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -59,6 +59,17 @@ class ScreeningSeatsPageTests(TestCase):
         response = self.get(make_future_screening())
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Nosferatu')
+
+    def test_the_way_back_goes_to_the_films_times_that_day(self):
+        # Just after midnight in summer, so the day in London isn't the
+        # day in UTC.
+        screening = make_future_screening(
+            date_time=datetime(2027, 6, 10, 23, 30, tzinfo=UTC)
+        )
+        film_page = reverse('screenings:film_detail',
+                            args=[screening.film.slug])
+        self.assertContains(self.get(screening),
+                            f'<a href="{film_page}?date=2027-06-11">')
 
     def test_a_private_screening_is_not_found(self):
         """Journey 1, "Private screenings hidden"."""
@@ -491,8 +502,8 @@ class CheckoutPlaceholderTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, self.booking.reference)
         self.assertContains(response, 'Stalls, seat 1, Adult')
-        self.assertContains(response, 'keep these seats for you until')
-        self.assertNotContains(response, 'm..')
+        self.assertRegex(response.content.decode(),
+                         r'keep these seats for you until \d\d:\d\d<')
 
     def test_another_visitor_cant_see_it(self):
         self.client.logout()
@@ -698,6 +709,11 @@ class SeatMapRoomTests(TestCase):
 
     def test_the_whole_room_scrolls_in_one_frame(self):
         self.assertEqual(self.html.count('class="seat-map-frame"'), 1)
+
+    def test_the_key_and_the_room_share_one_framed_panel(self):
+        panel = self.html[self.html.index('data-frame="stepped"'):]
+        self.assertLess(panel.index('aria-label="Key"'),
+                        panel.index('class="seat-map-room"'))
 
     def test_the_screen_and_both_areas_are_in_the_same_room(self):
         room = self.html[self.html.index('class="seat-map-room"'):]

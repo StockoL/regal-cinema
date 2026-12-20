@@ -1,10 +1,16 @@
 {% load looseleaf static %}<!doctype html>
-<html lang="en-GB">
+<html lang="en-GB"{% block area %}{% endblock %}>
 <head>
   <meta charset="utf-8">
-  {% looseleaf_meta %}
+  {% looseleaf_meta icon='img/icons/apple-touch-icon.png' %}
+  <link rel="icon" href="{% static 'img/icons/favicon.ico' %}" sizes="32x32">
+  <link rel="icon" href="{% static 'img/icons/favicon.svg' %}" type="image/svg+xml">
   <title>{% block title %}{% endblock %} | Regal Cinema</title>
+  {# What a search engine shows under the title. #}
+  <meta name="description" content="{% block description %}Book cinema tickets online at Regal Cinema, a fictional boutique cinema. See what's on, choose your seats and pay securely.{% endblock %}">
   {% looseleaf_theme %}
+  {# Fetched early, or the menu can wrap in the stand-in font and then jump. #}
+  <link rel="preload" href="{% static 'fonts/Jost.woff2' %}" as="font" type="font/woff2" crossorigin>
   {% looseleaf_css %}
   <link rel="stylesheet" href="{% static 'css/main.css' %}">
   {% looseleaf_js %}
@@ -16,10 +22,17 @@
   <header class="navbar">
     <div class="wrapper">
       <div class="cluster" style="--cluster-justify: space-between;">
-        <a class="navbar__brand" href="{% url 'screenings:screening_list' %}">Regal Cinema</a>
-        <details class="navbar__toggle">
-          <summary aria-controls="main-nav">Menu</summary>
-        </details>
+        {% block brand %}
+        <a class="navbar__brand site-logo" href="{% url 'screenings:screening_list' %}">
+          {# Only the one that fits is downloaded. #}
+          <picture>
+            {% block insignia %}{% endblock %}
+            <source media="(min-width: 47.5rem)" srcset="{% static 'img/brand/lockup.svg' %}" width="568" height="196">
+            <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema, home">
+          </picture>
+        </a>
+        {% endblock %}
+        {% block nav %}
         {% with current=request.resolver_match.view_name %}
         <nav id="main-nav" class="navbar__menu" aria-label="Main">
           <a class="navbar__link" href="{% url 'screenings:screening_list' %}"{% if current == 'screenings:screening_list' %} aria-current="page"{% endif %}>What's on</a>
@@ -36,9 +49,12 @@
           {% endif %}
         </nav>
         {% endwith %}
+        {% endblock %}
       </div>
     </div>
   </header>
+
+  {% block menu %}{% endblock %}
 
   <main id="main" tabindex="-1">
     {% if user.is_authenticated and not user.email_verified or messages %}
@@ -60,12 +76,18 @@
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="region" data-size="small">
+  {% block footer %}
+  <footer class="site-footer region" data-size="small">
     <div class="wrapper flow">
-      <p>Phone <a href="tel:{{ venue.phone|cut:' ' }}">{{ venue.phone }}</a></p>
-      <p><a href="{% url 'privacy' %}">Privacy</a></p>
-      <p>Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.</p>
+      <div class="cluster site-footer__details">
+        <p>Box office <a href="tel:{{ venue.phone|cut:' ' }}">{{ venue.phone }}</a></p>
+        {% if venue.opening_hours %}<p>Opening hours: {{ venue.opening_hours|linebreaksbr }}</p>{% endif %}
+        {% if venue.address %}<address>{{ venue.address|linebreaksbr }}</address>{% endif %}
+        <p><a href="{% url 'privacy' %}">Privacy</a></p>
+      </div>
+      <p class="site-footer__note">Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.</p>
     </div>
   </footer>
+  {% endblock %}
 </body>
 </html>

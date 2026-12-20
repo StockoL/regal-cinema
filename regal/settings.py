@@ -95,6 +95,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'venue.context_processors.venue',
+                'staff.context_processors.staff_area',
             ],
         },
     },
@@ -115,6 +116,10 @@ DATABASES = {
         conn_health_checks=True,
     ),
 }
+# Seconds to try each of the database's addresses. The driver's own limit
+# is 130, and gunicorn stops a stuck request at 30, before the error page
+# could show.
+DATABASES['default'].setdefault('OPTIONS', {})['connect_timeout'] = 5
 
 
 # Custom user with email as the login, set before the first migration
@@ -163,6 +168,9 @@ LANGUAGE_CODE = 'en-gb'
 TIME_ZONE = 'Europe/London'
 
 USE_I18N = True
+
+# Django's British times read "7:30 p.m."; these read 19:30.
+FORMAT_MODULE_PATH = 'regal.formats'
 
 USE_TZ = True
 

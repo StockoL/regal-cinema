@@ -13,6 +13,7 @@ from screenings.models import (
     TicketClass,
 )
 from screenings.templatetags.screenings_extras import runtime
+from venue.models import VenueSettings
 
 
 class FilmPageTests(TestCase):
@@ -44,10 +45,29 @@ class FilmPageTests(TestCase):
         self.assertContains(response, 'A young estate agent')
         self.assertContains(response, '2 hours 12 minutes')
 
+    def test_its_search_description_is_its_own(self):
+        self.film.synopsis = 'An "odd" estate agent. ' + 'word ' * 60
+        self.film.save()
+        page = self.get().content.decode()
+        self.assertEqual(page.count('<meta name="description"'), 1)
+        text = page.split('<meta name="description" content="')[1]
+        text = text.split('">')[0]
+        self.assertTrue(text.startswith(
+            'Nosferatu at Regal Cinema: showtimes and tickets. '
+            'An &quot;odd&quot; estate agent.'
+        ))
+        self.assertLess(len(text), 200)
+
     def test_shows_the_rating_with_its_advice(self):
         response = self.get()
         self.assertContains(response, 'Rated 15')
         self.assertContains(response, 'Strong bloody images.')
+
+    def test_shows_the_poster_or_the_house_picture(self):
+        self.assertContains(self.get(), 'poster-unavailable')
+        self.film.poster_path = '/nosferatu.jpg'
+        self.film.save()
+        self.assertContains(self.get(), f'src="{self.film.poster_url}"')
 
     def test_a_film_with_no_rating_yet_says_so(self):
         film = Film.objects.create(title='Preview', duration_minutes=90)
@@ -177,6 +197,33 @@ class FilmShowtimesTests(TestCase):
         self.assertEqual(response.context['day'], tomorrow)
         self.assertEqual(len(response.context['screenings']), 1)
         self.assertContains(response, 'Captioned')
+        url = reverse('bookings:screening_seats',
+                      args=[response.context['screenings'][0].pk])
+        self.assertContains(
+            response,
+            f'<a class="button" data-variant="primary" href="{url}">'
+            'Choose seats<span class="visually-hidden"> for 20:00</span></a>',
+            html=True,
+        )
+
+    def test_a_showing_with_sales_closed_has_no_button(self):
+        # Three days, so tomorrow's screening is past its cut-off.
+        VenueSettings.objects.filter(pk=1).update(
+            online_sales_close_minutes=3 * 24 * 60
+        )
+        tomorrow = self.today + timedelta(days=1)
+        self.schedule(self.film, tomorrow, 14)
+        response = self.get(tomorrow)
+        self.assertContains(response, 'Sales closed')
+        self.assertNotContains(response, 'Choose seats')
+
+    def test_the_way_back_keeps_the_chosen_day(self):
+        tomorrow = self.today + timedelta(days=1)
+        home = reverse('screenings:screening_list')
+        self.assertContains(
+            self.get(tomorrow),
+            f'<a href="{home}?date={tomorrow.isoformat()}">',
+        )
 
     def test_hidden_screenings_are_left_out(self):
         self.schedule(self.film, self.today, 11, is_private=True)

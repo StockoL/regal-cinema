@@ -2,7 +2,7 @@
 
 This covers the automated tests, the checks I ran on the code, the manual tests, and the bugs found along the way. Each check says what I used, what it found and whether that's resolved. The project is still being built, so where a check hasn't been run yet it says so instead of giving a result, and its row fills in when it's run.
 
-The automated tests and the checks in [section 1](#1-checks-run-findings-and-how-each-was-resolved) were last run on 20 December 2026 at `3f490e6`, on a local copy of the site with the demo seat plan from `seed_seats`. The manual results so far come from checking each feature in a browser as I built it, recorded with screenshots in the [development log](development_log.md), and each row links to its entry. A full manual run of every row, in Google Chrome on Windows and on real devices, is planned for the testing pass in Phase 7.
+The automated tests and the checks in [section 1](#1-checks-run-findings-and-how-each-was-resolved) were last run on 20 December 2026 at `60ef7fe`, with the new look in place, on a local copy of the site with the demo seat plan from `seed_seats`. The checks on whole pages used production-style static files and made-up bookings. The manual results so far come from checking each feature in a browser as I built it, recorded with screenshots in the [development log](development_log.md), and each row links to its entry. A full manual run of every row, in Google Chrome on Windows and on real devices, is planned for the testing pass in Phase 7.
 
 I'm building test-first. For each journey step I write a test from its Given/When/Then scenario, watch it fail, then write the smallest code that makes it pass. The test and the code go into the same commit, so the history shows each behaviour arriving with its test. Where it's useful as evidence, a failing test is committed on its own first on the feature branch.
 
@@ -10,6 +10,7 @@ I'm building test-first. For each journey step I write a test from its Given/Whe
 
 - [1. Checks run, findings and how each was resolved](#1-checks-run-findings-and-how-each-was-resolved)
 - [2. HTML and CSS validation](#2-html-and-css-validation)
+  - [Accessibility checks](#accessibility-checks)
 - [3. Lighthouse scores](#3-lighthouse-scores)
 - [4. Automated tests](#4-automated-tests)
   - [Query counts](#query-counts)
@@ -35,38 +36,60 @@ I'm building test-first. For each journey step I write a test from its Given/Whe
 
 | Check | What I used | What it found on 20 December | Resolved? |
 | ----- | ----------- | ---------------------------- | --------- |
-| Automated tests | `python manage.py test` (Django's test runner, with the fake payment provider swapped in by `regal.test_runner`) | 804 tests, all passing, at `3f490e6` ([section 4](#4-automated-tests)) | Nothing to resolve |
+| Automated tests | `python manage.py test` (Django's test runner, with the fake payment provider swapped in by `regal.test_runner`) | 850 tests, all passing, at `3398fc5` ([section 4](#4-automated-tests)) | Nothing to resolve |
 | Deployment settings | `python manage.py check --deploy` with `DEBUG` off and Render's host name | Two warnings: HSTS isn't set for every subdomain, and the site isn't on the browsers' HSTS preload list. One check is silenced on purpose, `security.W008`, Django's own HTTPS redirect, because Render redirects plain HTTP to HTTPS itself ([dev log, 25 October](development_log.md#25-october-2026-first-deploy)) | Both warnings left as they are on purpose: the site is on `onrender.com`, which Render shares between all its customers, so its subdomains aren't mine to make promises about ([dev log, 9 November](development_log.md#9-november-2026-deploying-the-accounts-and-a-500)). The error reported at the first deploy, the console email backend, went with the email setup on 9 November |
 | Migrations | `python manage.py makemigrations --check --dry-run` | No changes detected | Nothing to resolve |
 | Leftover debugging | `git grep` for `print(`, `breakpoint(`, `pdb`, `TODO` and `FIXME` in the Python, JavaScript and templates, outside migrations | None | Nothing to resolve |
 | Files that shouldn't be tracked | `git ls-files`, searched for `.env`, database files, keys, a virtual environment and uploaded media; `git grep` for Stripe secret keys and webhook secrets | None tracked, and no keys in the code | Nothing to resolve |
 | Python style | flake8 7.4.1 with the settings in `.flake8` (PEP 8's 79-character lines, with the virtual environment, migrations and collected static files left out), from `requirements-dev.txt` | No findings. The first run, on 19 November, found six lines over 79 characters, four of them Django's generated password validator paths, and a variable named `l` | Fixed in `4bb9454`, with the suite still passing |
-| HTML validation | The W3C's Nu HTML Checker, every page ([section 2](#2-html-and-css-validation)) | Not run yet | |
-| CSS validation | The W3C CSS Validator, on the project's own stylesheets ([section 2](#2-html-and-css-validation)) | Not run yet | |
-| JavaScript | ESLint with its recommended rules, over `static/js/` | Not run yet | |
-| Dependencies | pip-audit 2.10.0, from `requirements-dev.txt`, over `requirements.txt` and `requirements-dev.txt` (4.29) | 11 known vulnerabilities in Django 6.1.2, published since the last audit on 24 November, which was clean | Fixed in `71e547e` by updating to Django 6.1.4, which brings the audit back to none, with the suite still passing |
-| Lighthouse | Lighthouse in Chrome, mobile, on the film page, a screening's seats page and the seat map ([section 3](#3-lighthouse-scores)) | Not run yet | |
-| Widths and browsers | Each page at 320, 375, 768, 1024 and 1280 pixels in Chromium, Firefox and WebKit ([section 6](#6-responsiveness-usability-and-the-keyboard)) | Partly. On 20 December 13 staff and customer pages were measured at 320, 390 and 1280 pixels in Chromium, and two scrolled sideways on a phone. The other widths, browsers and pages not run yet. Looking at the seat map in a browser on 9 November found the page 992 pixels wide on a phone ([section 7](#7-bugs-found-and-fixed)) | All fixed, on 20 December and 9 November |
+| HTML validation | The W3C's Nu HTML Checker, 26.12.17, run on my own machine over 30 pages ([section 2](#2-html-and-css-validation)) | One error: "Request a cancellation" went from its main heading to a third-level one. Also a warning that `role="list"` isn't needed on a list | The heading fixed in `76c6af6`, and a second run found no errors. The warning left on purpose, as section 2 explains |
+| CSS validation | The same checker's CSS mode, over every file in `static/css/` ([section 2](#2-html-and-css-validation)) | Four errors, all for `@container`, which the checker doesn't know yet | Left as they are: every browser the site supports has it |
+| JavaScript | ESLint 10.17.0 with its recommended rules, over `static/js/` | No findings | Nothing to resolve |
+| Dependencies | pip-audit 2.10.0, from `requirements-dev.txt`, over `requirements.txt` and `requirements-dev.txt` (4.29) | 11 known vulnerabilities in Django 6.1.2, published since the last audit on 24 November, which was clean | Fixed in `71e547e` by updating to Django 6.1.4, which brings the audit back to none, with the suite still passing. Still none at `60ef7fe` |
+| Accessibility, automated | axe-core 4.14.1 with its WCAG 2.2 AA and best-practice rules, over 29 pages at 390 and 1280 pixels, in Chromium, Firefox and WebKit ([section 2](#accessibility-checks)) | The same skipped heading, and a "Not Found" page with no landmarks, because it was Django's own bare one | Fixed in `76c6af6` and `6d0f4ba`, and a second run found nothing |
+| Lighthouse | Lighthouse 13.9.1, mobile, on What's on, a film page, the seat map and checkout ([section 3](#3-lighthouse-scores)) | Performance 97 to 99 and 100 for accessibility and best practices, but 91 for SEO, because no page had a description | Fixed in `a4b86f7`, which brought SEO to 100 |
+| Widths and browsers | 29 pages at 320, 375, 768, 1024 and 1280 pixels in Chromium 149, Firefox 151 and WebKit 26.5 ([section 6](#6-responsiveness-usability-and-the-keyboard)) | No page scrolls sideways at any width in any of the three. Earlier runs had found the seat map 992 pixels wide on a phone, and two staff pages scrolling sideways ([section 7](#7-bugs-found-and-fixed)) | All fixed, on 9 November and 20 December. Real devices are still to come |
 
 [↑ Back to contents](#contents)
 
 ## 2. HTML and CSS validation
 
-Not run yet. Every page goes through the W3C's Nu HTML Checker, aiming for no errors, and the project's own stylesheets through the W3C CSS Validator. LooseLeaf UI's stylesheet is my separate library, checked in its own project, so the results here cover Regal's blocks in `static/css/`. Anything the validators don't know yet, such as cascade layers, is listed with the browsers that support it rather than removed.
+Run on 20 December at `60ef7fe`, with the checker on my own machine, so pages behind a login could be checked as well.
+
+The 30 pages are What's on with and without films, a film page, the seat map, tickets, checkout and a confirmed booking, the account pages with a form in error and two broken email links, My bookings, requesting a cancellation, deleting the account, the privacy page, both error pages, and every staff page. None has an error.
+
+- The checker says `role="list"` isn't needed on a list. It stays, because Safari stops announcing a list as one once its bullets are hidden, and the role brings that back.
+- The CSS errors are all the checker not knowing `@container`, in `masthead.css` and `staff-brand.css`. Container queries came in Chrome 105, Safari 16 and Firefox 110, and LooseLeaf UI already needs newer versions than those.
+
+LooseLeaf UI's stylesheet is my separate library, checked in its own project, so the CSS results cover Regal's own files in `static/css/`.
+
+### Accessibility checks
+
+The same pages, except the server error page, went through axe in each browser at a phone and a desktop width, and it found nothing wrong. It can't judge the contrast of text over a gradient or partly covered by something else. For the gold buttons, tests check the text against every colour in the gradient. The server error page was checked in Chromium when it was built, also with nothing found. An automated check can't say whether a page makes sense to someone using a screen reader, so that stays in the manual tests.
 
 [↑ Back to contents](#contents)
 
 ## 3. Lighthouse scores
 
-Not run yet. It runs against the highest-risk pages instead of every page equally: the home and listings page, a film page, and the seat selection and checkout flow, since that's where most of the complexity, and so the risk of a poor score, sits. Accessibility and performance are the two categories most worth tracking, given [4.17](architecture.md#417-accessibility-implementation).
+Run on 20 December at `60ef7fe`, on mobile settings, with the site on my own machine. Each page was run three times, and these are the middle results. It covers the pages with the most on them, where a poor score is most likely. The budget is 90 or more in every category, largest contentful paint at or under 2.5 seconds and layout shift at or under 0.1 (4.33).
 
-The budget, on mobile once warm, for the film page, a screening's seats page and the seat map (4.33): 90 or more in every category, largest contentful paint at or under 2.5 seconds and layout shift at or under 0.1. An automated axe check runs over the same pages in a development-only browser test, and its results go here.
+| Page | Performance | Accessibility | Best practices | SEO | Largest contentful paint | Layout shift |
+| ---- | ----------- | ------------- | -------------- | --- | ------------------------ | ------------ |
+| What's on | 99 | 100 | 100 | 100 | 1.7 s | 0 |
+| A film page | 99 | 100 | 100 | 100 | 1.9 s | 0.03 |
+| A screening's seat map | 97 | 100 | 100 | 100 | 2.1 s | 0.03 |
+| Checkout | 99 | 100 | 100 | 100 | 1.7 s | 0.02 |
+
+All four are inside the budget. Two things these numbers don't show:
+
+- The live site will be slower, above all on a first visit after a quiet spell, when Render and Neon both have to wake up. I'll run it there once the new look is deployed.
+- The tickets page has no score, because Lighthouse was sent back to the seat map instead of reaching it, so I left those runs out. It's covered by the HTML and accessibility checks.
 
 [↑ Back to contents](#contents)
 
 ## 4. Automated tests
 
-The suite has 804 tests, run on 20 December 2026 at `3f490e6`; all passed. The test runner swaps in the fake payment provider whatever the environment says, so the suite never calls Stripe, and a test checks that it does. The two concurrency tests open two real database connections, which is one reason the project runs on PostgreSQL even on my own machine ([dev log, 9 November](development_log.md#9-november-2026-the-double-booking-spike)).
+The suite has 850 tests, run on 20 December 2026 at `3398fc5`; all passed. The test runner swaps in the fake payment provider whatever the environment says, so the suite never calls Stripe, and a test checks that it does. The two concurrency tests open two real database connections, which is one reason the project runs on PostgreSQL even on my own machine ([dev log, 9 November](development_log.md#9-november-2026-the-double-booking-spike)).
 
 | File | Tests | What it covers |
 | ---- | ----- | -------------- |
@@ -81,10 +104,10 @@ The suite has 804 tests, run on 20 December 2026 at `3f490e6`; all passed. The t
 | `bookings/tests/test_attention.py` | 31 | The needs-attention page: which payments, emails, refunds, disputes and second payments are listed and for how long, sending an email again, trying a refund again, the permissions for each, and the count on the staff home |
 | `bookings/tests/test_basket.py` | 13 | The booking rules: a seat needed, the venue's limit on tickets, children and infants with a ticket that doesn't need an adult, no cap on infants, no infants on a 15 film, and companions with a full-price ticket and never outnumbering them |
 | `bookings/tests/test_bookings.py` | 15 | A new booking, its phone-readable reference without 0, O, 1, I or L, one Checkout Session per booking, the deletion policy, a pending booking's holds, the Stripe fee, the check-in fields and when a dispute is open |
-| `bookings/tests/test_cancellation_queue.py` | 11 | The staff queue of cancellation requests: what staff see, approving and declining with a note, recent decisions, and who may use it |
-| `bookings/tests/test_cancellations.py` | 29 | Asking for a cancellation outside the cutoff and being sent to the phone inside it, declining, and approving, with the voucher, the fee, the released seats, the emails and the audit entry |
+| `bookings/tests/test_cancellation_queue.py` | 12 | The staff queue of cancellation requests: what staff see, approving and declining with a note, recent decisions, references kept on one line, and who may use it |
+| `bookings/tests/test_cancellations.py` | 30 | Asking for a cancellation outside the cutoff and being sent to the phone inside it, declining, and approving, with the voucher, the fee, the released seats, the emails and the audit entry, and headings that never skip a level |
 | `bookings/tests/test_check_in.py` | 4 | Checking a party in once, only when paid, with who and when recorded and logged |
-| `bookings/tests/test_check_in_page.py` | 13 | The check-in page: what the door sees, proof reminders, a disputed booking flagged, searches that find nothing, and the permissions |
+| `bookings/tests/test_check_in_page.py` | 14 | The check-in page: what the door sees, a reference kept on one line, proof reminders, a disputed booking flagged, searches that find nothing, and the permissions |
 | `bookings/tests/test_check_with_stripe.py` | 9 | Check with Stripe: a paid, unpaid, too recent or already settled session, seats lost by then, and Stripe out of reach |
 | `bookings/tests/test_concurrency.py` | 2 | Two customers holding the same seat at the same instant, and a seat taken between the check and the insert |
 | `bookings/tests/test_confirmation_email.py` | 5 | The confirmation email: its contents, sent once through the outbox, and a booking that stands when it can't be sent |
@@ -92,9 +115,9 @@ The suite has 804 tests, run on 20 December 2026 at `3f490e6`; all passed. The t
 | `bookings/tests/test_guest_list.py` | 17 | A screening's guest list on the page and as a CSV file, its totals, the day's screenings for staff, and the permission |
 | `bookings/tests/test_holds.py` | 5 | One hold per seat per screening, expired holds left out, and a hold belonging to its user |
 | `bookings/tests/test_login_handover.py` | 3 | Held seats and their booking moving to the account at login, through the real login form, and someone else's booking left alone |
-| `bookings/tests/test_my_bookings.py` | 15 | My bookings: upcoming and past, each status and what was paid, the voucher after a cancellation, nobody else's bookings, and the links to download data or delete the account |
+| `bookings/tests/test_my_bookings.py` | 16 | My bookings: upcoming and past, only a booking still to come standing out, each status and what was paid, the voucher after a cancellation, nobody else's bookings, and the links to download data or delete the account |
 | `bookings/tests/test_outbox.py` | 9 | The email outbox: one confirmation per booking, plain text with an HTML part, a failure kept for another try, and giving up after five |
-| `bookings/tests/test_payment_views.py` | 19 | The checkout page's total, test-card warning, proof reminders and Pay button, logging in to pay, going to Stripe's page with the right return links, seats whose hold ran out, a Stripe timeout, coming back unpaid, the confirming page before and after the webhook, a paid booking's seats and a late payment's refund message |
+| `bookings/tests/test_payment_views.py` | 22 | The checkout page's total, each seat's price with a free ticket shown as free, test-card warning, proof reminders and Pay button, logging in to pay, going to Stripe's page with the right return links, seats whose hold ran out, a Stripe timeout, coming back unpaid, the confirming page before and after the webhook, a paid booking's seats and what was paid, and a late payment's refund message |
 | `bookings/tests/test_pricing.py` | 9 | Discounts per ticket in whole pence, rounding half a penny up and just under it down, and the limits |
 | `bookings/tests/test_recheck.py` | 8 | Asking Stripe about one booking: confirmed once alongside a late webhook, logged only when it did the confirming, and refunded if the seats went |
 | `bookings/tests/test_reconcile.py` | 45 | The scheduled job: lost webhooks recovered, old holds and abandoned bookings cleared, refunds, emails and fees tried again, and the retention periods, each safe to run twice and reported |
@@ -102,15 +125,15 @@ The suite has 804 tests, run on 20 December 2026 at `3f490e6`; all passed. The t
 | `bookings/tests/test_seat_bookings.py` | 3 | A sold seat keeping its price and VAT rate, one live sale per seat, and a released seat sold again |
 | `bookings/tests/test_services.py` | 40 | Holding seats all or none, closed areas, seats out of use and sold seats, starting, amending and cancelling a booking, the venue's ticket limit, the 30-minute cap, confirming a booking once and saving nothing when a seat is lost, starting a payment, when its session started, the same session for a second click and a new one after expiry, and releasing seats |
 | `bookings/tests/test_stripe_events.py` | 2 | Each Stripe event recorded once |
-| `bookings/tests/test_views.py` | 64 | The seats page: private, cancelled and closed screenings, sales paused, the seat map's grid, names, states, key and fixed query count, choosing seats and ticket types without JavaScript, a seat taken meanwhile, holding, changing and releasing seats, and the arrow-key markup |
+| `bookings/tests/test_views.py` | 66 | The seats page: private, cancelled and closed screenings, sales paused, the seat map's grid, names, states, key and fixed query count, choosing seats and ticket types without JavaScript, a seat taken meanwhile, holding, changing and releasing seats, the link back to the film's times that day, and the arrow-key markup |
 | `bookings/tests/test_webhook.py` | 23 | The webhook: its address, a paid session confirming its booking and recording the payment and fee, a repeated or forged event, a confirmation that fails halfway, an unpaid, expired or replaced session, a declined card, a session for something else, a payment after the seats went, a second payment, a refund that fails, and disputes opening and closing |
 | `membership/tests/test_vouchers.py` | 6 | A voucher's code, its one-year life, when it can be spent, and a balance that never exceeds what it started with |
 | `payments/tests/test_fake.py` | 15 | The fake provider: sessions, whether one was paid, the same idempotency key, expiry, signed and forged webhooks, fees, refunds, and being told to fail or be out of reach |
 | `payments/tests/test_stripe_provider.py` | 17 | The Stripe provider against a stand-in client: test-mode keys only, the session it asks for, looking one up, timeouts, fees, refunds and Stripe's error kept, a real webhook signature from a made-up secret, and the test runner keeping the suite off Stripe |
-| `regal/tests.py` | 38 | The health page, the privacy page, the footer, every table in its own scrolling region, the scheduled job's address and its token, rate limits, the caches and logging, the stylesheets and their layers, every token defined and text contrast against WCAG AA, the email settings, and checking kept database connections |
-| `screenings/tests/test_admin.py` | 11 | The admin pages for screens, layouts and screenings, a layout without a wheelchair space refused, the price table filled when a screening is added, and the overlap message |
-| `screenings/tests/test_film_page.py` | 19 | The film page: rating and advice, photo ID and under 2s notes, the stairs note, a trailer link that never autoplays, the day's times, and films not found |
-| `screenings/tests/test_films.py` | 22 | Films: slugs, the TMDb id, BBFC ratings, runtimes, which ticket types each rating allows, and infants by rating |
+| `regal/tests.py` | 55 | The health page, the privacy page, the footer with its hours and address, the missing-page and server error pages, links to other sites opening in a new tab and saying so, every time on the 24-hour clock, every table in its own scrolling region, the scheduled job's address and its token, rate limits, the caches and logging, the stylesheets and their layers, every token defined, the images and fonts they use and the fonts served from this site, the documented palette, contrast against WCAG AA for text on every surface, the gold buttons, edges, focus and the staff colours, the email settings, checking kept database connections, and giving up in time on a database that can't be reached |
+| `screenings/tests/test_admin.py` | 12 | The admin pages for screens, layouts and screenings, a layout without a wheelchair space refused, the price table filled when a screening is added, the list's times on the 24-hour clock, and the overlap message |
+| `screenings/tests/test_film_page.py` | 23 | The film page: its own description for search engines, the poster or the house picture, rating and advice, photo ID and under 2s notes, the stairs note, a trailer link that never autoplays, the day's times with no button once sales close, the link back to the chosen day, and films not found |
+| `screenings/tests/test_films.py` | 23 | Films: slugs, the TMDb id, the poster's address, BBFC ratings, runtimes, which ticket types each rating allows, and infants by rating |
 | `screenings/tests/test_layouts.py` | 26 | Seating layouts, fixed and layout seats, grid positions, wheelchair spaces only in the stalls, a screening's seats and capacity, and closed areas |
 | `screenings/tests/test_listings.py` | 7 | What the public sees: never a private, cancelled or retired film's screening, one day in the venue's time, and online sales closing |
 | `screenings/tests/test_prices.py` | 6 | A price per ticket type per screening, in pence, and the deletion policy |
@@ -119,10 +142,10 @@ The suite has 804 tests, run on 20 December 2026 at `3f490e6`; all passed. The t
 | `screenings/tests/test_seed.py` | 10 | The demo seat plan: its layouts, circle, wheelchair spaces with companion seats, tables, and running it again |
 | `screenings/tests/test_services.py` | 10 | Filling a screening's price table from its ticket class, and the cached seat layout, cleared by any change to its seats |
 | `screenings/tests/test_tickets.py` | 19 | Ticket classes and types, the VAT rate, the rule flags, the proof each type needs, and the six seeded types |
-| `screenings/tests/test_views.py` | 21 | The base template's landmarks, skip link and footer, and What's on by day |
+| `screenings/tests/test_views.py` | 30 | The base template's landmarks, skip link, logo, description and footer, and What's on by day: the day strip, the film cards and their posters, and times that link to their seats or say why they can't be booked online |
 | `staff/tests/test_audit.py` | 7 | The audit log: who, what, why and when, a reason needed, and what an entry protects from deletion or outlives |
 | `staff/tests/test_permissions.py` | 5 | A permission for each staff action, what each default group starts with, and a venue's own changes kept |
-| `staff/tests/test_views.py` | 7 | The staff area's own login, customers refused, only the permitted tools offered, and no customer page linking to it |
+| `staff/tests/test_views.py` | 12 | The staff area's own login, look and menu, customers refused, only the permitted tools offered, the current page marked, and no customer page linking to it |
 | `venue/tests/test_admin.py` | 4 | The venue settings in the admin: the permission, only ever one row, and pausing sales left to its own page |
 | `venue/tests/test_online_sales.py` | 8 | Pausing and resuming online sales, with a reason, logged once, and behind its permission |
 | `venue/tests/test_settings.py` | 4 | The settings' shipped defaults, a change used straight away, and the voucher limits |
@@ -131,18 +154,19 @@ To run them, see [Local deployment](../README.md#local-deployment) in the README
 
 ### Query counts
 
-Fixed with `assertNumQueries`, so a page that starts querying per seat or per row fails its test (4.33).
+Fixed with `assertNumQueries`, so a page that starts querying per seat or per row fails its test (4.33). For staff who can see the needs-attention list, every staff page shows its count in the menu, which costs one query, and the counts below are for them.
 
 | Page | Queries | What they are | Test |
 | ---- | ------- | ------------- | ---- |
 | A screening's seat map, for a visitor | 6 | The screening, the venue settings for the online cut-off, any booking of theirs, the closed areas, live holds and live sales. The room's seats come from the cache, and nearly thirty times as many seats make no more queries | `test_the_seat_map_page_makes_a_fixed_number_of_queries`, `test_a_bigger_room_makes_no_more_queries` |
+| What's on, for a visitor | 2 | The day's screenings with their films, and the venue settings. The test checks that more times make no more queries, rather than a set number | `test_more_times_make_no_more_queries` |
 | A layout's seats, cached | 0 | Served from the cache until a seat or layout of the screen changes | `test_the_second_call_makes_no_query` |
-| Cancellation requests, for staff | 8 | The session, the user, their own and their group's permissions, the waiting requests with their bookings, the seats, the venue settings and the recent decisions | `test_more_requests_make_no_more_queries` |
+| Cancellation requests, for staff | 9 | The session, the user, their own and their group's permissions, the waiting requests with their bookings, the seats, the venue settings, the recent decisions and the menu's needs-attention count | `test_more_requests_make_no_more_queries` |
 | My bookings | 6 | The session, the customer, their bookings with each screening, film and screen, every seat with its ticket type, the vouchers issued for cancelled ones, and the venue settings for the cancellation cutoff | `test_more_bookings_make_no_more_queries` |
-| Check-in, after a search | 7 | The session, the user, their own and their group's permissions, the bookings found with their screenings, their seats, and the venue settings for the footer | `test_more_bookings_found_make_no_more_queries` |
-| A screening's guest list | 8 | The session, the user, their own and their group's permissions, the screening, its bookings, their seats, and the venue settings for the footer | `test_more_bookings_make_no_more_queries` |
-| The staff home, with its needs-attention count | 10 | The session, the user, their own and their group's permissions, one count for each of the five lists, and the venue settings for the footer | `test_counting_makes_one_query_a_list_however_many_there_are` |
-| A customer's account, for staff | 7 | The session, the user, their own and their group's permissions, the customer, their bookings with each screening and film, and the venue settings for the footer | `test_more_bookings_make_no_more_queries` |
+| Check-in, after a search | 8 | The session, the user, their own and their group's permissions, the bookings found with their screenings, their seats, the venue settings for the footer and the menu's needs-attention count | `test_more_bookings_found_make_no_more_queries` |
+| A screening's guest list | 9 | The session, the user, their own and their group's permissions, the screening, its bookings, their seats, the venue settings for the footer and the menu's needs-attention count | `test_more_bookings_make_no_more_queries` |
+| The staff home, with its needs-attention count | 6 | The session, the user, their own and their group's permissions, one count covering all five lists, and the venue settings for the footer | `test_counting_makes_one_query_however_many_there_are` |
+| A customer's account, for staff | 8 | The session, the user, their own and their group's permissions, the customer, their bookings with each screening and film, the venue settings for the footer and the menu's needs-attention count | `test_more_bookings_make_no_more_queries` |
 | The data download | 7 | The session, the customer, their bookings with each screening, the seats, the cancellation requests, the refunds and the emails | `test_more_bookings_make_no_more_queries` |
 
 ### Failure modes
@@ -301,7 +325,9 @@ The edge cases I found while designing the project in [section 4](architecture.m
 
 ### Widths and browsers
 
-Run in part on 20 December: 13 staff and customer pages, at 320, 390 and 1280 pixels in Chromium, with none scrolling sideways after two were fixed. Still to come: each page is to be checked at 320, 375, 768, 1024 and 1280 pixels, rather than only at conventional breakpoints, consistent with the fluid layout approach in [section 3](ux_design.md): the point of that approach is that it shouldn't only work at the widths a media query targets. Also at 200% browser zoom and with the operating system's large-text setting on, per [4.17](architecture.md#417-accessibility-implementation). Browsers: current Chrome, Firefox, Safari and Edge, plus mobile Safari and Chrome. The seat map has to work on a phone-sized screen, not just on desktop.
+Run on 20 December at `60ef7fe`: 29 pages at 320, 375, 768, 1024 and 1280 pixels, in Chromium 149, Firefox 151 and WebKit 26.5. None scrolls sideways, and none reports an error in the browser's console beyond the pages that are meant to be missing. The booking steps from choosing seats to checkout worked in all three.
+
+WebKit is the engine Safari is built on, but this was its Windows test version, so it isn't a test of Safari itself. Still to come: current Chrome, Firefox, Safari and Edge as people have them, mobile Safari and Chrome, 200% browser zoom, and the operating system's large-text setting, per [4.17](architecture.md#417-accessibility-implementation). The seat map has to work on a phone-sized screen, not just on desktop.
 
 So far, the pages have been looked at in a browser at phone and desktop widths as each was built ([section 5](#5-manual-tests)), which caught the bugs marked "found in a browser" in [section 7](#7-bugs-found-and-fixed).
 
@@ -350,6 +376,17 @@ Taken from the commit history and the development log. Each was found while buil
 | `71e547e` | Django 6.1.2 had 11 known vulnerabilities, found by rerunning pip-audit. Updated to 6.1.4 |
 | `a36e8db` | Cancellation requests and the day's screenings scrolled sideways on a phone, and `41bb268` above had put all five of the needs-attention page's wrappers around its first table. Found by measuring each page at three widths. `test_every_table_is_in_its_own_scrolling_region` |
 | `28da50f` | The page for pausing sales said customers could still look at seats, which they can't. Found in the screenshots |
+| `114ec57` | On a 320 pixel phone the menu wrapped to a second row in the stand-in font, then jumped back when Jost arrived, shifting the page by up to 0.20, over the 0.1 budget in 4.35. Found by measuring layout shift on a slow connection. Jost is now fetched first. `test_the_text_font_is_fetched_before_the_styles` |
+| `f00175f` | Every page with one centred column had two side margins, one inside the other, which cost a sixth of a 320 pixel screen and split long headings. Found in a browser |
+| `0d227c6` | On a phone, "Stalls" and "Circle" scrolled out of sight with the seat map's left edge. Found in a browser |
+| `7a4781c` | The seats in the seat map's key had no set size, so they were drawn squashed. Found in a browser |
+| `007bde2`, `814516e` | References in the needs-attention tables and a customer's bookings could break at their hyphen, and "Try again" split over two lines. Found in a browser |
+| `741e29b` | Log out dropped below the logo on staff pages under 390 pixels, and in the customer menu under 375. Found by measuring each page at five widths |
+| `76c6af6` | Request a cancellation went from its main heading to a third-level one, so a screen reader user moving by heading would think something was missing. Found by the HTML checker. `test_the_headings_go_down_a_level_at_a_time` |
+| `a4b86f7` | No page had a description for search engines, so Lighthouse gave SEO 91. `test_it_describes_the_site_for_search_engines` and `test_its_search_description_is_its_own` |
+| `6d0f4ba` | An address that didn't exist showed Django's bare "Not Found", with no menu and nothing to press, and axe found no landmarks on it. `test_it_offers_a_way_back_to_whats_on` |
+| `d8951a9`, `3398fc5` | A check-in result and the cancellation requests page could still break a reference at its hyphen. Found by checking every page that shows one. `test_a_reference_stays_on_one_line` on each |
+| `1f6d2c2` | The database driver waited up to 130 seconds for a database it couldn't reach, but the server stops a request at 30, so the error page would never have shown. Found while writing that page. `test_an_unreachable_database_is_given_up_on_in_time` |
 
 ### The overlap bug in full
 
@@ -369,7 +406,6 @@ Limitations I've accepted, or that wait for a later phase, as opposed to things 
 
 | Issue | Effect | Why it's not fixed yet |
 | ----- | ------ | ---------------------- |
-| A booking reference can split at its hyphen | On a phone, check-in and needs attention can show RGL- on one line and the rest on the next | The guest list already keeps it whole; the same fix goes on the other pages with the next change to how they look |
 | A real payment hasn't been made end to end | The webhook, confirming and refunds are tested against the fake provider and signed test events, not yet against a real Stripe payment | Deferred until screenings can be created through the real flow, so the journey starts where a customer's would ([row M24](#m24)) |
 | Stripe's page offers payment methods other than cards | A customer could pay with Klarna, Revolut Pay, Amazon Pay or Link, which the refund and reconciliation design doesn't cover | Stripe's API no longer takes the methods per session; they have to be switched off in the Stripe dashboard |
 | A session that was replaced stays open at Stripe | If a customer changes their basket after pressing Pay, the old session can still be paid. The payment is matched to the booking by its reference, and refunded if the booking is already paid, but the customer is charged and refunded when they needn't be | The old session should be expired when the basket changes (4.32). That comes with changing a booking during payment |

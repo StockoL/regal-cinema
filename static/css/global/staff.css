@@ -1,0 +1,27 @@
+/* Staff pages: a flatter, quieter set of the same greens, since they're
+   worked in for a whole shift (docs/ux_design.md). Only LooseLeaf's colour
+   tokens change here, so every block follows. Loaded after the theme,
+   which is in the same layer. */
+:root[data-area="staff"] {
+  --color-surface: #0e1a17;
+  --color-surface-raised: #172b24;
+  --color-surface-sunken: #20382d;
+  --color-masthead: #0b1512;
+  --color-text: #f3ead8;
+  --color-text-muted: #b9c9be;
+  --color-border: #314c3f;
+  --color-link: #e6c78e;
+  --color-action: #e6c78e;
+  --color-action-text: #142018;
+  --color-focus: #f8dc9f;
+}
+
+/* Headings to work from, not to set a mood: Jost, as written, and no
+   bigger than they need to be. */
+:root[data-area="staff"] h1 {
+  font-family: var(--font-heading);
+  font-size: var(--step-3);
+  font-weight: var(--weight-medium);
+  letter-spacing: normal;
+  text-transform: none;
+}

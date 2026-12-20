@@ -513,13 +513,17 @@ def release_seats(booking):
     booking.seats.live().update(released_at=timezone.now())
 
 
-def basket_total(booking, holds):
-    """What the customer pays for their held seats, in pence, at this
-    screening's prices. Food, discounts and vouchers join it as those
-    features arrive (4.10)."""
+def basket_lines(booking, holds):
+    """Each held seat with its price in pence at this screening."""
     prices = {price.ticket_type_id: price.price_pence
               for price in booking.screening.prices.all()}
-    return sum(prices[hold.ticket_type_id] for hold in holds)
+    return [(hold, prices[hold.ticket_type_id]) for hold in holds]
+
+
+def basket_total(booking, holds):
+    """What the customer pays for their held seats, in pence. Food,
+    discounts and vouchers join it as those features arrive (4.10)."""
+    return sum(price for _, price in basket_lines(booking, holds))
 
 
 class HoldsExpired(Exception):

@@ -8,24 +8,31 @@
   <div class="center flow">
     {% if paid %}
       <h1>Booking confirmed</h1>
-      <p>Booking reference <strong>{{ booking.reference }}</strong>. Show it at the door, or read it out at the box office.</p>
-      <p>{{ booking.screening.film.title }}, {{ booking.screening.date_time|date:"l j F" }} at {{ booking.screening.date_time|time:"g:i a" }}</p>
-      <ul class="flow" role="list">
-        {% for sold in seats %}
-          <li>{{ sold.seat.label }}, {{ sold.ticket_type.name }}{% if sold.ticket_type.proof_reminder %}. {{ sold.ticket_type.proof_reminder }}{% endif %}</li>
-        {% endfor %}
-        {% if booking.infant_count %}<li>{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap</li>{% endif %}
-      </ul>
+      <div class="card booking-panel flow">
+        <p>Booking reference <strong class="booking-reference">{{ booking.reference }}</strong></p>
+        <p>Show it at the door, or read it out at the box office.</p>
+      </div>
+      <div class="card booking-panel flow">
+        <h2>{{ booking.screening.film.title }}</h2>
+        <p>{{ booking.screening.date_time|date:"l j F" }} at {{ booking.screening.date_time|time:"H:i" }}, <span class="nowrap">{{ booking.screening.screen }}</span></p>
+        {% include 'bookings/_booking_lines.html' %}
+        {% if booking.amount_charged_pence is not None %}<p class="booking-total"><span>Total paid</span> <strong>{{ booking.amount_charged_pence|pounds }}</strong></p>{% endif %}
+      </div>
+      <p><a class="button booking-next" data-variant="primary" href="{% url 'bookings:booking_list' %}">My bookings</a></p>
     {% elif refunded %}
       <h1>We're refunding your payment</h1>
-      <p>We're sorry: your seats were sold to someone else before your payment reached us, so we're refunding the {{ booking.amount_charged_pence|pounds }} you paid. Card refunds usually take 5 to 10 working days to appear.</p>
-      <p>Booking reference {{ booking.reference }}</p>
-      <p><a href="{% url 'bookings:screening_seats' booking.screening.pk %}">Choose other seats</a></p>
+      <div class="card booking-panel flow">
+        <p>We're sorry: your seats were sold to someone else before your payment reached us, so we're refunding the {{ booking.amount_charged_pence|pounds }} you paid. Card refunds usually take 5 to 10 working days to appear.</p>
+        <p>Booking reference <span class="nowrap">{{ booking.reference }}</span></p>
+      </div>
+      <p><a class="button booking-next" data-variant="primary" href="{% url 'bookings:screening_seats' booking.screening.pk %}">Choose other seats</a></p>
     {% else %}
       <h1>We're confirming your payment</h1>
-      <p>This usually takes a few seconds. We'll email you as soon as it's done, so you don't need to wait on this page.</p>
-      <p>Booking reference {{ booking.reference }}</p>
-      <p><a href="{% url 'bookings:booking_confirming' booking.reference %}">Check again</a></p>
+      <div class="card booking-panel flow">
+        <p>This usually takes a few seconds. We'll email you as soon as it's done, so you don't need to wait on this page.</p>
+        <p>Booking reference <span class="nowrap">{{ booking.reference }}</span></p>
+      </div>
+      <p><a class="button booking-next" data-variant="primary" href="{% url 'bookings:booking_confirming' booking.reference %}">Check again</a></p>
     {% endif %}
   </div>
 </div>

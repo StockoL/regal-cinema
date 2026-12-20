@@ -9,6 +9,7 @@ from django.db import connection
 from django.http import HttpResponse
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from django.views.defaults import server_error
 from django_looseleaf import tokens
 
 from regal.email_config import email_settings
@@ -63,15 +64,108 @@ class TableTests(TestCase):
         self.assertGreater(found, 0)
 
 
+class ClockTests(TestCase):
+    """Times use the 24-hour clock on every page and in every email, so
+    an evening showing can't be read as a morning one."""
+
+    def test_every_time_is_on_the_24_hour_clock(self):
+        found = 0
+        for pattern in ('templates/**/*', '*/templates/**/*'):
+            for path in django_settings.BASE_DIR.glob(pattern):
+                if path.suffix not in ('.html', '.txt'):
+                    continue
+                text = path.read_text(encoding='utf-8')
+                # A bare |time uses Django's British format, "7:30 p.m."
+                self.assertNotRegex(text, r'\|time(?!:)', path.name)
+                for given in re.findall(r'\|(?:time|date):"([^"]*)"', text):
+                    with self.subTest(template=path.name, given=given):
+                        self.assertNotRegex(given, '[aAfghP]')
+                        found += 'H:i' in given
+        self.assertGreater(found, 0)
+
+
+class OutsideLinkTests(TestCase):
+    """A link to another site opens in a new tab, so nobody loses their
+    place here, and says so in words (WCAG technique G201)."""
+
+    def test_every_outside_link_opens_a_new_tab_and_says_so(self):
+        links = []
+        for path in django_settings.BASE_DIR.glob('**/templates/**/*.html'):
+            if '.venv' in path.parts or 'emails' in path.parts:
+                continue
+            links += re.findall(r'<a\b[^>]*href="https?://.*?</a>',
+                                path.read_text(encoding='utf-8'), re.DOTALL)
+        self.assertGreaterEqual(len(links), 3)
+        for link in links:
+            with self.subTest(link=link):
+                self.assertIn('target="_blank"', link)
+                self.assertIn('(opens in a new tab)', link)
+
+
 class FooterTests(TestCase):
-    """The footer gives the box office number from the venue settings,
-    so a venue changes it in one place (4.23)."""
+    """The footer gives the box office's details from the venue settings,
+    so a venue changes them in one place (4.23)."""
 
     def test_the_footer_phone_comes_from_the_settings(self):
         VenueSettings.objects.filter(pk=1).update(phone='01632 960 999')
         response = self.client.get(reverse('screenings:screening_list'))
         self.assertContains(response, '<a href="tel:01632960999">'
                                       '01632 960 999</a>', html=True)
+
+    def test_it_gives_the_hours_and_address_once_they_are_set(self):
+        url = reverse('screenings:screening_list')
+        before = self.client.get(url)
+        self.assertNotContains(before, 'Opening hours')
+        self.assertNotContains(before, '<address')
+        VenueSettings.objects.filter(pk=1).update(
+            opening_hours='Daily from 11:00\nto the last film',
+            address='1 Example Street\nSampleton',
+        )
+        after = self.client.get(url)
+        self.assertContains(after, 'Daily from 11:00<br>to the last film')
+        self.assertContains(after, '1 Example Street<br>Sampleton')
+
+
+class MissingPageTests(TestCase):
+    """An address that doesn't exist says so and gives a way on, rather
+    than leaving people to the Back button."""
+
+    def test_it_offers_a_way_back_to_whats_on(self):
+        response = self.client.get('/nothing-here/')
+        self.assertContains(response, '<h1>Page not found</h1>',
+                            status_code=404)
+        self.assertContains(response, """See what's on</a>""",
+                            status_code=404)
+        self.assertContains(response, 'aria-label="Main"', status_code=404)
+
+    def test_a_film_that_has_gone_gets_the_same_page(self):
+        self.assertContains(self.client.get('/films/gone/'),
+                            'Page not found', status_code=404)
+
+
+class ServerErrorPageTests(TestCase):
+    """What people see when the site itself fails, which may be because
+    the database has (4.17, errors in text)."""
+
+    def setUp(self):
+        with self.assertNumQueries(0):
+            self.response = server_error(RequestFactory().get('/'))
+        self.page = self.response.content.decode()
+
+    def test_it_says_what_to_do_without_the_database(self):
+        self.assertEqual(self.response.status_code, 500)
+        self.assertInHTML('<h1>Something went wrong</h1>', self.page)
+        self.assertIn('before paying again', self.page)
+
+    def test_it_has_no_menu_as_it_cant_tell_who_is_logged_in(self):
+        self.assertNotIn('aria-label="Main"', self.page)
+        self.assertNotIn('Log in', self.page)
+
+    def test_its_phone_number_is_the_settings_default(self):
+        """It can't read the settings, so the number is written in."""
+        phone = VenueSettings._meta.get_field('phone').default
+        link = f'<a href="tel:{phone.replace(" ", "")}">{phone}</a>'
+        self.assertInHTML(link, self.page)
 
 
 class PrivacyPageTests(TestCase):
@@ -92,7 +186,8 @@ class PrivacyPageTests(TestCase):
         self.assertContains(page, f'href="{self.url}"')
 
     def test_it_names_who_processes_the_data(self):
-        for name in ('Stripe', 'Gmail', 'Render', 'Neon', 'Frankfurt'):
+        for name in ('Stripe', 'Gmail', 'Render', 'Neon', 'Frankfurt',
+                     'TMDb'):
             with self.subTest(name=name):
                 self.assertContains(self.response, name)
 
@@ -189,6 +284,19 @@ class StylesheetTests(TestCase):
             with self.subTest(path=path):
                 self.assertIsNotNone(finders.find(f'css/{path}'))
 
+    def test_every_image_and_font_the_styles_use_exists(self):
+        """A missing one only shows as a gap in the browser, then stops
+        the deploy, where every static file is given a hashed name."""
+        root = Path(finders.find('css'))
+        found = 0
+        for path in root.rglob('*.css'):
+            css = path.read_text(encoding='utf-8')
+            for url in re.findall(r'url\("([^"]+)"\)', css):
+                found += 1
+                with self.subTest(file=path.name, url=url):
+                    self.assertTrue((path.parent / url).is_file())
+        self.assertGreater(found, 0)
+
     def test_every_import_joins_one_of_looseleafs_layers(self):
         layers = {'reset', 'global', 'compositions', 'blocks', 'motion',
                   'utilities'}
@@ -227,13 +335,42 @@ class StylesheetTests(TestCase):
             with self.subTest(selector=selector):
                 self.assertIn(selector, styles)
         self.assertIn('CanvasText', styles)
+        # Without it the dark site would print black.
+        self.assertIn('color-scheme: light', styles)
+
+    def test_the_fonts_are_served_from_this_site(self):
+        """Asking another company for them would hand it each visitor's
+        address (4.30), so nothing in the styles may point elsewhere."""
+        fonts = re.findall(r'url\("([^"]+\.woff2)"\)',
+                           read_css('global/type.css'))
+        self.assertEqual(len(fonts), 2)
+        for font in fonts:
+            with self.subTest(font=font):
+                name = Path(font).name
+                self.assertIsNotNone(finders.find(f'fonts/{name}'))
+                # The Open Font License has to travel with the font.
+                self.assertIsNotNone(finders.find(
+                    f'fonts/{Path(font).stem}-OFL.txt'
+                ))
+        for folder in ('css', 'theme'):
+            for path in Path(finders.find(folder)).rglob('*.css'):
+                with self.subTest(file=path.name):
+                    self.assertNotRegex(path.read_text(encoding='utf-8'),
+                                        r'(https?:)?//[a-z]')
+
+    def test_the_text_font_is_fetched_before_the_styles(self):
+        """Arriving late, it made the menu jump on a narrow phone."""
+        html = self.client.get('/').content.decode()
+        preload = html.index('<link rel="preload" '
+                             'href="/static/fonts/Jost.woff2" as="font"')
+        self.assertLess(preload, html.index('looseleaf/looseleaf.css'))
 
     def test_every_token_used_is_defined(self):
         """A misspelt custom property fails silently in the browser."""
-        looseleaf = Path(
-            finders.find('looseleaf/looseleaf.css')
-        ).read_text(encoding='utf-8')
-        defined = set(re.findall(r'(--[\w-]+):', looseleaf))
+        defined = set()
+        for name in ('looseleaf/looseleaf.css', 'theme/looseleaf-tokens.css'):
+            css = Path(finders.find(name)).read_text(encoding='utf-8')
+            defined |= set(re.findall(r'(--[\w-]+):', css))
         project = list(Path(finders.find('css')).rglob('*.css'))
         for path in project:
             # A block's own variables, declared with a default.
@@ -247,15 +384,93 @@ class StylesheetTests(TestCase):
             with self.subTest(file=path.name):
                 self.assertEqual(used - defined, set())
 
-    def test_text_colours_meet_wcag_aa_on_the_surface(self):
+    def test_the_palette_is_the_documented_one(self):
+        """The colours named in docs/ux_design.md, the same whichever
+        scheme the visitor's device asks for."""
+        palette = {
+            'color.surface': '#061f1a',
+            'color.surface-raised': '#10342b',
+            'color.text': '#f5e9d4',
+            'color.link': '#e5c38a',
+            'color.action': '#e5c38a',
+        }
         for scheme in ('light', 'dark'):
-            surface = tokens.get('color.surface', scheme)
-            for name in ('color.text', 'color.text-muted', 'color.link'):
+            for name, colour in palette.items():
                 with self.subTest(scheme=scheme, token=name):
-                    self.assertGreaterEqual(
-                        contrast_ratio(tokens.get(name, scheme), surface),
-                        4.5,
-                    )
+                    self.assertEqual(tokens.get(name, scheme), colour)
+
+    def test_text_colours_meet_wcag_aa_on_every_surface(self):
+        text = ['color.text', 'color.text-muted', 'color.link']
+        pairs = [
+            (name, f'color.{surface}') for name in text
+            for surface in ('surface', 'surface-raised', 'surface-sunken')
+        ]
+        pairs += [('color.action-text', 'color.action'),
+                  ('color.action-text', 'color.action-hover'),
+                  ('color.text-inverse', 'color.status-danger')]
+        pairs += [
+            (f'color.status-{status}-text', f'color.status-{status}-surface')
+            for status in ('success', 'warning', 'danger', 'info')
+        ]
+        pairs += [('color.text', 'color.masthead'),
+                  ('color.text-muted', 'color.masthead'),
+                  ('color.link', 'color.masthead')]
+        self.assert_contrast(pairs, 4.5)
+
+    def test_gold_button_text_is_readable_across_the_whole_gradient(self):
+        stops = re.findall('#[0-9a-f]{6}', tokens.get('button.primary-fill'))
+        self.assertGreater(len(stops), 1)
+        for stop in stops:
+            with self.subTest(stop=stop):
+                self.assertGreaterEqual(contrast_ratio(
+                    tokens.get('color.action-text'), stop
+                ), 4.5)
+
+    def test_controls_are_outlined_in_the_stronger_border(self):
+        """The quiet border is for dividing lines. On a panel it's under
+        the 3:1 that a text box or button needs (4.17)."""
+        css = read_css('block/controls.css')
+        for outline in ('--control-border', '--button-border'):
+            with self.subTest(outline=outline):
+                self.assertIn(
+                    f'{outline}: var(--color-border-strong)', css
+                )
+
+    def test_edges_and_focus_stand_out_from_every_surface(self):
+        """WCAG 2.1 asks 3:1 of whatever marks out a control (4.17)."""
+        self.assert_contrast([
+            (name, f'color.{surface}')
+            for name in ('color.border-strong', 'color.focus')
+            for surface in ('surface', 'surface-raised', 'surface-sunken')
+        ], 3)
+
+    def test_the_staff_colours_meet_wcag_aa(self):
+        """The staff pages' own palette, held to the same contrast. A
+        colour it doesn't change is the customer one."""
+        staff = dict(re.findall(r'--color-([\w-]+): (#[0-9a-f]{6})',
+                                read_css('global/staff.css')))
+        surfaces = ('surface', 'surface-raised', 'surface-sunken',
+                    'masthead')
+        pairs = [(name, surface, 4.5) for surface in surfaces
+                 for name in ('text', 'text-muted', 'link')]
+        pairs += [(name, surface, 3) for surface in surfaces
+                  for name in ('border-strong', 'focus')]
+        pairs += [('action-text', 'action', 4.5),
+                  ('action-text', 'action-hover', 4.5)]
+        for first, second, minimum in pairs:
+            with self.subTest(pair=(first, second)):
+                colours = [staff.get(name) or tokens.get(f'color.{name}')
+                           for name in (first, second)]
+                self.assertGreaterEqual(contrast_ratio(*colours), minimum)
+
+    def assert_contrast(self, pairs, minimum):
+        for scheme in ('light', 'dark'):
+            for first, second in pairs:
+                with self.subTest(scheme=scheme, pair=(first, second)):
+                    self.assertGreaterEqual(contrast_ratio(
+                        tokens.get(first, scheme),
+                        tokens.get(second, scheme),
+                    ), minimum)
 
 
 def read_css(path):
@@ -324,6 +539,13 @@ class DatabaseSettingsTests(TestCase):
         database = django_settings.DATABASES['default']
         self.assertGreater(database['CONN_MAX_AGE'], 0)
         self.assertTrue(database['CONN_HEALTH_CHECKS'])
+
+    def test_an_unreachable_database_is_given_up_on_in_time(self):
+        """The limit is for each address, and Neon gives three. All of them
+        have to fail inside gunicorn's 30 seconds, or the error page never
+        gets to show."""
+        options = django_settings.DATABASES['default']['OPTIONS']
+        self.assertLess(options['connect_timeout'] * 3, 30)
 
 
 class CacheSettingsTests(TestCase):

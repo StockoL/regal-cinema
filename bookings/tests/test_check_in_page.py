@@ -53,6 +53,12 @@ class CheckInPageTests(TestCase):
             with self.subTest(words=words):
                 self.assertContains(response, words)
 
+    def test_a_reference_stays_on_one_line(self):
+        """Read out at the door, so it never breaks at its hyphen."""
+        response = self.search(self.booking.reference)
+        self.assertContains(
+            response, f'<span class="nowrap">{self.booking.reference}</span>')
+
     def test_checking_in_says_so_and_stamps_the_booking(self):
         response = self.client.post(self.check_in_url, follow=True)
         self.assertRedirects(response,
@@ -125,12 +131,13 @@ class CheckInPageTests(TestCase):
         self.assertContains(self.client.get(reverse('staff:home')), self.url)
 
     def test_more_bookings_found_make_no_more_queries(self):
-        """One of the seven is the venue settings, for the footer."""
+        """Two of the eight are the venue settings, for the footer, and
+        the menu's count of things needing attention."""
         self.search('jo')
-        with self.assertNumQueries(7):
+        with self.assertNumQueries(8):
             self.search('jo')
         Booking.objects.create(screening=self.booking.screening,
                                user=self.booking.user,
                                status=Booking.Status.PAID)
-        with self.assertNumQueries(7):
+        with self.assertNumQueries(8):
             self.search('jo')

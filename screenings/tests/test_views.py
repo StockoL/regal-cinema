@@ -1,7 +1,9 @@
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -12,8 +14,14 @@ from screenings.models import (
     SeatingLayout,
     TicketClass,
 )
+from venue.models import VenueSettings
 
 LONDON = ZoneInfo('Europe/London')
+
+
+def seats_link(screening):
+    url = reverse('bookings:screening_seats', args=[screening.pk])
+    return f'<a class="showtime" href="{url}">'
 
 
 class WhatsOnPageTests(TestCase):
@@ -48,10 +56,20 @@ class WhatsOnPageTests(TestCase):
         self.assertEqual(self.response.content.decode().count('<h1'), 1)
 
     def test_header_is_a_looseleaf_navbar(self):
-        """The menu opens without JavaScript on a narrow screen."""
+        """Its links wrap on a phone instead of hiding behind a button
+        (docs/ux_design.md, Skeleton)."""
         self.assertContains(self.response, '<header class="navbar">')
-        self.assertContains(self.response, 'class="navbar__brand"')
-        self.assertContains(self.response, '<details class="navbar__toggle">')
+        self.assertContains(self.response, 'class="navbar__brand ')
+        self.assertNotContains(self.response, 'navbar__toggle')
+
+    def test_the_logo_links_home_and_says_so(self):
+        self.assertContains(self.response, 'alt="Regal Cinema, home"')
+
+    def test_only_the_programme_has_room_for_the_full_emblem(self):
+        self.assertContains(self.response, 'img/brand/insignia.svg')
+        login = self.client.get(reverse('accounts:login'))
+        self.assertNotContains(login, 'img/brand/insignia.svg')
+        self.assertContains(login, 'img/brand/lockup.svg')
 
     def test_current_page_is_marked_in_the_nav(self):
         self.assertContains(
@@ -76,6 +94,13 @@ class WhatsOnPageTests(TestCase):
         """The real Regal is in Evesham. Naming the town beside the
         name would read as if this were that cinema."""
         self.assertNotContains(self.response, 'Evesham')
+
+    def test_it_describes_the_site_for_search_engines(self):
+        self.assertContains(
+            self.response,
+            '<meta name="description" content="Book cinema tickets online',
+            count=1,
+        )
 
     def test_title_names_the_page_and_the_cinema(self):
         self.assertContains(
@@ -136,6 +161,24 @@ class WhatsOnByDateTests(TestCase):
             [('Paddington', 1), ('Nosferatu', 2)],
         )
 
+    def test_film_cards_have_the_stepped_gold_edge(self):
+        """The frame that marks out a film (docs/ux_design.md)."""
+        self.schedule(self.nosferatu, self.today, 14)
+        self.schedule(self.paddington, self.today, 11)
+        self.assertContains(
+            self.get(), '<li class="card film-card" data-frame="stepped">',
+            count=2,
+        )
+
+    def test_a_film_shows_its_poster_or_the_house_picture(self):
+        self.nosferatu.poster_path = '/nosferatu.jpg'
+        self.nosferatu.save()
+        self.schedule(self.nosferatu, self.today, 14)
+        self.schedule(self.paddington, self.today, 11)
+        response = self.get()
+        self.assertContains(response, self.nosferatu.poster_url, count=1)
+        self.assertContains(response, 'img/poster-unavailable.webp', count=1)
+
     def test_cancelled_and_private_screenings_are_left_out(self):
         self.schedule(self.nosferatu, self.today, 11, is_private=True)
         self.schedule(self.nosferatu, self.today, 20,
@@ -164,10 +207,57 @@ class WhatsOnByDateTests(TestCase):
         self.assertContains(response, 'Captioned')
         self.assertContains(response, 'Audio described')
 
+    def test_a_time_links_to_choosing_its_seats(self):
+        tomorrow = self.today + timedelta(days=1)
+        screening = self.schedule(self.nosferatu, tomorrow, 20)
+        self.assertContains(self.get(tomorrow), seats_link(screening))
+
+    def test_a_time_that_cant_be_booked_online_says_why(self):
+        """Journey 2, "Sales closed", and 4.23 for a pause."""
+        tomorrow = self.today + timedelta(days=1)
+        screening = self.schedule(self.nosferatu, tomorrow, 20)
+        for reason, settings in (
+            # Three days, so tomorrow's screening is past its cut-off.
+            ('Sales closed', {'online_sales_close_minutes': 3 * 24 * 60}),
+            ('Sales paused', {'online_sales_close_minutes': 0,
+                              'online_sales_paused': True}),
+        ):
+            VenueSettings.objects.filter(pk=1).update(**settings)
+            with self.subTest(reason=reason):
+                response = self.get(tomorrow)
+                self.assertContains(response, reason)
+                self.assertContains(response, '>20:00</time>')
+                self.assertNotContains(response, seats_link(screening))
+
+    def test_more_times_make_no_more_queries(self):
+        tomorrow = self.today + timedelta(days=1)
+        self.schedule(self.nosferatu, tomorrow, 11)
+        with CaptureQueriesContext(connection) as one:
+            self.get(tomorrow)
+        for hour in (14, 17, 20):
+            self.schedule(self.nosferatu, tomorrow, hour)
+        with self.assertNumQueries(len(one)):
+            self.get(tomorrow)
+
     def test_the_day_strip_offers_a_week_and_marks_the_chosen_day(self):
         response = self.get(self.today + timedelta(days=2))
         self.assertEqual(len(response.context['days']), 7)
         self.assertContains(response, 'aria-current="date"', count=1)
+
+    def test_the_day_strip_names_the_days_as_people_say_them(self):
+        html = ' '.join(self.get().content.decode().split())
+        strip = html[html.index('aria-label="Choose a day"'):]
+        days = [self.today + timedelta(days=n) for n in range(3)]
+        for name, date in (
+            ('Today', f'{days[0]:%a} {days[0].day} {days[0]:%b}'),
+            ('Tomorrow', f'{days[1]:%a} {days[1].day} {days[1]:%b}'),
+            (f'{days[2]:%A}', f'{days[2].day} {days[2]:%b}'),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(
+                    f'<span>{name}</span> '
+                    f'<span class="day-strip__date">{date}</span>', strip
+                )
 
     def test_a_date_outside_the_week_shows_today(self):
         for day in ('2001-01-01', 'not-a-date'):

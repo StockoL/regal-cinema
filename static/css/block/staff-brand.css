@@ -1,0 +1,47 @@
+/* The top of a staff page: the logo's name alone, then "Staff", so it's
+   clear at a glance that this isn't the customer site. */
+.staff-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.staff-brand img {
+  display: block;
+  inline-size: 8.75rem;
+  block-size: auto;
+}
+
+.staff-brand__area {
+  padding-inline-start: var(--space-xs);
+  border-inline-start: 1px solid var(--color-accent);
+  color: var(--color-link);
+  font-weight: var(--weight-medium);
+  letter-spacing: normal;
+}
+
+/* On a phone "Log out" stays beside the logo. Its padding runs into the
+   page's margin, so the words line up with the edge of the page. */
+@container navbar (width < 45rem) {
+  .staff-brand + form {
+    margin-inline-end: calc(-1 * var(--space-2xs));
+  }
+
+  .staff-brand + form .button {
+    padding-inline: var(--space-2xs);
+  }
+}
+
+@container navbar (width < 22.5rem) {
+  .staff-brand {
+    gap: var(--space-2xs);
+  }
+
+  .staff-brand img {
+    inline-size: 7rem;
+  }
+
+  .staff-brand__area {
+    padding-inline-start: var(--space-2xs);
+  }
+}

@@ -98,13 +98,14 @@ class GuestListTests(GuestListSetUp):
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
     def test_more_bookings_make_no_more_queries(self):
-        """One of the eight is the venue settings, for the footer."""
+        """Two of the nine are the venue settings, for the footer, and
+        the menu's count of things needing attention."""
         self.book('a@example.com', self.seat_1)
         self.client.get(self.url)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.client.get(self.url)
         self.book('b@example.com', self.seat_2)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.client.get(self.url)
 
 

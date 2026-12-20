@@ -34,16 +34,16 @@
   },
   "$palette": {
     "neutral": {
-      "hue": 286,
-      "chroma": 0.01
+      "hue": 172,
+      "chroma": 0.03
     },
     "action": {
-      "hue": 88,
-      "chroma": 0.14
+      "hue": 80,
+      "chroma": 0.08
     },
     "accent": {
-      "hue": 88,
-      "chroma": 0.14
+      "hue": 80,
+      "chroma": 0.08
     },
     "status": {
       "success": {
@@ -115,6 +115,32 @@
       "angle": "top-left"
     }
   },
+  "neutral": {
+    "100": "#f5e9d4",
+    "400": "#bbc6be",
+    "500": "#86a194",
+    "600": "#55766a",
+    "800": "#194037",
+    "900": "#10342b",
+    "950": "#061f1a"
+  },
+  "action": {
+    "400": "#e5c38a",
+    "500": "#d3a15e"
+  },
+  "accent": {
+    "400": "#e5c38a",
+    "500": "#a78b59"
+  },
+  "success": {
+    "text-dark": "#9cd7b4"
+  },
+  "warning": {
+    "text-dark": "#f0c385"
+  },
+  "danger": {
+    "text-dark": "#ffb4aa"
+  },
   "color": {
     "$purpose": "Semantic colour roles. The only colour tokens blocks may use.",
     "surface": {
@@ -129,6 +155,7 @@
       "light": "{neutral.800}",
       "dark": "{neutral.800}"
     },
+    "masthead": "#081013",
     "text": {
       "light": "{neutral.100}",
       "dark": "{neutral.100}"
@@ -138,23 +165,23 @@
       "dark": "{neutral.400}"
     },
     "text-inverse": {
-      "light": "{neutral.950}",
-      "dark": "{neutral.950}"
+      "light": "#081013",
+      "dark": "#081013"
     },
     "border": {
-      "light": "{neutral.700}",
-      "dark": "{neutral.700}"
-    },
-    "border-strong": {
       "light": "{neutral.600}",
       "dark": "{neutral.600}"
+    },
+    "border-strong": {
+      "light": "{neutral.500}",
+      "dark": "{neutral.500}"
     },
     "link": "{action.400}",
     "action": "{action.400}",
     "action-hover": "{action.500}",
-    "action-text": "{neutral.950}",
+    "action-text": "#081013",
     "accent": "{accent.500}",
-    "focus": "{action.400}",
+    "focus": "#f4df9c",
     "backdrop": "rgb(0 0 0 / 0.5)",
     "status-success": {
       "light": "{success.base-dark}",
@@ -246,15 +273,16 @@
   },
   "heading": {
     "$purpose": "Heading sizes; h5 and h6 reuse --text-body.",
-    "1": "{step.5}",
-    "2": "{step.4}",
-    "3": "{step.3}",
-    "4": "{step.2}"
+    "1": "clamp(1.75rem, 0.95rem + 3.7vw, 3.8rem)",
+    "2": "{step.2}",
+    "3": "{step.1}",
+    "4": "{step.0}"
   },
   "font": {
-    "$purpose": "Font family stacks. Brand-neutral placeholders; override per project.",
-    "body": "system-ui, sans-serif",
-    "heading": "system-ui, sans-serif",
+    "$purpose": "Font family stacks. Display is for a page's main heading only.",
+    "body": "Jost, system-ui, sans-serif",
+    "heading": "Jost, system-ui, sans-serif",
+    "display": "'Josefin Sans', Jost, system-ui, sans-serif",
     "mono": "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace"
   },
   "weight": {
@@ -271,8 +299,8 @@
   },
   "radius": {
     "$purpose": "Corner radii by what is being rounded.",
-    "control": "4px",
-    "surface": "8px",
+    "control": "5px",
+    "surface": "4px",
     "pill": "999px"
   },
   "scheme": {
@@ -308,11 +336,12 @@
   },
   "button": {
     "$purpose": "Style of a .button with no data-variant: outlined (transparent) or filled (action).",
+    "primary-fill": "linear-gradient(155deg, #fae6b5, #e7c58b 34%, #f6dda4 47%, #d3a15e)",
     "default-bg": "transparent",
     "default-text": "{color.text}",
-    "default-border": "{color.border}",
+    "default-border": "{color.border-strong}",
     "default-bg-hover": "{color.surface-sunken}",
-    "default-border-hover": "{color.border-strong}"
+    "default-border-hover": "{color.text-muted}"
   },
   "link": {
     "$purpose": "Decoration of unstyled anchors: underlined always, or only on hover.",
