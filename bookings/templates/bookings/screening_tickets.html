@@ -11,7 +11,7 @@
     <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}</p>
     <form class="flow" method="post">
       {% csrf_token %}
-      {% if error %}<div class="alert" data-status="danger" role="alert"><p>{{ error }}</p></div>{% endif %}
+      {% if error %}<div class="alert flow" data-status="danger" role="alert">{% include '_alert_status.html' with status='danger' %}<p>{{ error }}</p></div>{% endif %}
       <div class="card booking-panel">
         <ul class="booking-panel__lines flow" role="list">
           {% for seat, label in seats %}

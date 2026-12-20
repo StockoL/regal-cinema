@@ -1,0 +1,2 @@
+{# A notice's status in words, so the colour is never the only sign (4.17). #}
+<p class="alert__status">{% if status == 'success' %}Done{% elif status == 'warning' %}Warning{% elif status == 'danger' %}Problem{% else %}Note{% endif %}</p>

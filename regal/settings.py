@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 
 import dj_database_url
+from django.contrib.messages import constants as messages
 from dotenv import load_dotenv
 
 from regal.email_config import email_settings
@@ -200,6 +201,14 @@ if DEBUG:
     STORAGES['staticfiles'] = {
         'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage',
     }
+
+
+# Messages after an action use LooseLeaf's status names, so an error is
+# shown as a problem (templates/_messages.html).
+MESSAGE_TAGS = {
+    messages.DEBUG: 'info',
+    messages.ERROR: 'danger',
+}
 
 
 # Email

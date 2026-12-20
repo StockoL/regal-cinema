@@ -1,0 +1,48 @@
+/* LooseLeaf's alert as a frame A panel (docs/ux_design.md, Surface): the
+   same surface and edge as the panels around it, with a line down the
+   left in the status's colour. LooseLeaf's tinted fills were a different
+   colour from everything else on the page. The status borders are too
+   dark to see on a panel, so the line uses the status text colour. */
+.alert,
+.alert[data-status] {
+  --alert-bg: var(--color-surface-raised);
+  --alert-border: var(--color-border);
+  --alert-text: var(--color-text);
+  border-inline-start: var(--space-3xs) solid var(--alert-line);
+  box-shadow: var(--shadow-raised);
+}
+
+.alert {
+  --alert-line: var(--color-border-strong);
+}
+
+.alert[data-status="info"] {
+  --alert-line: var(--color-status-info-text);
+}
+
+.alert[data-status="success"] {
+  --alert-line: var(--color-status-success-text);
+}
+
+.alert[data-status="warning"] {
+  --alert-line: var(--color-status-warning-text);
+}
+
+.alert[data-status="danger"] {
+  --alert-line: var(--color-status-danger-text);
+}
+
+/* The status in words, from templates/_alert_status.html. */
+.alert__status {
+  color: var(--alert-line);
+  font-weight: var(--weight-medium);
+}
+
+/* A message after an action: its words beside the close button, which
+   stays at the top right however long the message is. */
+.alert__body {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-s);
+  align-items: start;
+}

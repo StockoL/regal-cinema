@@ -3,10 +3,13 @@ import re
 from pathlib import Path
 
 from django.conf import settings as django_settings
+from django.contrib import messages
+from django.contrib.messages.storage.base import Message
 from django.contrib.staticfiles import finders
 from django.core.cache import caches
 from django.db import connection
 from django.http import HttpResponse
+from django.template.loader import render_to_string
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.views.defaults import server_error
@@ -62,6 +65,71 @@ class TableTests(TestCase):
                     # it widens the page instead.
                     self.assertNotIn('visually-hidden', table)
         self.assertGreater(found, 0)
+
+
+class NoticeTests(TestCase):
+    """Each notice names its status in words, so the colour is never
+    the only sign (4.17)."""
+
+    def test_every_notice_names_its_status_in_words(self):
+        """The messages after an action come from LooseLeaf's tag, not
+        these templates."""
+        found = 0
+        root = django_settings.BASE_DIR
+        paths = [*root.glob('templates/**/*.html'),
+                 *root.glob('*/templates/**/*.html')]
+        for path in paths:
+            html = path.read_text(encoding='utf-8')
+            for status, after in re.findall(
+                r'<div class="alert[^"]*" data-status="(\w+)"[^>]*>\s*'
+                r'([^\n]*)', html,
+            ):
+                found += 1
+                with self.subTest(template=path.name, notice=found):
+                    self.assertTrue(after.startswith(
+                        "{% include '_alert_status.html' with "
+                        f"status='{status}' %}}"
+                    ), after)
+        self.assertGreater(found, 9)
+
+    def test_messages_after_an_action_name_their_status_too(self):
+        """The site's own template, as LooseLeaf's tag has no room for
+        the word. A problem is announced at once; the rest politely."""
+        levels = [(messages.SUCCESS, 'success', 'Done', 'status'),
+                  (messages.INFO, 'info', 'Note', 'status'),
+                  (messages.WARNING, 'warning', 'Warning', 'status'),
+                  (messages.ERROR, 'danger', 'Problem', 'alert')]
+        for level, status, word, role in levels:
+            with self.subTest(status=status):
+                html = render_to_string('_messages.html', {
+                    'messages': [Message(level, 'Online sales are on.')],
+                })
+                self.assertIn(
+                    f'class="alert flow" data-status="{status}" '
+                    f'role="{role}"', html,
+                )
+                self.assertInHTML(
+                    f'<p class="alert__status">{word}</p>', html
+                )
+                self.assertIn('Online sales are on.', html)
+                self.assertIn('class="alert__close"', html)
+
+    def test_every_page_uses_the_sites_messages(self):
+        base = (django_settings.BASE_DIR / 'templates/base.html').read_text(
+            encoding='utf-8')
+        self.assertIn("{% include '_messages.html' %}", base)
+        self.assertNotIn('ll_messages', base)
+
+    def test_each_status_has_its_own_word(self):
+        words = {'info': 'Note', 'success': 'Done', 'warning': 'Warning',
+                 'danger': 'Problem'}
+        for status, word in words.items():
+            with self.subTest(status=status):
+                self.assertHTMLEqual(
+                    render_to_string('_alert_status.html',
+                                     {'status': status}),
+                    f'<p class="alert__status">{word}</p>',
+                )
 
 
 class ClockTests(TestCase):
@@ -412,6 +480,10 @@ class StylesheetTests(TestCase):
             (f'color.status-{status}-text', f'color.status-{status}-surface')
             for status in ('success', 'warning', 'danger', 'info')
         ]
+        pairs += [
+            (f'color.status-{status}-text', 'color.surface-raised')
+            for status in ('success', 'warning', 'danger', 'info')
+        ]
         pairs += [('color.text', 'color.masthead'),
                   ('color.text-muted', 'color.masthead'),
                   ('color.link', 'color.masthead')]
@@ -436,6 +508,18 @@ class StylesheetTests(TestCase):
                     f'{outline}: var(--color-border-strong)', css
                 )
 
+    def test_notices_are_panels_with_a_line_in_their_status_colour(self):
+        """Frame A (docs/ux_design.md, Surface): the same surface and
+        edge as the panels around them, instead of a tinted fill."""
+        css = read_css('block/alert.css')
+        self.assertIn('--alert-bg: var(--color-surface-raised)', css)
+        self.assertIn('--alert-border: var(--color-border)', css)
+        for status in ('info', 'success', 'warning', 'danger'):
+            with self.subTest(status=status):
+                self.assertIn(
+                    f'--alert-line: var(--color-status-{status}-text)', css
+                )
+
     def test_edges_and_focus_stand_out_from_every_surface(self):
         """WCAG 2.1 asks 3:1 of whatever marks out a control (4.17)."""
         self.assert_contrast([
@@ -457,6 +541,8 @@ class StylesheetTests(TestCase):
                   for name in ('border-strong', 'focus')]
         pairs += [('action-text', 'action', 4.5),
                   ('action-text', 'action-hover', 4.5)]
+        pairs += [(f'status-{status}-text', 'surface-raised', 4.5)
+                  for status in ('info', 'success', 'warning', 'danger')]
         for first, second, minimum in pairs:
             with self.subTest(pair=(first, second)):
                 colours = [staff.get(name) or tokens.get(f'color.{name}')
