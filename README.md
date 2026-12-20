@@ -489,7 +489,7 @@ To deploy your own copy:
 
 8. On [cron-job.org](https://cron-job.org), create a job that requests `/health/` every 10 minutes. Render's free service sleeps after 15 minutes without traffic, and `/health/` makes no database query, so the ping doesn't use Neon's compute allowance.
 
-Every push to `main` deploys automatically. The Stripe keys, webhook secret and TMDb API key will be added to Render's environment settings when those features are built. None of them are committed.
+Every push to `main` deploys automatically. Three secrets aren't in `render.yaml`, so a new copy needs them added by hand in Render's environment settings: `STRIPE_SECRET_KEY`, a Stripe test-mode key; `STRIPE_WEBHOOK_SECRET`, from a webhook in the Stripe dashboard pointing at `/payments/webhook/`; and `SCHEDULED_TASK_TOKEN`, a long random string that a cron-job.org job sends to `/tasks/run/` every hour. The TMDb API key will be added the same way when that feature is built. None of them are committed.
 
 ### Settings for each branch
 
