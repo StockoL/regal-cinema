@@ -164,6 +164,9 @@ TIME_ZONE = 'Europe/London'
 
 USE_I18N = True
 
+# Django's British times read "7:30 p.m."; these read 19:30.
+FORMAT_MODULE_PATH = 'regal.formats'
+
 USE_TZ = True
 
 
