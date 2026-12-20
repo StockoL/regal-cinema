@@ -141,6 +141,16 @@ Option 2 gave the shortest header, but the insignia beside the heading looked li
 
 **In the site:** What's on has the full insignia at 240 pixels, with the header's padding trimmed, so the header is 175 pixels rather than 246. The logo guidelines give 320 pixels as the insignia's usual width. Going below that is deliberate: at 240 "CINEMA" is still readable, finest on an ordinary screen and sharp on a high-density one, and it's the only size that keeps the original arrangement without the height. Other pages keep the lockup and phones the name alone, so the logo still steps down with the space. The menu wraps beside the insignia rather than under it, so the links still to come, such as membership and gift vouchers, won't add a row beneath it.
 
+## Carrying it through the site
+
+Once What's on was right, the rest of the customer pages followed. The page light, header, footer and menu were already shared, so what was left was the type and the ornament. Every customer page's main heading is now in champagne with the brass rule, as the approved designs for the film page, seats, confirmation and My bookings show. The film page uses the same certificate mark and dashed closed times as the programme, and My bookings' sections take the smaller section rule.
+
+<img src="screenshots/refinement/film-phone.png" alt="A film's page on a phone: the title in champagne with the brass rule beneath, the certificate mark, and two closed showings with dashed edges" width="260"> <img src="screenshots/refinement/checkout-phone.png" alt="Checkout on a phone: the champagne heading with its rule, then the held seats in a plain panel and the gold Pay button" width="260"> <img src="screenshots/refinement/my-bookings-phone.png" alt="My bookings on a phone: the champagne heading with its rule, and Upcoming with the section rule above the booking panels" width="260">
+
+**In the site:** the forms, checkout and booking panels keep the plain frame. The design system allows quieter panels on pages where people are getting something done, and the ornament stays on the headings rather than the controls. Two things only showed up on these pages. A long film title as a page heading split mid-word on a phone, so a heading with a word of more than 12 letters now steps down there to fit it whole. And a heading that fills its line now has its rule underneath rather than squeezed beside it.
+
+<img src="screenshots/refinement/long-title-phone.png" alt="The long film title on a phone, every word whole across four lines, with the brass rule underneath" width="260">
+
 ## Where the site differs from the mock-ups
 
 - On a phone, the poster sits beside the film's details, as in the [wireframes](wireframes.md). The mock-up's tall cards are for wider screens.
