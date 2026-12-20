@@ -312,6 +312,28 @@ Ran 444 tests in 68.465s
 OK
 ```
 
+### 20 December 2026: when a payment goes wrong
+
+The last entry got one payment through. This one, built mostly between 20 and 24 November, covers what happens when something fails along the way (4.32): a customer who pays twice, a webhook that never comes, a refund Stripe refuses, an email that won't send.
+
+Paying twice is possible because a booking can have had more than one Stripe session. If a second payment arrives for a booking that's already settled, it's refunded against itself and the booking is left alone. Working on that turned up a worse case. A customer who pressed Pay, went back and changed their seats got a new session, but could still pay on the old one. That payment matched no booking, so the site would have kept the money with nothing to show for it. The webhook now falls back to the booking reference that every session carries.
+
+Emails are no longer sent in the middle of other work. Each is written to an outbox in the same transaction as the change it reports, and sent once that has committed, so a mail server that's down can't undo a booking. An email that fails is tried up to five times.
+
+A lost webhook is the failure I worried about most, since the customer has paid and the site doesn't know. The site can now ask Stripe directly whether a session was paid, and settles the booking through the same function the webhook uses. The booking's row is locked first, so a webhook arriving at the same moment can't confirm it a second time. Staff have a Check with Stripe button, and a scheduled job does the same for any payment that's been waiting between 10 minutes and a day.
+
+That job is one management command, `reconcile_pending`, run when cron-job.org posts to a single address with a secret token. It also sends failed refunds and emails again, fills in any Stripe fee that wasn't ready when the booking was paid, and clears out old holds and abandoned bookings. Every step is safe to run twice. A refund keeps the same idempotency key however often it's sent, so it can't pay out twice. I'll run the job about once an hour and not at the pace of the `/health/` ping, because it uses the database and Neon's free plan limits how long that can be awake each month.
+
+Whatever the job can't fix goes to a person. The needs-attention page lists payments with no word from Stripe, emails that wouldn't send, refunds that failed, open disputes, and second payments refunded in the last week. The staff home shows how many there are.
+
+<img src="screenshots/attention/attention-desktop.png" alt="The needs-attention page: two payments with a Check with Stripe button each, an unsent email with Send again, a failed refund with Try again, an open dispute and a second payment refunded, each in its own table">
+
+With real recovery in place, the admin's Mark as paid action from Phase 2 had to go. It confirmed a booking with no payment behind it and left no trace in the audit log.
+
+Every way a payment can fail that I listed in 4.32 now has a named test, in the [failure modes table](testing.md#failure-modes). The last two already passed when I wrote them, so I ran the one for a confirmation that fails halfway with the database transactions switched off, to be sure it could fail. It did.
+
+What none of this has had yet is a real payment from start to finish ([row M24](testing.md#m24)).
+
 </details>
 
 ## Phase 4: Food and drink, membership and discounts
