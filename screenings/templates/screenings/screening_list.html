@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
-{% load screenings_extras %}
+{% load screenings_extras static %}
 
 {% block title %}What's on{% endblock %}
+
+{% block insignia %}<source media="(min-width: 80rem)" srcset="{% static 'img/brand/insignia.svg' %}" width="800" height="512">{% endblock %}
 
 {% block content %}
 <div class="wrapper region flow">

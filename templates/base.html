@@ -2,7 +2,9 @@
 <html lang="en-GB">
 <head>
   <meta charset="utf-8">
-  {% looseleaf_meta %}
+  {% looseleaf_meta icon='img/icons/apple-touch-icon.png' %}
+  <link rel="icon" href="{% static 'img/icons/favicon.ico' %}" sizes="32x32">
+  <link rel="icon" href="{% static 'img/icons/favicon.svg' %}" type="image/svg+xml">
   <title>{% block title %}{% endblock %} | Regal Cinema</title>
   {% looseleaf_theme %}
   {% looseleaf_css %}
@@ -16,7 +18,14 @@
   <header class="navbar">
     <div class="wrapper">
       <div class="cluster" style="--cluster-justify: space-between;">
-        <a class="navbar__brand" href="{% url 'screenings:screening_list' %}">Regal Cinema</a>
+        <a class="navbar__brand site-logo" href="{% url 'screenings:screening_list' %}">
+          {# Only the one that fits is downloaded. #}
+          <picture>
+            {% block insignia %}{% endblock %}
+            <source media="(min-width: 47.5rem)" srcset="{% static 'img/brand/lockup.svg' %}" width="568" height="196">
+            <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema, home">
+          </picture>
+        </a>
         <details class="navbar__toggle">
           <summary aria-controls="main-nav">Menu</summary>
         </details>
