@@ -1,6 +1,6 @@
 # 6. Development log and engineering phases
 
-The phases below are the planned build order, worked out from the dependencies between apps in [section 4](architecture.md). They aren't a commit history yet, because the build hasn't started. Each phase's `<details>` block will be filled in with the real narrative, decisions and problems as development happens, and the planned scope is what those entries get checked against. The Must steps in [section 1](user_stories.md) are the spine of the build. Should and Could steps are added once the spine works.
+The phases below are the planned build order, worked out from the dependencies between apps in [section 4](architecture.md). Each phase's `<details>` block starts with its planned scope, then has dated entries on what was built, what I decided and what went wrong, so the plan can be checked against what happened. Parts of a later phase are sometimes built early, and are logged with the work that needed them. The Must steps in [section 1](user_stories.md) are the spine of the build. Should and Could steps are added once the spine works.
 
 ## Phase 1: Foundations, auth and screenings catalogue
 

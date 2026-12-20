@@ -47,7 +47,7 @@ I've kept the design and planning detail in [`docs/`](docs/) so this README stay
 | 3 | [UX design strategy](docs/ux_design.md)                    | The five planes: strategy, scope, structure, skeleton and surface, including the CUBE CSS approach                   |
 | 4 | [System architecture and data model](docs/architecture.md) | The seven Django apps, every model and relationship, and the business rules (holds, payment, refunds, gift vouchers) |
 | 5 | [Core features](docs/features.md)                          | Customer-facing and staff-facing features for each app, and the permission model                                     |
-| 6 | [Development log](docs/development_log.md)                 | The planned build phases, to be filled in as development happens                                                     |
+| 6 | [Development log](docs/development_log.md)                 | The build phases: what was planned, what was built, and what went wrong                                              |
 | 7 | [Testing and quality assurance](docs/testing.md)           | The testing plan, validators, Lighthouse, browser checks and known issues                                            |
 | 8 | [Future business ideas](docs/future_ideas.md)              | Loyalty points, newsletters and goodwill discounts, kept out of the initial build on purpose                         |
 
