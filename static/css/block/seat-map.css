@@ -5,8 +5,6 @@
    well as colour: sold seats show a cross, outside section a dash and
    a dashed edge, and chosen seats are filled. */
 .seat-map {
-  /* At least the WCAG 2.2 minimum target of 24 by 24 CSS pixels. */
-  --seat-size: 1.75rem;
   /* Set on the element from the seat plan: how wide the area is. */
   --columns: 1;
   display: grid;
@@ -14,6 +12,16 @@
   grid-auto-rows: var(--seat-size);
   gap: var(--space-3xs);
   inline-size: max-content;
+}
+
+/* The key and the room share one panel, so the key's seats are drawn the
+   same size as the real ones. Enough padding to keep them clear of the
+   frame's corners. */
+.seat-map-panel {
+  /* At least the WCAG 2.2 minimum target of 24 by 24 CSS pixels. */
+  --seat-size: 1.75rem;
+
+  padding: var(--space-m) var(--space-s);
 }
 
 /* The whole room scrolls sideways inside one frame when it's wider
@@ -51,11 +59,14 @@
      whole room. */
   max-inline-size: none;
   margin: 0;
-  padding: var(--space-3xs);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
+  padding: var(--space-2xs);
+  border: 1px solid var(--color-accent);
+  border-block-end-width: 3px;
+  /* A shallow curve along the bottom, like a screen seen from a seat. */
+  border-radius: var(--radius-surface) var(--radius-surface) 50% 50% / var(--radius-surface) var(--radius-surface) 0.75rem 0.75rem;
+  background: var(--color-surface-sunken);
   text-align: center;
-  color: var(--color-text-muted);
+  color: var(--color-text);
   font-size: var(--text-small);
 }
 

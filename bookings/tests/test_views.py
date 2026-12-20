@@ -699,6 +699,11 @@ class SeatMapRoomTests(TestCase):
     def test_the_whole_room_scrolls_in_one_frame(self):
         self.assertEqual(self.html.count('class="seat-map-frame"'), 1)
 
+    def test_the_key_and_the_room_share_one_framed_panel(self):
+        panel = self.html[self.html.index('data-frame="stepped"'):]
+        self.assertLess(panel.index('aria-label="Key"'),
+                        panel.index('class="seat-map-room"'))
+
     def test_the_screen_and_both_areas_are_in_the_same_room(self):
         room = self.html[self.html.index('class="seat-map-room"'):]
         room = room[:room.index('</form>')]

@@ -3,6 +3,7 @@ The seat map (4.17). Each seat is a checkbox, so the form works without
 JavaScript; the label draws it on the grid at its row and column.
 seat-map.js adds one tab stop and arrow keys between seats.
 {% endcomment %}
+<div class="card seat-map-panel flow" data-frame="stepped">
 <ul class="seat-key cluster" role="list" aria-label="Key">
   <li class="seat-key__item"><span class="seat" data-seat-status="available" aria-hidden="true"><span class="seat__mark">12</span></span> Available</li>
   <li class="seat-key__item"><span class="seat" data-seat-status="chosen" aria-hidden="true"><span class="seat__mark">12</span></span> Your seats</li>
@@ -30,5 +31,6 @@ seat-map.js adds one tab stop and arrow keys between seats.
     </div>
   </fieldset>
 {% endfor %}
+</div>
 </div>
 </div>
