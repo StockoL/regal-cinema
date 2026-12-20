@@ -559,6 +559,13 @@ class StylesheetTests(TestCase):
         self.assertNotIn('hyphens', css)
         self.assertIn('overflow-wrap: break-word', css)
 
+    def test_a_closed_time_is_set_apart_by_more_than_colour(self):
+        """A dashed edge marks a time that can't be booked online, as
+        well as its words (4.17)."""
+        css = read_css('block/showtime.css')
+        self.assertIn('border: 1px dashed var(--color-border-strong)', css)
+        self.assertIn('border-style: solid', css)
+
     def test_controls_are_outlined_in_the_stronger_border(self):
         """The quiet border is for dividing lines. On a panel it's under
         the 3:1 that a text box or button needs (4.17)."""
