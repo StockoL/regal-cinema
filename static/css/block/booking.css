@@ -1,0 +1,25 @@
+/* The steps after choosing seats: tickets, checkout and confirmation. Each
+   keeps what's being booked in one plain panel. */
+.booking-step {
+  /* The wrapper around it already has a margin at each side. A second one
+     takes 54px from a phone. */
+  --center-gutters: 0;
+}
+
+.booking-panel {
+  padding: var(--space-s-m);
+}
+
+/* One line per seat or other choice, ruled off from the next. */
+.booking-panel__lines > li + li {
+  padding-block-start: var(--space-s);
+  border-block-start: 1px solid var(--color-border);
+}
+
+/* The button that moves a booking on fills the row on a phone, where a
+   thumb can reach it from either side. */
+@media (max-width: 39.99rem) {
+  .booking-next {
+    inline-size: 100%;
+  }
+}
