@@ -1,15 +1,21 @@
-{% comment %}The days a visitor can choose, with the chosen one marked.
+{% load static %}{% comment %}The days a visitor can choose, with the chosen one marked.
 Needs days and day in the context.{% endcomment %}
 <nav aria-label="Choose a day">
-  <ul class="cluster" role="list">
+  <ul class="reel day-strip" role="list">
     {% for option in days %}
       <li>
         <a class="button" href="?date={{ option.isoformat }}"
            {% if option == day %}data-variant="primary" aria-current="date"{% else %}data-variant="secondary"{% endif %}>
-          {% if forloop.first %}Today{% else %}{{ option|date:"D" }}{% endif %}
-          {{ option|date:"j" }}
+          {% if forloop.counter <= 2 %}
+            <span>{% if forloop.first %}Today{% else %}Tomorrow{% endif %}</span>
+            <span class="day-strip__date">{{ option|date:"D j M" }}</span>
+          {% else %}
+            <span>{{ option|date:"l" }}</span>
+            <span class="day-strip__date">{{ option|date:"j M" }}</span>
+          {% endif %}
         </a>
       </li>
     {% endfor %}
   </ul>
+  <script src="{% static 'js/day-strip.js' %}" defer></script>
 </nav>

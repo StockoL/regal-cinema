@@ -187,6 +187,21 @@ class WhatsOnByDateTests(TestCase):
         self.assertEqual(len(response.context['days']), 7)
         self.assertContains(response, 'aria-current="date"', count=1)
 
+    def test_the_day_strip_names_the_days_as_people_say_them(self):
+        html = ' '.join(self.get().content.decode().split())
+        strip = html[html.index('aria-label="Choose a day"'):]
+        days = [self.today + timedelta(days=n) for n in range(3)]
+        for name, date in (
+            ('Today', f'{days[0]:%a} {days[0].day} {days[0]:%b}'),
+            ('Tomorrow', f'{days[1]:%a} {days[1].day} {days[1]:%b}'),
+            (f'{days[2]:%A}', f'{days[2].day} {days[2]:%b}'),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(
+                    f'<span>{name}</span> '
+                    f'<span class="day-strip__date">{date}</span>', strip
+                )
+
     def test_a_date_outside_the_week_shows_today(self):
         for day in ('2001-01-01', 'not-a-date'):
             with self.subTest(day=day):
