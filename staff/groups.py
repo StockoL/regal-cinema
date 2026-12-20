@@ -10,12 +10,14 @@ from django.contrib.auth.models import Group, Permission
 FRONT_OF_HOUSE = [
     'view_bookings', 'check_in_booking', 'create_in_venue_booking',
     'cancel_booking', 'view_attention', 'pause_online_sales',
+    'serve_orders',
 ]
 
 # A Manager holds every permission in the project's own apps, which
 # includes editing their records in the admin.
 PROJECT_APPS = [
     'accounts', 'screenings', 'bookings', 'venue', 'staff', 'membership',
+    'concessions',
 ]
 
 

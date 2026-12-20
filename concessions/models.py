@@ -30,6 +30,10 @@ class Product(models.Model):
 
     class Meta:
         ordering = ['category', 'name']
+        permissions = [
+            ('serve_orders',
+             'Can work the service list and mark items sold out'),
+        ]
 
     def __str__(self):
         return self.name
