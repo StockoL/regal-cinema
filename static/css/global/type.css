@@ -36,6 +36,12 @@ h1 {
   }
 }
 
+/* On the customer pages it's champagne, as the approved designs set it:
+   one solid colour, never a gradient in the letters. */
+:root:not([data-area="staff"]) h1 {
+  color: var(--color-link);
+}
+
 h2,
 h3,
 h4,

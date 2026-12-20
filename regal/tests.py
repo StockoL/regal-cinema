@@ -600,6 +600,16 @@ class StylesheetTests(TestCase):
         self.assertIn('background-image: var(--regal-panel-fill)',
                       read_css('block/frame-stepped.css'))
 
+    def test_every_public_page_heading_is_champagne(self):
+        """One solid colour, as the approved designs set it, on every
+        customer page; staff headings stay ivory."""
+        self.assertRegex(read_css('global/type.css'), (
+            r':root:not\(\[data-area="staff"\]\) h1 \{\s*'
+            r'color: var\(--color-link\);'
+        ))
+        self.assertNotIn('.heading-rule h1',
+                         read_css('block/heading-rule.css'))
+
     def test_film_titles_are_never_hyphenated_by_the_browser(self):
         """A long title breaks between words, and a hyphen the title
         doesn't have would misspell it."""

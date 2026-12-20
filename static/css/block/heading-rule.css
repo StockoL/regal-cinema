@@ -79,12 +79,6 @@
   border-color: #f0d19c;
 }
 
-/* The principal heading on a public page is champagne, as the approved
-   designs set it: one solid colour, never a gradient in the letters. */
-:root:not([data-area="staff"]) .heading-rule h1 {
-  color: var(--color-link);
-}
-
 /* High-contrast mode and paper keep the words and lose the ornament. */
 @media print, (forced-colors: active) {
   .heading-rule__line {
