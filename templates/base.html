@@ -26,17 +26,13 @@
         {# What's on carries the full insignia; the other pages the lockup. #}
         {% if request.resolver_match.view_name == 'screenings:screening_list' %}
         <a class="navbar__brand site-logo" data-variant="insignia" href="{% url 'screenings:screening_list' %}">
-          <picture>
-            <source media="(min-width: 47.5rem)" srcset="{% static 'img/brand/insignia.svg' %}" width="800" height="512">
+          {% include '_brand_picture.html' with wide='insignia' wide_width=800 wide_height=512 alt='Regal Cinema, home' %}
+        </a>
         {% else %}
         <a class="navbar__brand site-logo" href="{% url 'screenings:screening_list' %}">
-          <picture>
-            <source media="(min-width: 47.5rem)" srcset="{% static 'img/brand/lockup.svg' %}" width="568" height="196">
-        {% endif %}
-            {# Only the one that fits is downloaded. #}
-            <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema, home">
-          </picture>
+          {% include '_brand_picture.html' with wide='lockup' wide_width=568 wide_height=196 alt='Regal Cinema, home' %}
         </a>
+        {% endif %}
         {% endblock %}
         {% block nav %}
         {% with current=request.resolver_match.view_name %}

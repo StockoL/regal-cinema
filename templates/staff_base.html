@@ -5,7 +5,7 @@
 
 {% block brand %}
 <a class="navbar__brand staff-brand" href="{% url 'staff:home' %}">
-  <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema">
+  {% include '_brand_picture.html' with alt='Regal Cinema' %}
   <span class="staff-brand__area">Staff</span>
 </a>
 {% endblock %}

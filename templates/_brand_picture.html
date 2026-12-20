@@ -1,0 +1,8 @@
+{% load static %}{% comment %}The drawn logo: the wordmark, or a wider drawing where there's room.
+Only the one that fits is downloaded, and its shape is set here, so
+nothing moves as it loads. Takes alt, and optionally wide (the file's
+name in img/brand) with wide_width and wide_height.{% endcomment %}
+<picture>
+  {% if wide %}<source media="(min-width: 47.5rem)" srcset="{% static 'img/brand/'|add:wide|add:'.svg' %}" width="{{ wide_width }}" height="{{ wide_height }}">{% endif %}
+  <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="{{ alt }}">
+</picture>
