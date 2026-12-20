@@ -36,7 +36,7 @@ Beyond keeping the CSS organised, this gives the project a consistent naming con
 
 Navigation between pages uses the browser's native View Transitions API to soften the change into a brief crossfade. It borrows the feel of a single-page app without its architecture, which would conflict with the server-rendered approach.
 
-- Palette: a dark background, light text, and a warm accent colour for interactive states, to evoke an auditorium instead of a typical light-mode web app.
+- Palette: dark greens, ivory text and a gold accent for interactive states, to evoke an auditorium instead of a typical light-mode web app. The detail is in [Surface](#v-surface).
 - Media framing: posters and trailers sit at fixed aspect ratios so the layout doesn't jump as images load.
 
 ### Data and security principles
@@ -97,9 +97,17 @@ The staff area has its own navigation in its own base template: Screenings, Film
 
 ## V. Surface
 
-- Palette: dark background (`#0b0b0d`), light text (`#f5f5f7`), and a warm gold accent for active and selected states.
-- Cards: film posters and information sit in a simple bordered card with consistent internal padding.
-- Media: trailers and posters are constrained to fixed aspect ratios (16:9 for video, 2:3 for posters) so they scale without distortion or layout shift.
+The look is an Art Deco picture house after dark: deep green, ivory and champagne gold, with the film artwork as the brightest thing on the page. It's a theme over LooseLeaf UI, set through LooseLeaf's own tokens, with a few Regal blocks where the library has nothing suitable.
+
+- Palette, customer pages: a deep green page (`#061f1a`) with lighter green panels (`#10342b`), ivory text (`#f5e9d4`) and champagne gold (`#e5c38a`) for links and the one main action in each panel. Staff pages use a flatter, quieter set of the same greens, because they're worked in for a whole shift.
+- Meaning: success, warning and danger each have their own colour and always say so in words too. Gold means the way forward. It's never used for a warning, or for an action that can't be undone.
+- Type: Jost for everything that's read or pressed, and Josefin Sans in widely spaced capitals for a page's main heading only. Both are free fonts, served from the site itself. The capitals come from CSS, so screen readers get ordinary words.
+- Logo: the full emblem where there's room, a smaller lockup in between, and the name alone on a phone and on staff pages. It's an original drawing and isn't the real cinema's logo.
+- Frames: three, from plain to ornate. A plain panel is for tasks and forms. A thin gold edge with stepped corners is for film cards and dialogs, and never covers a poster. A double edge with fan corners is kept for rare moments, such as a gift voucher. Where space is short, the ornament goes before any content does.
+- Current page: the menu link for the page you're on has a gold underline with a soft light rising from it, like a wall lamp. The underline and `aria-current` carry the meaning, so nothing is lost when the glow isn't shown.
+- Focus: a clear outline that looks different from the current page and from a chosen seat.
+- Media: trailers and posters keep fixed shapes (16:9 for video, 2:3 for posters), so they scale without distortion or layout shift.
+- Times: the 24-hour clock everywhere (14:00), so an evening showing can't be mistaken for a morning one.
 
 ---
 
