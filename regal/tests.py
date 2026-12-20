@@ -345,6 +345,14 @@ class PageHeadingTests(TestCase):
         'bookings/screening_cancelled.html',
         'bookings/booking_list.html',
         'bookings/cancellation_request.html',
+        'accounts/login.html',
+        'accounts/register.html',
+        'accounts/password_reset_form.html',
+        'accounts/password_reset_done.html',
+        'accounts/password_reset_confirm.html',
+        'accounts/password_reset_complete.html',
+        'accounts/verify_email_result.html',
+        'accounts/delete_account.html',
     ]
 
     def test_each_heading_has_the_rule(self):

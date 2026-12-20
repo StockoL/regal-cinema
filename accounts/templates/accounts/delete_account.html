@@ -5,7 +5,10 @@
 {% block content %}
 <div class="wrapper region">
   <div class="center flow">
-    <h1>Delete my account</h1>
+    <div class="heading-rule">
+      <h1>Delete my account</h1>
+      <span class="heading-rule__line" aria-hidden="true"></span>
+    </div>
     <p>This removes your account and the emails the site sent you, straight away. It can't be undone.</p>
     <p>Your bookings stay with the venue as sales figures, with nothing to say they were yours. A booking for a screening still to come is still valid: give its reference at the box office. If you'd like a copy of your data first, <a href="{% url 'accounts:my_data' %}">download it</a>.</p>
     <form class="card account-panel flow" method="post">
