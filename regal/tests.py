@@ -260,6 +260,8 @@ class StylesheetTests(TestCase):
             with self.subTest(selector=selector):
                 self.assertIn(selector, styles)
         self.assertIn('CanvasText', styles)
+        # Without it the dark site would print black.
+        self.assertIn('color-scheme: light', styles)
 
     def test_the_fonts_are_served_from_this_site(self):
         """Asking another company for them would hand it each visitor's

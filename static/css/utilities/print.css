@@ -3,6 +3,11 @@
    system colours Canvas and CanvasText are the printer's own white and
    black, so no colour is written in here. */
 @media print {
+  /* The dark scheme would turn Canvas black. */
+  :root {
+    color-scheme: light;
+  }
+
   .skip-link,
   .navbar,
   body > footer,
