@@ -1,6 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from bookings.reconcile import (
+    clear_expired_sessions,
     delete_old_emails,
     forget_old_customers,
     recheck_stuck_payments,
@@ -15,8 +16,9 @@ class Command(BaseCommand):
     help = (
         'Ask Stripe about pending bookings whose webhook never came, '
         'send failed refunds and emails again, fill in missing fees, '
-        'then clear away old holds and abandoned bookings (architecture '
-        '4.32). Safe to run twice.'
+        'then clear away old holds, abandoned bookings and anything kept '
+        'as long as the privacy page says (architecture 4.30, 4.32). Safe '
+        'to run twice.'
     )
 
     def handle(self, *args, **options):
@@ -57,3 +59,6 @@ class Command(BaseCommand):
         deleted = delete_old_emails()
         noun = 'email' if deleted == 1 else 'emails'
         self.stdout.write(f'Deleted {deleted} {noun} over 90 days old.')
+        cleared = clear_expired_sessions()
+        noun = 'session' if cleared == 1 else 'sessions'
+        self.stdout.write(f'Cleared {cleared} expired {noun}.')

@@ -6,7 +6,9 @@ from unittest import mock
 
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
@@ -14,6 +16,7 @@ from django.utils import timezone
 from accounts.models import get_system_user
 from bookings.models import Booking, OutboundEmail, Refund, SeatHold
 from bookings.reconcile import (
+    clear_expired_sessions,
     delete_old_emails,
     forget_old_customers,
     recheck_stuck_payments,
@@ -433,3 +436,35 @@ class OldEmailTests(TestCase):
         out = StringIO()
         call_command('reconcile_pending', stdout=out)
         self.assertIn('Deleted 1 email over 90 days old.', out.getvalue())
+
+
+class ExpiredSessionTests(TestCase):
+    """A login lasts two weeks, as the privacy page says, and an expired
+    one is cleared from the database (architecture 4.30, 4.32)."""
+
+    def session(self, key, days):
+        return Session.objects.create(
+            session_key=key, session_data='',
+            expire_date=timezone.now() + timedelta(days=days),
+        )
+
+    def test_a_login_lasts_two_weeks(self):
+        self.assertEqual(settings.SESSION_COOKIE_AGE,
+                         timedelta(weeks=2).total_seconds())
+
+    def test_only_expired_sessions_are_cleared(self):
+        self.session('expired', days=-1)
+        live = self.session('live', days=1)
+        self.assertEqual(clear_expired_sessions(), 1)
+        self.assertEqual(Session.objects.get(), live)
+
+    def test_running_twice_is_harmless(self):
+        self.session('expired', days=-1)
+        clear_expired_sessions()
+        self.assertEqual(clear_expired_sessions(), 0)
+
+    def test_the_command_reports_it(self):
+        self.session('expired', days=-1)
+        out = StringIO()
+        call_command('reconcile_pending', stdout=out)
+        self.assertIn('Cleared 1 expired session.', out.getvalue())

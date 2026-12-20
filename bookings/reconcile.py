@@ -4,6 +4,7 @@ twice."""
 
 from datetime import timedelta
 
+from django.contrib.sessions.models import Session
 from django.db.models import Q
 from django.utils import timezone
 
@@ -159,3 +160,12 @@ def delete_old_emails():
         created_at__lt=timezone.now() - EMAILS_KEPT_FOR,
     ).delete()
     return deleted
+
+
+def clear_expired_sessions():
+    """Delete login sessions that have run out, which Django leaves in
+    the database (4.30). Returns how many were cleared."""
+    cleared, _ = Session.objects.filter(
+        expire_date__lt=timezone.now(),
+    ).delete()
+    return cleared
