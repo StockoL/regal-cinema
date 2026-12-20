@@ -202,8 +202,8 @@
   --leading-body: 1.5;
 
   /* --- radius: Corner radii by what is being rounded. --- */
-  --radius-control: 4px;
-  --radius-surface: 8px;
+  --radius-control: 5px;
+  --radius-surface: 4px;
   --radius-pill: 999px;
 
   /* --- scheme: Which scheme is showing, as a number CSS can calculate with: dark is 0 in the light scheme and 1 in the dark. --- */
@@ -221,6 +221,7 @@
   --layer-popover: 100;
 
   /* --- button: Style of a .button with no data-variant: outlined (transparent) or filled (action). --- */
+  --button-primary-fill: linear-gradient(155deg, #fae6b5, #e7c58b 34%, #f6dda4 47%, #d3a15e);
   --button-default-bg: transparent;
   --button-default-text: var(--color-text);
   --button-default-border: var(--color-border-strong);

@@ -324,7 +324,8 @@ class StylesheetTests(TestCase):
             for surface in ('surface', 'surface-raised', 'surface-sunken')
         ]
         pairs += [('color.action-text', 'color.action'),
-                  ('color.action-text', 'color.action-hover')]
+                  ('color.action-text', 'color.action-hover'),
+                  ('color.text-inverse', 'color.status-danger')]
         pairs += [
             (f'color.status-{status}-text', f'color.status-{status}-surface')
             for status in ('success', 'warning', 'danger', 'info')
@@ -333,6 +334,25 @@ class StylesheetTests(TestCase):
                   ('color.text-muted', 'color.masthead'),
                   ('color.link', 'color.masthead')]
         self.assert_contrast(pairs, 4.5)
+
+    def test_gold_button_text_is_readable_across_the_whole_gradient(self):
+        stops = re.findall('#[0-9a-f]{6}', tokens.get('button.primary-fill'))
+        self.assertGreater(len(stops), 1)
+        for stop in stops:
+            with self.subTest(stop=stop):
+                self.assertGreaterEqual(contrast_ratio(
+                    tokens.get('color.action-text'), stop
+                ), 4.5)
+
+    def test_controls_are_outlined_in_the_stronger_border(self):
+        """The quiet border is for dividing lines. On a panel it's under
+        the 3:1 that a text box or button needs (4.17)."""
+        css = read_css('block/controls.css')
+        for outline in ('--control-border', '--button-border'):
+            with self.subTest(outline=outline):
+                self.assertIn(
+                    f'{outline}: var(--color-border-strong)', css
+                )
 
     def test_edges_and_focus_stand_out_from_every_surface(self):
         """WCAG 2.1 asks 3:1 of whatever marks out a control (4.17)."""

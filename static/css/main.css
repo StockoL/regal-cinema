@@ -6,6 +6,7 @@
 @import url("global/page.css") layer(global);
 @import url("global/type.css") layer(global);
 @import url("global/lists.css") layer(global);
+@import url("block/controls.css") layer(blocks);
 @import url("block/masthead.css") layer(blocks);
 @import url("block/seat-map.css") layer(blocks);
 @import url("block/site-footer.css") layer(blocks);

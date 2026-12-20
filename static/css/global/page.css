@@ -4,6 +4,13 @@
   color-scheme: dark;
 }
 
+/* Thicker than LooseLeaf's ring, and further out, so a gold button in
+   focus doesn't blend into it. */
+:focus-visible {
+  outline-width: 3px;
+  outline-offset: 3px;
+}
+
 /* LooseLeaf's reset leaves the browser's own margin round the page, which
    stops the header short of the screen's edges and takes 16px from a
    phone. */

@@ -1,0 +1,36 @@
+/* LooseLeaf's buttons and form controls in Regal's finish. */
+
+/* The library's quiet border is under 3:1 on a panel, too faint to mark
+   out something to type in or press. */
+:is(.input, .select, .textarea) {
+  --control-border: var(--color-border-strong);
+}
+
+.button[data-variant="secondary"] {
+  --button-border: var(--color-border-strong);
+  --button-border-hover: var(--color-text-muted);
+}
+
+@media (hover: hover) {
+  :is(.input, .select, .textarea):hover:not(:disabled, :focus-visible, [aria-invalid="true"]) {
+    --control-border: var(--color-text-muted);
+  }
+}
+
+/* Polished brass, flattening to one gold under the pointer. */
+.button[data-variant="primary"] {
+  background-image: var(--button-primary-fill);
+}
+
+@media (hover: hover) {
+  .button[data-variant="primary"]:hover {
+    background-image: none;
+  }
+}
+
+/* High-contrast mode sets the text colour but leaves a gradient in. */
+@media (forced-colors: active) {
+  .button[data-variant="primary"] {
+    background-image: none;
+  }
+}

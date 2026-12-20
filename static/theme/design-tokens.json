@@ -299,8 +299,8 @@
   },
   "radius": {
     "$purpose": "Corner radii by what is being rounded.",
-    "control": "4px",
-    "surface": "8px",
+    "control": "5px",
+    "surface": "4px",
     "pill": "999px"
   },
   "scheme": {
@@ -336,6 +336,7 @@
   },
   "button": {
     "$purpose": "Style of a .button with no data-variant: outlined (transparent) or filled (action).",
+    "primary-fill": "linear-gradient(155deg, #fae6b5, #e7c58b 34%, #f6dda4 47%, #d3a15e)",
     "default-bg": "transparent",
     "default-text": "{color.text}",
     "default-border": "{color.border-strong}",

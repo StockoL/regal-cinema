@@ -1,6 +1,6 @@
 {
   "$version": "2.5.1",
-  "$generated": "2026-12-20T18:20:36.483Z",
+  "$generated": "2026-12-20T18:24:23.864Z",
   "neutral.0": {
     "name": "--neutral-0",
     "tier": 1,
@@ -1273,8 +1273,8 @@
   "radius.control": {
     "name": "--radius-control",
     "tier": 2,
-    "light": "4px",
-    "dark": "4px",
+    "light": "5px",
+    "dark": "5px",
     "themed": false,
     "overridden": false,
     "purpose": "Corner radii by what is being rounded."
@@ -1282,8 +1282,8 @@
   "radius.surface": {
     "name": "--radius-surface",
     "tier": 2,
-    "light": "8px",
-    "dark": "8px",
+    "light": "4px",
+    "dark": "4px",
     "themed": false,
     "overridden": false,
     "purpose": "Corner radii by what is being rounded."
@@ -1350,6 +1350,15 @@
     "themed": false,
     "overridden": false,
     "purpose": "Stacking order. Dialogs use the top layer and need no token."
+  },
+  "button.primary-fill": {
+    "name": "--button-primary-fill",
+    "tier": 2,
+    "light": "linear-gradient(155deg, #fae6b5, #e7c58b 34%, #f6dda4 47%, #d3a15e)",
+    "dark": "linear-gradient(155deg, #fae6b5, #e7c58b 34%, #f6dda4 47%, #d3a15e)",
+    "themed": false,
+    "overridden": false,
+    "purpose": "Style of a .button with no data-variant: outlined (transparent) or filled (action)."
   },
   "button.default-bg": {
     "name": "--button-default-bg",
