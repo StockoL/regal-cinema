@@ -272,15 +272,16 @@
   },
   "heading": {
     "$purpose": "Heading sizes; h5 and h6 reuse --text-body.",
-    "1": "{step.5}",
-    "2": "{step.4}",
-    "3": "{step.3}",
-    "4": "{step.2}"
+    "1": "clamp(1.75rem, 0.95rem + 3.7vw, 3.8rem)",
+    "2": "{step.2}",
+    "3": "{step.1}",
+    "4": "{step.0}"
   },
   "font": {
-    "$purpose": "Font family stacks. Brand-neutral placeholders; override per project.",
-    "body": "system-ui, sans-serif",
-    "heading": "system-ui, sans-serif",
+    "$purpose": "Font family stacks. Display is for a page's main heading only.",
+    "body": "Jost, system-ui, sans-serif",
+    "heading": "Jost, system-ui, sans-serif",
+    "display": "'Josefin Sans', Jost, system-ui, sans-serif",
     "mono": "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace"
   },
   "weight": {

@@ -1,6 +1,6 @@
 {
   "$version": "2.5.1",
-  "$generated": "2026-12-20T18:09:41.304Z",
+  "$generated": "2026-12-20T18:16:08.018Z",
   "neutral.0": {
     "name": "--neutral-0",
     "tier": 1,
@@ -1138,8 +1138,8 @@
   "heading.1": {
     "name": "--heading-1",
     "tier": 2,
-    "light": "clamp(2.8rem, 2.45rem + 1.77vw, 3.81rem)",
-    "dark": "clamp(2.8rem, 2.45rem + 1.77vw, 3.81rem)",
+    "light": "clamp(1.75rem, 0.95rem + 3.7vw, 3.8rem)",
+    "dark": "clamp(1.75rem, 0.95rem + 3.7vw, 3.8rem)",
     "themed": false,
     "overridden": false,
     "purpose": "Heading sizes; h5 and h6 reuse --text-body."
@@ -1147,8 +1147,8 @@
   "heading.2": {
     "name": "--heading-2",
     "tier": 2,
-    "light": "clamp(2.33rem, 2.08rem + 1.25vw, 3.05rem)",
-    "dark": "clamp(2.33rem, 2.08rem + 1.25vw, 3.05rem)",
+    "light": "clamp(1.62rem, 1.5rem + 0.58vw, 1.95rem)",
+    "dark": "clamp(1.62rem, 1.5rem + 0.58vw, 1.95rem)",
     "themed": false,
     "overridden": false,
     "purpose": "Heading sizes; h5 and h6 reuse --text-body."
@@ -1156,8 +1156,8 @@
   "heading.3": {
     "name": "--heading-3",
     "tier": 2,
-    "light": "clamp(1.94rem, 1.77rem + 0.87vw, 2.44rem)",
-    "dark": "clamp(1.94rem, 1.77rem + 0.87vw, 2.44rem)",
+    "light": "clamp(1.35rem, 1.28rem + 0.37vw, 1.56rem)",
+    "dark": "clamp(1.35rem, 1.28rem + 0.37vw, 1.56rem)",
     "themed": false,
     "overridden": false,
     "purpose": "Heading sizes; h5 and h6 reuse --text-body."
@@ -1165,8 +1165,8 @@
   "heading.4": {
     "name": "--heading-4",
     "tier": 2,
-    "light": "clamp(1.62rem, 1.5rem + 0.58vw, 1.95rem)",
-    "dark": "clamp(1.62rem, 1.5rem + 0.58vw, 1.95rem)",
+    "light": "clamp(1.13rem, 1.08rem + 0.22vw, 1.25rem)",
+    "dark": "clamp(1.13rem, 1.08rem + 0.22vw, 1.25rem)",
     "themed": false,
     "overridden": false,
     "purpose": "Heading sizes; h5 and h6 reuse --text-body."
@@ -1174,20 +1174,29 @@
   "font.body": {
     "name": "--font-body",
     "tier": 2,
-    "light": "system-ui, sans-serif",
-    "dark": "system-ui, sans-serif",
+    "light": "Jost, system-ui, sans-serif",
+    "dark": "Jost, system-ui, sans-serif",
     "themed": false,
     "overridden": false,
-    "purpose": "Font family stacks. Brand-neutral placeholders; override per project."
+    "purpose": "Font family stacks. Display is for a page's main heading only."
   },
   "font.heading": {
     "name": "--font-heading",
     "tier": 2,
-    "light": "system-ui, sans-serif",
-    "dark": "system-ui, sans-serif",
+    "light": "Jost, system-ui, sans-serif",
+    "dark": "Jost, system-ui, sans-serif",
     "themed": false,
     "overridden": false,
-    "purpose": "Font family stacks. Brand-neutral placeholders; override per project."
+    "purpose": "Font family stacks. Display is for a page's main heading only."
+  },
+  "font.display": {
+    "name": "--font-display",
+    "tier": 2,
+    "light": "'Josefin Sans', Jost, system-ui, sans-serif",
+    "dark": "'Josefin Sans', Jost, system-ui, sans-serif",
+    "themed": false,
+    "overridden": false,
+    "purpose": "Font family stacks. Display is for a page's main heading only."
   },
   "font.mono": {
     "name": "--font-mono",
@@ -1196,7 +1205,7 @@
     "dark": "ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
     "themed": false,
     "overridden": false,
-    "purpose": "Font family stacks. Brand-neutral placeholders; override per project."
+    "purpose": "Font family stacks. Display is for a page's main heading only."
   },
   "weight.regular": {
     "name": "--weight-regular",

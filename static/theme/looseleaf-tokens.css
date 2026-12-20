@@ -179,14 +179,15 @@
   --text-lead: var(--step-1);
 
   /* --- heading: Heading sizes; h5 and h6 reuse --text-body. --- */
-  --heading-1: var(--step-5);
-  --heading-2: var(--step-4);
-  --heading-3: var(--step-3);
-  --heading-4: var(--step-2);
+  --heading-1: clamp(1.75rem, 0.95rem + 3.7vw, 3.8rem);
+  --heading-2: var(--step-2);
+  --heading-3: var(--step-1);
+  --heading-4: var(--step-0);
 
-  /* --- font: Font family stacks. Brand-neutral placeholders; override per project. --- */
-  --font-body: system-ui, sans-serif;
-  --font-heading: system-ui, sans-serif;
+  /* --- font: Font family stacks. Display is for a page's main heading only. --- */
+  --font-body: Jost, system-ui, sans-serif;
+  --font-heading: Jost, system-ui, sans-serif;
+  --font-display: 'Josefin Sans', Jost, system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
 
   /* --- weight: Font weights. --- */

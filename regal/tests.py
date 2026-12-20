@@ -248,12 +248,32 @@ class StylesheetTests(TestCase):
                 self.assertIn(selector, styles)
         self.assertIn('CanvasText', styles)
 
+    def test_the_fonts_are_served_from_this_site(self):
+        """Asking another company for them would hand it each visitor's
+        address (4.30), so nothing in the styles may point elsewhere."""
+        fonts = re.findall(r'url\("([^"]+\.woff2)"\)',
+                           read_css('global/type.css'))
+        self.assertEqual(len(fonts), 2)
+        for font in fonts:
+            with self.subTest(font=font):
+                name = Path(font).name
+                self.assertIsNotNone(finders.find(f'fonts/{name}'))
+                # The Open Font License has to travel with the font.
+                self.assertIsNotNone(finders.find(
+                    f'fonts/{Path(font).stem}-OFL.txt'
+                ))
+        for folder in ('css', 'theme'):
+            for path in Path(finders.find(folder)).rglob('*.css'):
+                with self.subTest(file=path.name):
+                    self.assertNotRegex(path.read_text(encoding='utf-8'),
+                                        r'(https?:)?//[a-z]')
+
     def test_every_token_used_is_defined(self):
         """A misspelt custom property fails silently in the browser."""
-        looseleaf = Path(
-            finders.find('looseleaf/looseleaf.css')
-        ).read_text(encoding='utf-8')
-        defined = set(re.findall(r'(--[\w-]+):', looseleaf))
+        defined = set()
+        for name in ('looseleaf/looseleaf.css', 'theme/looseleaf-tokens.css'):
+            css = Path(finders.find(name)).read_text(encoding='utf-8')
+            defined |= set(re.findall(r'(--[\w-]+):', css))
         project = list(Path(finders.find('css')).rglob('*.css'))
         for path in project:
             # A block's own variables, declared with a default.
