@@ -36,6 +36,15 @@ h1 {
   }
 }
 
+/* A heading with a word of more than 12 letters, such as a long film
+   title, can't fit that word across a phone at full size. It steps down
+   there rather than split the word (templatetags has_long_word). */
+@media (width < 47.5rem) {
+  h1[data-fit="long"] {
+    font-size: clamp(1.25rem, 6.5vw, var(--heading-1));
+  }
+}
+
 /* On the customer pages it's champagne, as the approved designs set it:
    one solid colour, never a gradient in the letters. */
 :root:not([data-area="staff"]) h1 {

@@ -12,7 +12,7 @@ from screenings.models import (
     SeatingLayout,
     TicketClass,
 )
-from screenings.templatetags.screenings_extras import runtime
+from screenings.templatetags.screenings_extras import has_long_word, runtime
 from venue.models import VenueSettings
 
 
@@ -57,6 +57,23 @@ class FilmPageTests(TestCase):
             'An &quot;odd&quot; estate agent.'
         ))
         self.assertLess(len(text), 200)
+
+    def test_a_title_with_a_very_long_word_is_marked_to_fit(self):
+        """Josefin capitals at full size can't fit a word of more than 12
+        letters across a phone, so the heading steps down rather than
+        split the word."""
+        film = Film.objects.create(
+            title='The Misadventures of Christopher Featherstonehaugh',
+            duration_minutes=95,
+        )
+        self.assertContains(self.get(film), '<h1 data-fit="long">')
+        self.assertContains(self.get(), '<h1>Nosferatu</h1>')
+
+    def test_long_words_are_those_over_12_letters(self):
+        self.assertFalse(has_long_word('Extraordinary'[:12]))
+        self.assertTrue(has_long_word('Extraordinary'))
+        self.assertTrue(has_long_word('Featherstonehaugh: A Life'))
+        self.assertFalse(has_long_word(''))
 
     def test_shows_the_rating_with_its_advice(self):
         """The same certificate mark as on What's on, read out as

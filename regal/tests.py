@@ -621,6 +621,13 @@ class StylesheetTests(TestCase):
         self.assertNotIn('.heading-rule h1',
                          read_css('block/heading-rule.css'))
 
+    def test_a_heading_with_a_very_long_word_steps_down_on_a_phone(self):
+        self.assertRegex(read_css('global/type.css'), (
+            r'@media \(width < 47\.5rem\) \{\s*'
+            r'h1\[data-fit="long"\] \{\s*'
+            r'font-size: clamp\(1\.25rem, 6\.5vw, var\(--heading-1\)\);'
+        ))
+
     def test_film_titles_are_never_hyphenated_by_the_browser(self):
         """A long title breaks between words, and a hyphen the title
         doesn't have would misspell it."""

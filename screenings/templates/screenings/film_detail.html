@@ -9,7 +9,7 @@
 <article class="wrapper region flow">
   <p><a href="{% url 'screenings:screening_list' %}?date={{ day|date:'Y-m-d' }}"><span aria-hidden="true">← </span>What's on</a></p>
   <div class="heading-rule">
-    <h1>{{ film.title }}</h1>
+    <h1{% if film.title|has_long_word %} data-fit="long"{% endif %}>{{ film.title }}</h1>
     <span class="heading-rule__line" aria-hidden="true"></span>
   </div>
 
