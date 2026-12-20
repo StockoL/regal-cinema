@@ -66,3 +66,37 @@
 .film-page__showtimes > * {
   --flow-space: var(--space-s);
 }
+
+.film-page__showings {
+  --grid-min-item-size: min(100%, 22rem);
+  --grid-placement: auto-fill;
+}
+
+/* One showing: its time and details on the left, its button on the right.
+   The button drops underneath when they can't fit side by side. */
+.showing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-s);
+  padding: var(--space-xs) var(--space-s);
+}
+
+.showing__details {
+  flex: 1 1 7rem;
+}
+
+.showing__time {
+  display: block;
+  font-size: var(--heading-3);
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.showing__note {
+  display: block;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}

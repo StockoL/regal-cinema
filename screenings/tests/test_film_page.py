@@ -13,6 +13,7 @@ from screenings.models import (
     TicketClass,
 )
 from screenings.templatetags.screenings_extras import runtime
+from venue.models import VenueSettings
 
 
 class FilmPageTests(TestCase):
@@ -185,7 +186,23 @@ class FilmShowtimesTests(TestCase):
         self.assertContains(response, 'Captioned')
         url = reverse('bookings:screening_seats',
                       args=[response.context['screenings'][0].pk])
-        self.assertContains(response, f'<a class="showtime" href="{url}">')
+        self.assertContains(
+            response,
+            f'<a class="button" data-variant="primary" href="{url}">'
+            'Choose seats<span class="visually-hidden"> for 20:00</span></a>',
+            html=True,
+        )
+
+    def test_a_showing_with_sales_closed_has_no_button(self):
+        # Three days, so tomorrow's screening is past its cut-off.
+        VenueSettings.objects.filter(pk=1).update(
+            online_sales_close_minutes=3 * 24 * 60
+        )
+        tomorrow = self.today + timedelta(days=1)
+        self.schedule(self.film, tomorrow, 14)
+        response = self.get(tomorrow)
+        self.assertContains(response, 'Sales closed')
+        self.assertNotContains(response, 'Choose seats')
 
     def test_the_way_back_keeps_the_chosen_day(self):
         tomorrow = self.today + timedelta(days=1)

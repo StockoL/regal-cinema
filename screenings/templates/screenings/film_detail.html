@@ -43,14 +43,9 @@
     {% include 'screenings/_day_strip.html' %}
     <h3>{{ day|date:"l j F" }}</h3>
     {% if screenings %}
-      <ul class="flow" role="list">
+      <ul class="film-page__showings grid" role="list">
         {% for screening in screenings %}
-          <li class="card">
-            <div class="card__body cluster">
-              {% include 'screenings/_showtime.html' %}
-              <span>{{ screening.ticket_class }}. {{ screening.screen }}.</span>
-            </div>
-          </li>
+          <li class="card showing">{% include 'screenings/_showing.html' %}</li>
         {% endfor %}
       </ul>
     {% else %}
