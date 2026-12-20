@@ -297,6 +297,13 @@ class StylesheetTests(TestCase):
                     self.assertNotRegex(path.read_text(encoding='utf-8'),
                                         r'(https?:)?//[a-z]')
 
+    def test_the_text_font_is_fetched_before_the_styles(self):
+        """Arriving late, it made the menu jump on a narrow phone."""
+        html = self.client.get('/').content.decode()
+        preload = html.index('<link rel="preload" '
+                             'href="/static/fonts/Jost.woff2" as="font"')
+        self.assertLess(preload, html.index('looseleaf/looseleaf.css'))
+
     def test_every_token_used_is_defined(self):
         """A misspelt custom property fails silently in the browser."""
         defined = set()
