@@ -85,6 +85,15 @@ class CancellationQueueTests(TestCase):
         self.assertContains(response, 'Cancellation declined')
         self.assertContains(response, 'staff@example.com')
 
+    def test_a_reference_stays_on_one_line(self):
+        """Waiting or decided, it never breaks at its hyphen."""
+        whole = f'<span class="nowrap">{self.booking.reference}</span>'
+        with self.subTest('waiting'):
+            self.assertContains(self.client.get(self.url), whole)
+        self.client.post(self.decline_url, {'note': 'Nearly sold out'})
+        with self.subTest('decided'):
+            self.assertContains(self.client.get(self.url), whole)
+
     def test_declining_without_a_note_changes_nothing(self):
         response = self.client.post(self.decline_url, {'note': ''},
                                     follow=True)
