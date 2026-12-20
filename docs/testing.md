@@ -2,7 +2,7 @@
 
 This covers the automated tests, the checks I ran on the code, the manual tests, and the bugs found along the way. Each check says what I used, what it found and whether that's resolved. The project is still being built, so where a check hasn't been run yet it says so instead of giving a result, and its row fills in when it's run.
 
-The automated tests and the checks in [section 1](#1-checks-run-findings-and-how-each-was-resolved) were last run on 20 December 2026 at `3f490e6`, on a local copy of the site with the demo seat plan from `seed_seats`. The manual results so far come from checking each feature in a browser as I built it, recorded with screenshots in the [development log](development_log.md), and each row links to its entry. A full manual run of every row, in Google Chrome on Windows and on real devices, is planned for the testing pass in Phase 7.
+The automated tests and the checks in [section 1](#1-checks-run-findings-and-how-each-was-resolved) were last run on 20 December 2026 at `60ef7fe`, with the new look in place, on a local copy of the site with the demo seat plan from `seed_seats`. The checks on whole pages used production-style static files and made-up bookings. The manual results so far come from checking each feature in a browser as I built it, recorded with screenshots in the [development log](development_log.md), and each row links to its entry. A full manual run of every row, in Google Chrome on Windows and on real devices, is planned for the testing pass in Phase 7.
 
 I'm building test-first. For each journey step I write a test from its Given/When/Then scenario, watch it fail, then write the smallest code that makes it pass. The test and the code go into the same commit, so the history shows each behaviour arriving with its test. Where it's useful as evidence, a failing test is committed on its own first on the feature branch.
 
@@ -10,6 +10,7 @@ I'm building test-first. For each journey step I write a test from its Given/Whe
 
 - [1. Checks run, findings and how each was resolved](#1-checks-run-findings-and-how-each-was-resolved)
 - [2. HTML and CSS validation](#2-html-and-css-validation)
+  - [Accessibility checks](#accessibility-checks)
 - [3. Lighthouse scores](#3-lighthouse-scores)
 - [4. Automated tests](#4-automated-tests)
   - [Query counts](#query-counts)
@@ -35,38 +36,60 @@ I'm building test-first. For each journey step I write a test from its Given/Whe
 
 | Check | What I used | What it found on 20 December | Resolved? |
 | ----- | ----------- | ---------------------------- | --------- |
-| Automated tests | `python manage.py test` (Django's test runner, with the fake payment provider swapped in by `regal.test_runner`) | 804 tests, all passing, at `3f490e6` ([section 4](#4-automated-tests)) | Nothing to resolve |
+| Automated tests | `python manage.py test` (Django's test runner, with the fake payment provider swapped in by `regal.test_runner`) | 848 tests, all passing, at `60ef7fe` ([section 4](#4-automated-tests)) | Nothing to resolve |
 | Deployment settings | `python manage.py check --deploy` with `DEBUG` off and Render's host name | Two warnings: HSTS isn't set for every subdomain, and the site isn't on the browsers' HSTS preload list. One check is silenced on purpose, `security.W008`, Django's own HTTPS redirect, because Render redirects plain HTTP to HTTPS itself ([dev log, 25 October](development_log.md#25-october-2026-first-deploy)) | Both warnings left as they are on purpose: the site is on `onrender.com`, which Render shares between all its customers, so its subdomains aren't mine to make promises about ([dev log, 9 November](development_log.md#9-november-2026-deploying-the-accounts-and-a-500)). The error reported at the first deploy, the console email backend, went with the email setup on 9 November |
 | Migrations | `python manage.py makemigrations --check --dry-run` | No changes detected | Nothing to resolve |
 | Leftover debugging | `git grep` for `print(`, `breakpoint(`, `pdb`, `TODO` and `FIXME` in the Python, JavaScript and templates, outside migrations | None | Nothing to resolve |
 | Files that shouldn't be tracked | `git ls-files`, searched for `.env`, database files, keys, a virtual environment and uploaded media; `git grep` for Stripe secret keys and webhook secrets | None tracked, and no keys in the code | Nothing to resolve |
 | Python style | flake8 7.4.1 with the settings in `.flake8` (PEP 8's 79-character lines, with the virtual environment, migrations and collected static files left out), from `requirements-dev.txt` | No findings. The first run, on 19 November, found six lines over 79 characters, four of them Django's generated password validator paths, and a variable named `l` | Fixed in `4bb9454`, with the suite still passing |
-| HTML validation | The W3C's Nu HTML Checker, every page ([section 2](#2-html-and-css-validation)) | Not run yet | |
-| CSS validation | The W3C CSS Validator, on the project's own stylesheets ([section 2](#2-html-and-css-validation)) | Not run yet | |
-| JavaScript | ESLint with its recommended rules, over `static/js/` | Not run yet | |
-| Dependencies | pip-audit 2.10.0, from `requirements-dev.txt`, over `requirements.txt` and `requirements-dev.txt` (4.29) | 11 known vulnerabilities in Django 6.1.2, published since the last audit on 24 November, which was clean | Fixed in `71e547e` by updating to Django 6.1.4, which brings the audit back to none, with the suite still passing |
-| Lighthouse | Lighthouse in Chrome, mobile, on the film page, a screening's seats page and the seat map ([section 3](#3-lighthouse-scores)) | Not run yet | |
-| Widths and browsers | Each page at 320, 375, 768, 1024 and 1280 pixels in Chromium, Firefox and WebKit ([section 6](#6-responsiveness-usability-and-the-keyboard)) | Partly. On 20 December 13 staff and customer pages were measured at 320, 390 and 1280 pixels in Chromium, and two scrolled sideways on a phone. The other widths, browsers and pages not run yet. Looking at the seat map in a browser on 9 November found the page 992 pixels wide on a phone ([section 7](#7-bugs-found-and-fixed)) | All fixed, on 20 December and 9 November |
+| HTML validation | The W3C's Nu HTML Checker, 26.12.17, run on my own machine over 30 pages ([section 2](#2-html-and-css-validation)) | One error: "Request a cancellation" went from its main heading to a third-level one. Also a warning that `role="list"` isn't needed on a list | The heading fixed in `76c6af6`, and a second run found no errors. The warning left on purpose, as section 2 explains |
+| CSS validation | The same checker's CSS mode, over every file in `static/css/` ([section 2](#2-html-and-css-validation)) | Four errors, all for `@container`, which the checker doesn't know yet | Left as they are: every browser the site supports has it |
+| JavaScript | ESLint 10.17.0 with its recommended rules, over `static/js/` | No findings | Nothing to resolve |
+| Dependencies | pip-audit 2.10.0, from `requirements-dev.txt`, over `requirements.txt` and `requirements-dev.txt` (4.29) | 11 known vulnerabilities in Django 6.1.2, published since the last audit on 24 November, which was clean | Fixed in `71e547e` by updating to Django 6.1.4, which brings the audit back to none, with the suite still passing. Still none at `60ef7fe` |
+| Accessibility, automated | axe-core 4.14.1 with its WCAG 2.2 AA and best-practice rules, over 29 pages at 390 and 1280 pixels, in Chromium, Firefox and WebKit ([section 2](#accessibility-checks)) | The same skipped heading, and a "Not Found" page with no landmarks, because it was Django's own bare one | Fixed in `76c6af6` and `6d0f4ba`, and a second run found nothing |
+| Lighthouse | Lighthouse 13.9.1, mobile, on What's on, a film page, the seat map and checkout ([section 3](#3-lighthouse-scores)) | Performance 97 to 99 and 100 for accessibility and best practices, but 91 for SEO, because no page had a description | Fixed in `a4b86f7`, which brought SEO to 100 |
+| Widths and browsers | 29 pages at 320, 375, 768, 1024 and 1280 pixels in Chromium 149, Firefox 151 and WebKit 26.5 ([section 6](#6-responsiveness-usability-and-the-keyboard)) | No page scrolls sideways at any width in any of the three. Earlier runs had found the seat map 992 pixels wide on a phone, and two staff pages scrolling sideways ([section 7](#7-bugs-found-and-fixed)) | All fixed, on 9 November and 20 December. Real devices are still to come |
 
 [↑ Back to contents](#contents)
 
 ## 2. HTML and CSS validation
 
-Not run yet. Every page goes through the W3C's Nu HTML Checker, aiming for no errors, and the project's own stylesheets through the W3C CSS Validator. LooseLeaf UI's stylesheet is my separate library, checked in its own project, so the results here cover Regal's blocks in `static/css/`. Anything the validators don't know yet, such as cascade layers, is listed with the browsers that support it rather than removed.
+Run on 20 December at `60ef7fe`, with the checker on my own machine, so pages behind a login could be checked as well.
+
+The 30 pages are What's on with and without films, a film page, the seat map, tickets, checkout and a confirmed booking, the account pages with a form in error and two broken email links, My bookings, requesting a cancellation, deleting the account, the privacy page, both error pages, and every staff page. None has an error.
+
+- The checker says `role="list"` isn't needed on a list. It stays, because Safari stops announcing a list as one once its bullets are hidden, and the role brings that back.
+- The CSS errors are all the checker not knowing `@container`, in `masthead.css` and `staff-brand.css`. Container queries came in Chrome 105, Safari 16 and Firefox 110, and LooseLeaf UI already needs newer versions than those.
+
+LooseLeaf UI's stylesheet is my separate library, checked in its own project, so the CSS results cover Regal's own files in `static/css/`.
+
+### Accessibility checks
+
+The same pages, except the server error page, went through axe in each browser at a phone and a desktop width, and it found nothing wrong. It can't judge the contrast of text over a gradient or partly covered by something else. For the gold buttons, tests check the text against every colour in the gradient. The server error page was checked in Chromium when it was built, also with nothing found. An automated check can't say whether a page makes sense to someone using a screen reader, so that stays in the manual tests.
 
 [↑ Back to contents](#contents)
 
 ## 3. Lighthouse scores
 
-Not run yet. It runs against the highest-risk pages instead of every page equally: the home and listings page, a film page, and the seat selection and checkout flow, since that's where most of the complexity, and so the risk of a poor score, sits. Accessibility and performance are the two categories most worth tracking, given [4.17](architecture.md#417-accessibility-implementation).
+Run on 20 December at `60ef7fe`, on mobile settings, with the site on my own machine. Each page was run three times, and these are the middle results. It covers the pages with the most on them, where a poor score is most likely. The budget is 90 or more in every category, largest contentful paint at or under 2.5 seconds and layout shift at or under 0.1 (4.33).
 
-The budget, on mobile once warm, for the film page, a screening's seats page and the seat map (4.33): 90 or more in every category, largest contentful paint at or under 2.5 seconds and layout shift at or under 0.1. An automated axe check runs over the same pages in a development-only browser test, and its results go here.
+| Page | Performance | Accessibility | Best practices | SEO | Largest contentful paint | Layout shift |
+| ---- | ----------- | ------------- | -------------- | --- | ------------------------ | ------------ |
+| What's on | 99 | 100 | 100 | 100 | 1.7 s | 0 |
+| A film page | 99 | 100 | 100 | 100 | 1.9 s | 0.03 |
+| A screening's seat map | 97 | 100 | 100 | 100 | 2.1 s | 0.03 |
+| Checkout | 99 | 100 | 100 | 100 | 1.7 s | 0.02 |
+
+All four are inside the budget. Two things these numbers don't show:
+
+- The live site will be slower, above all on a first visit after a quiet spell, when Render and Neon both have to wake up. I'll run it there once the new look is deployed.
+- The tickets page has no score, because Lighthouse was sent back to the seat map instead of reaching it, so I left those runs out. It's covered by the HTML and accessibility checks.
 
 [↑ Back to contents](#contents)
 
 ## 4. Automated tests
 
-The suite has 804 tests, run on 20 December 2026 at `3f490e6`; all passed. The test runner swaps in the fake payment provider whatever the environment says, so the suite never calls Stripe, and a test checks that it does. The two concurrency tests open two real database connections, which is one reason the project runs on PostgreSQL even on my own machine ([dev log, 9 November](development_log.md#9-november-2026-the-double-booking-spike)).
+The suite has 848 tests, run on 20 December 2026 at `60ef7fe`; all passed. The test runner swaps in the fake payment provider whatever the environment says, so the suite never calls Stripe, and a test checks that it does. The two concurrency tests open two real database connections, which is one reason the project runs on PostgreSQL even on my own machine ([dev log, 9 November](development_log.md#9-november-2026-the-double-booking-spike)).
 
 | File | Tests | What it covers |
 | ---- | ----- | -------------- |
@@ -301,7 +324,9 @@ The edge cases I found while designing the project in [section 4](architecture.m
 
 ### Widths and browsers
 
-Run in part on 20 December: 13 staff and customer pages, at 320, 390 and 1280 pixels in Chromium, with none scrolling sideways after two were fixed. Still to come: each page is to be checked at 320, 375, 768, 1024 and 1280 pixels, rather than only at conventional breakpoints, consistent with the fluid layout approach in [section 3](ux_design.md): the point of that approach is that it shouldn't only work at the widths a media query targets. Also at 200% browser zoom and with the operating system's large-text setting on, per [4.17](architecture.md#417-accessibility-implementation). Browsers: current Chrome, Firefox, Safari and Edge, plus mobile Safari and Chrome. The seat map has to work on a phone-sized screen, not just on desktop.
+Run on 20 December at `60ef7fe`: 29 pages at 320, 375, 768, 1024 and 1280 pixels, in Chromium 149, Firefox 151 and WebKit 26.5. None scrolls sideways, and none reports an error in the browser's console beyond the pages that are meant to be missing. The booking steps from choosing seats to checkout worked in all three.
+
+WebKit is the engine Safari is built on, but this was its Windows test version, so it isn't a test of Safari itself. Still to come: current Chrome, Firefox, Safari and Edge as people have them, mobile Safari and Chrome, 200% browser zoom, and the operating system's large-text setting, per [4.17](architecture.md#417-accessibility-implementation). The seat map has to work on a phone-sized screen, not just on desktop.
 
 So far, the pages have been looked at in a browser at phone and desktop widths as each was built ([section 5](#5-manual-tests)), which caught the bugs marked "found in a browser" in [section 7](#7-bugs-found-and-fixed).
 
