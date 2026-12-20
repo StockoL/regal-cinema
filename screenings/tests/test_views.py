@@ -80,13 +80,28 @@ class WhatsOnPageTests(TestCase):
     def test_the_logo_links_home_and_says_so(self):
         self.assertContains(self.response, 'alt="Regal Cinema, home"')
 
-    def test_the_header_uses_the_lockup_on_every_page(self):
-        """The full emblem made the header a third of a laptop screen,
-        so What's on has the same header as every other page."""
+    def test_whats_on_carries_the_full_insignia_where_there_is_room(self):
+        """The insignia at 240px keeps the header near 170px, where at
+        320px it took a third of a laptop screen (docs/ux_design.md)."""
+        self.assertContains(
+            self.response,
+            'class="navbar__brand site-logo" data-variant="insignia"',
+        )
+        self.assertContains(self.response, 'img/brand/insignia.svg')
+        self.assertNotContains(self.response, 'img/brand/lockup.svg')
+
+    def test_other_pages_keep_the_lockup(self):
+        login = self.client.get(reverse('accounts:login'))
+        self.assertNotContains(login, 'img/brand/insignia.svg')
+        self.assertNotContains(login, 'data-variant="insignia"')
+        self.assertContains(login, 'img/brand/lockup.svg')
+
+    def test_phones_get_the_wordmark_on_every_page(self):
         login = self.client.get(reverse('accounts:login'))
         for page in (self.response, login):
-            self.assertNotContains(page, 'img/brand/insignia.svg')
-            self.assertContains(page, 'img/brand/lockup.svg')
+            self.assertContains(
+                page, '<img src="/static/img/brand/wordmark.svg"'
+            )
 
     def test_current_page_is_marked_in_the_nav(self):
         self.assertContains(
