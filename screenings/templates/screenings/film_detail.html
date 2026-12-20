@@ -30,7 +30,7 @@
       {% if film.trailer_key %}
         <p>
           <a class="button" data-variant="secondary"
-             href="https://www.youtube.com/watch?v={{ film.trailer_key|urlencode }}">Watch the trailer</a>
+             href="https://www.youtube.com/watch?v={{ film.trailer_key|urlencode }}" target="_blank" rel="noopener">Watch the trailer (opens in a new tab)</a>
         </p>
       {% endif %}
     </div>

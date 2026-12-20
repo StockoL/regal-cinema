@@ -84,6 +84,24 @@ class ClockTests(TestCase):
         self.assertGreater(found, 0)
 
 
+class OutsideLinkTests(TestCase):
+    """A link to another site opens in a new tab, so nobody loses their
+    place here, and says so in words (WCAG technique G201)."""
+
+    def test_every_outside_link_opens_a_new_tab_and_says_so(self):
+        links = []
+        for path in django_settings.BASE_DIR.glob('**/templates/**/*.html'):
+            if '.venv' in path.parts or 'emails' in path.parts:
+                continue
+            links += re.findall(r'<a\b[^>]*href="https?://.*?</a>',
+                                path.read_text(encoding='utf-8'), re.DOTALL)
+        self.assertGreaterEqual(len(links), 3)
+        for link in links:
+            with self.subTest(link=link):
+                self.assertIn('target="_blank"', link)
+                self.assertIn('(opens in a new tab)', link)
+
+
 class FooterTests(TestCase):
     """The footer gives the box office's details from the venue settings,
     so a venue changes them in one place (4.23)."""
