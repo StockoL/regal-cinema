@@ -38,6 +38,8 @@ Navigation between pages uses the browser's native View Transitions API to softe
 
 - Palette: dark greens, ivory text and a gold accent for interactive states, to evoke an auditorium instead of a typical light-mode web app. The detail is in [Surface](#v-surface).
 - Media framing: posters and trailers sit at fixed aspect ratios so the layout doesn't jump as images load.
+- Pages that don't exist: a wrong address shows "Page not found" with the usual menu and a button to What's on. I chose not to send people there automatically. That would hide what went wrong, and a sudden change of page can confuse someone using a screen reader.
+- Links to other sites open in a new tab and say so in the link, so nobody loses their place in a booking.
 
 ### Data and security principles
 
