@@ -39,6 +39,12 @@
   margin: 0;
 }
 
+/* Stays in view when the room scrolls sideways. */
+.seat-map-area .legend {
+  position: sticky;
+  inset-inline-start: 0;
+}
+
 .seat-map-screen {
   justify-self: stretch;
   /* A paragraph is capped at a reading width; the screen spans the
