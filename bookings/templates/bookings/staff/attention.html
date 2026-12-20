@@ -18,14 +18,14 @@
       <tbody>
         {% for booking in stuck_payments %}
           <tr>
-            <td>{{ booking.reference }}</td>
+            <td class="nowrap">{{ booking.reference }}</td>
             <td>{{ booking.user.email|default:"No account" }}</td>
             <td>{{ booking.screening.film.title }}, {{ booking.screening.date_time|date:"D j M" }}, {{ booking.screening.date_time|time:"H:i" }}</td>
             <td>{{ booking.checkout_started_at|date:"D j M, H:i" }}</td>
             <td>
               <form method="post" action="{% url 'bookings_staff:check_with_stripe' booking.reference %}">
                 {% csrf_token %}
-                <button class="button" type="submit" data-variant="secondary">Check with Stripe</button>
+                <button class="button nowrap" type="submit" data-variant="secondary">Check with Stripe</button>
               </form>
             </td>
           </tr>
@@ -45,14 +45,14 @@
           <tr>
             <td>{{ email.recipient }}</td>
             <td>{{ email.get_kind_display }}</td>
-            <td>{{ email.booking.reference|default:"None" }}</td>
+            <td class="nowrap">{{ email.booking.reference|default:"None" }}</td>
             <td>{{ email.created_at|date:"D j M, H:i" }}</td>
             <td>{{ email.attempts }}</td>
             <td>{{ email.last_error|default:"None yet" }}</td>
             <td>
               <form method="post" action="{% url 'bookings_staff:send_email_again' email.pk %}">
                 {% csrf_token %}
-                <button class="button" type="submit" data-variant="secondary">Send again</button>
+                <button class="button nowrap" type="submit" data-variant="secondary">Send again</button>
               </form>
             </td>
           </tr>
@@ -70,7 +70,7 @@
       <tbody>
         {% for refund in failed_refunds %}
           <tr>
-            <td>{{ refund.booking.reference }}</td>
+            <td class="nowrap">{{ refund.booking.reference }}</td>
             <td>{{ refund.amount_pence|pounds }}</td>
             <td>{{ refund.reason_text }}</td>
             <td>{{ refund.created_at|date:"D j M, H:i" }}</td>
@@ -79,7 +79,7 @@
               {% if perms.bookings.refund_booking %}
                 <form method="post" action="{% url 'bookings_staff:try_refund_again' refund.pk %}">
                   {% csrf_token %}
-                  <button class="button" type="submit" data-variant="secondary">Try again</button>
+                  <button class="button nowrap" type="submit" data-variant="secondary">Try again</button>
                 </form>
               {% else %}
                 A manager can try it again.
@@ -100,7 +100,7 @@
       <tbody>
         {% for booking in open_disputes %}
           <tr>
-            <td>{{ booking.reference }}</td>
+            <td class="nowrap">{{ booking.reference }}</td>
             <td>{{ booking.user.email|default:"No account" }}</td>
             <td>{{ booking.screening.film.title }}, {{ booking.screening.date_time|date:"D j M" }}</td>
             <td>{% if booking.amount_charged_pence is not None %}{{ booking.amount_charged_pence|pounds }}{% endif %}</td>
@@ -121,7 +121,7 @@
       <tbody>
         {% for refund in duplicate_payments %}
           <tr>
-            <td>{{ refund.booking.reference }}</td>
+            <td class="nowrap">{{ refund.booking.reference }}</td>
             <td>{{ refund.booking.user.email|default:"No account" }}</td>
             <td>{{ refund.amount_pence|pounds }}</td>
             <td>{{ refund.created_at|date:"D j M, H:i" }}</td>
