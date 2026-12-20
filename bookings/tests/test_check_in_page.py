@@ -53,6 +53,12 @@ class CheckInPageTests(TestCase):
             with self.subTest(words=words):
                 self.assertContains(response, words)
 
+    def test_a_reference_stays_on_one_line(self):
+        """Read out at the door, so it never breaks at its hyphen."""
+        response = self.search(self.booking.reference)
+        self.assertContains(
+            response, f'<span class="nowrap">{self.booking.reference}</span>')
+
     def test_checking_in_says_so_and_stamps_the_booking(self):
         response = self.client.post(self.check_in_url, follow=True)
         self.assertRedirects(response,
