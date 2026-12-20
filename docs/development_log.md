@@ -365,6 +365,38 @@ Planned scope: priority booking logic and the greyed-out listing state (4.18); t
 
 Planned scope: staff-assisted card-in-person bookings (4.14) and check-in at the door (4.2); the `staff` app (audit log, refunds, customer cancellation requests, sales dashboard per 4.9 and 4.22); the permission groups and the separate `/staff/` login (4.9, 4.12). This is last among the functional work because it depends on bookings, payments and discounts already existing.
 
+### 20 December 2026: the staff area and my account
+
+I brought this part of the phase forward, because the site could take a booking but nobody at the venue could do anything with one. In-venue booking, the sales dashboard and staff refunds are still to come.
+
+The staff area has its own login at `/staff/`, and no customer page links to it. What someone can do there depends on permissions, one for each sensitive action, and never on a role name (4.9). A venue starts with two groups, Front of House and Manager, and can change what each one holds. Those actions write an audit entry with who did it and why, in the same step as the change, so the log can't be skipped.
+
+<img src="screenshots/attention/staff-home-badge.png" alt="The staff home on a phone: links to check-in, screenings and guest lists, customer accounts, needs attention with a count of 6, cancellation requests, pausing online sales, venue settings and the admin" width="300"> <img src="screenshots/staff-area/check-in.png" alt="Check-in on a phone: the booking found by its reference, with the film, seats, ticket types, one under 2, and a button reading Check in 3 seats and 1 infant" width="300">
+
+Check-in is laid out for a phone, since it's used at the door. It finds a booking by reference or by part of an email address, and forgives small letters, spaces and a missing RGL. I left out matching look-alike characters, because a reference never contains 0, O, 1, I or L. If one of those is typed, the page says so. The guest list covers the evening when the site is down: it prints without the menu and footer, and downloads as a spreadsheet.
+
+<img src="screenshots/staff-area/guest-list.png" alt="A screening's guest list: four bookings, nine seats, one checked in, with each customer's seats and any proof to bring">
+
+A customer asks for a cancellation from My bookings, up to 24 hours before the start unless the venue sets another limit. Staff approve or decline it with a note the customer is sent. Approving releases the seats at once and issues a voucher that lasts a year, and both the customer's page and the staff one say so before anyone presses a button.
+
+<img src="screenshots/my-account/request-cancellation.png" alt="Request a cancellation on a phone: the booking, what happens next with a voucher for £16.50, an optional reason, Send request and Keep my booking" width="300"> <img src="screenshots/my-account/my-bookings.png" alt="My bookings on a phone: three confirmed bookings, a cancelled one with its voucher code, and links to download data or delete the account" width="300">
+
+<img src="screenshots/staff-area/cancellation-requests.png" alt="The staff queue: one request waiting with its reason, a note box, Approve, issue voucher and Decline, and a table of recent decisions">
+
+Whoever is on shift can pause online sales if something breaks, and has to say why. It has its own permission, so pausing doesn't mean being able to change prices. While sales are paused nobody can start a booking, but one already waiting for payment can still be paid for.
+
+<img src="screenshots/staff-area/online-sales-paused.png" alt="The staff page while sales are paused, saying what customers can still do, with a reason box and Resume online sales" width="300"> <img src="screenshots/booking/sales-paused.png" alt="What a customer sees: online sales are paused for now, with the box office number" width="300">
+
+The privacy page says what the site keeps, who else handles it and for how long (4.30). I didn't want it to promise anything the code doesn't do, so it stayed off `main` until the scheduled job enforced every period on it. A customer can download everything held about them, or delete their account. Deleting it keeps the bookings as sales figures, with no customer attached.
+
+<img src="screenshots/my-account/delete-account.png" alt="Delete my account on a phone: what goes, what stays, a link to download the data first, and a password box" width="300">
+
+Taking these pictures found more than the tests had. I measured every page at 320, 390 and 1280 pixels wide, and two staff pages scrolled sideways on a phone. My earlier fix for the same fault on the needs-attention page turned out to be wrong as well: I'd put all five scrolling wrappers around the first table, so the page stopped scrolling and looked right while four of its tables sat in the wrong section. A test now checks every table in every template. The staff page for pausing sales also said customers could still look at seats, which they can't, and I only noticed when I had pictures of both pages.
+
+Running the dependency check again for the testing doc found 11 known vulnerabilities in Django 6.1.2, all published since the check on 24 November. The update to 6.1.4 went out the same day. I'd been treating that check as done once it passed, and it needs running again before every release.
+
+The suite stands at 804 tests, all passing.
+
 ### To be completed during development
 
 </details>
