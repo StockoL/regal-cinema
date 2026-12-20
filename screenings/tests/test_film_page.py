@@ -59,9 +59,31 @@ class FilmPageTests(TestCase):
         self.assertLess(len(text), 200)
 
     def test_shows_the_rating_with_its_advice(self):
+        """The same certificate mark as on What's on, read out as
+        "Rated 15"."""
         response = self.get()
-        self.assertContains(response, 'Rated 15')
+        self.assertContains(
+            response,
+            '<span class="rating"><span class="visually-hidden">Rated '
+            '</span>15</span>',
+            html=True,
+        )
         self.assertContains(response, 'Strong bloody images.')
+
+    def test_the_title_has_the_brass_rule(self):
+        self.assertInHTML(
+            '<div class="heading-rule"><h1>Nosferatu</h1>'
+            '<span class="heading-rule__line" aria-hidden="true"></span>'
+            '</div>',
+            self.get().content.decode(),
+        )
+
+    def test_showtimes_has_the_section_rule(self):
+        self.assertContains(
+            self.get(),
+            '<div class="heading-rule" data-variant="section">'
+            '<h2 id="showtimes">Showtimes</h2>',
+        )
 
     def test_shows_the_poster_or_the_house_picture(self):
         self.assertContains(self.get(), 'poster-unavailable')
