@@ -7,11 +7,15 @@
   <div class="center flow">
     {% if verified %}
       <h1>Email address confirmed</h1>
-      <p>Thanks. Your email address is confirmed.</p>
-      <p><a class="button" data-variant="primary" href="{% url 'screenings:screening_list' %}">See what's on</a></p>
+      <div class="card account-panel flow">
+        <p>Thanks. Your email address is confirmed.</p>
+        <p><a class="button" data-variant="primary" href="{% url 'screenings:screening_list' %}">See what's on</a></p>
+      </div>
     {% else %}
       <h1>This link has expired or is broken</h1>
-      <p>Each link lasts three days. Your account still works without it.</p>
+      <div class="card account-panel flow">
+        <p>Each link lasts three days. Your account still works without it.</p>
+      </div>
     {% endif %}
   </div>
 </div>

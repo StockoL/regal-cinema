@@ -1,0 +1,17 @@
+/* One job on an account page, such as logging in or choosing a new
+   password, in a plain panel. Its button fills the row on a phone. */
+.account-panel {
+  padding: var(--space-s-m);
+}
+
+/* Django's hidden security field comes first in a form, and would leave a
+   gap above the first field you can see. */
+.account-panel > input[type="hidden"]:first-child + * {
+  margin-block-start: 0;
+}
+
+@media (max-width: 39.99rem) {
+  .account-panel .button {
+    inline-size: 100%;
+  }
+}
