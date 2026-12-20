@@ -62,9 +62,14 @@ jobs:
       # The production settings: secure cookies, HSTS and hashed static
       # files. collectstatic fails if a stylesheet points at a missing
       # file, which would otherwise only show up as a failed deploy.
+      # Django refuses production settings that would only print emails,
+      # so this step names an address and password that select the real
+      # email backend. Nothing here sends an email.
       - name: Production settings
         env:
           DEBUG: "False"
+          EMAIL_HOST_USER: ci@example.com
+          EMAIL_HOST_PASSWORD: not-a-real-password
         run: |
           python manage.py check --deploy
           python manage.py collectstatic --noinput
