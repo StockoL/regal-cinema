@@ -44,7 +44,7 @@ I also wanted to know whether the word could stand alone.
 
 > I wonder whether there might be instances where only the word "regal" will be required - a wordmark or something where the full geometrical version would be inappropriate, and if it is taken from D it retains enough of a style on its own
 
-**In the site:** phones and staff pages show the name alone, wider screens add "Cinema" beneath it, and the full emblem appears on a wide What's on page. The browser downloads only the one it shows.
+**In the site:** phones and staff pages show the name alone, and wider screens add "Cinema" beneath it. The browser downloads only the one it shows. The full emblem is kept for later, such as gift vouchers.
 
 ## Choosing a heading font
 
@@ -100,6 +100,7 @@ _Mock-up: the corner before and after it was redrawn._
 
 - On a phone, the poster sits beside the film's details, as in the [wireframes](wireframes.md). The mock-up's tall cards are for wider screens.
 - The mock-up's film cards sit in a row that scrolls sideways. In the site they wrap onto new rows, so no film is hidden off the edge.
+- The mock-up has the full emblem in the header, and at first so did What's on on a wide screen. Once it was live, the emblem made the header a third of a laptop screen and twice the height it was on every other page, so the header now uses the smaller lockup everywhere.
 - The mock-up shows menu links and a discounted row for parts of the site that aren't built yet. They'll appear when there's something behind them.
 
 ## What ChatGPT produced

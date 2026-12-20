@@ -26,7 +26,6 @@
         <a class="navbar__brand site-logo" href="{% url 'screenings:screening_list' %}">
           {# Only the one that fits is downloaded. #}
           <picture>
-            {% block insignia %}{% endblock %}
             <source media="(min-width: 47.5rem)" srcset="{% static 'img/brand/lockup.svg' %}" width="568" height="196">
             <img src="{% static 'img/brand/wordmark.svg' %}" width="568" height="140" alt="Regal Cinema, home">
           </picture>

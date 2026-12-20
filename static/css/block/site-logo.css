@@ -1,6 +1,5 @@
-/* The drawn logo in the header: the name alone on a phone, the lockup
-   where there's room, and the full emblem on a wide programme page
-   (docs/ux_design.md). base.html swaps the drawings at the same widths.
+/* The drawn logo in the header: the name alone on a phone and the
+   lockup where there's room (docs/ux_design.md). base.html swaps the drawings at the same widths.
    Their shapes are set in the markup, so nothing moves as they load. */
 .site-logo {
   display: block;
@@ -16,11 +15,5 @@
 @media (min-width: 47.5rem) {
   .site-logo {
     inline-size: 15rem;
-  }
-}
-
-@media (min-width: 80rem) {
-  .site-logo:has([srcset*="insignia"]) {
-    inline-size: 20rem;
   }
 }

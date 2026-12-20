@@ -65,11 +65,13 @@ class WhatsOnPageTests(TestCase):
     def test_the_logo_links_home_and_says_so(self):
         self.assertContains(self.response, 'alt="Regal Cinema, home"')
 
-    def test_only_the_programme_has_room_for_the_full_emblem(self):
-        self.assertContains(self.response, 'img/brand/insignia.svg')
+    def test_the_header_uses_the_lockup_on_every_page(self):
+        """The full emblem made the header a third of a laptop screen,
+        so What's on has the same header as every other page."""
         login = self.client.get(reverse('accounts:login'))
-        self.assertNotContains(login, 'img/brand/insignia.svg')
-        self.assertContains(login, 'img/brand/lockup.svg')
+        for page in (self.response, login):
+            self.assertNotContains(page, 'img/brand/insignia.svg')
+            self.assertContains(page, 'img/brand/lockup.svg')
 
     def test_current_page_is_marked_in_the_nav(self):
         self.assertContains(
