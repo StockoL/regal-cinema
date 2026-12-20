@@ -50,7 +50,7 @@
     {% if screenings %}
       <ul class="film-page__showings grid" role="list">
         {% for screening in screenings %}
-          <li class="card showing">{% include 'screenings/_showing.html' %}</li>
+          <li class="card showing"{% if screening|why_not_online:venue %} data-state="closed"{% endif %}>{% include 'screenings/_showing.html' %}</li>
         {% endfor %}
       </ul>
     {% else %}

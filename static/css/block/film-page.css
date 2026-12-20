@@ -76,6 +76,15 @@
   padding: var(--space-xs) var(--space-s);
 }
 
+/* One that can't be booked online is set apart as on What's on: a
+   dashed edge and no fill, as well as its words. */
+.showing[data-state="closed"] {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+  background-color: transparent;
+  box-shadow: none;
+}
+
 .showing__details {
   flex: 1 1 7rem;
 }

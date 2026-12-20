@@ -255,6 +255,15 @@ class FilmShowtimesTests(TestCase):
         response = self.get(tomorrow)
         self.assertContains(response, 'Sales closed')
         self.assertNotContains(response, 'Choose seats')
+        # Set apart as on What's on, by its edge as well as its words.
+        self.assertContains(
+            response, '<li class="card showing" data-state="closed">'
+        )
+
+    def test_a_bookable_showing_is_not_marked_closed(self):
+        self.schedule(self.film, self.today + timedelta(days=1), 20)
+        response = self.get(self.today + timedelta(days=1))
+        self.assertContains(response, '<li class="card showing">')
 
     def test_the_way_back_keeps_the_chosen_day(self):
         tomorrow = self.today + timedelta(days=1)

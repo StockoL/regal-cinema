@@ -709,6 +709,12 @@ class StylesheetTests(TestCase):
         self.assertIn('border: 1px dashed var(--color-border-strong)', css)
         self.assertIn('border-style: solid', css)
 
+    def test_a_closed_showing_on_the_film_page_is_dashed(self):
+        self.assertRegex(read_css('block/film-page.css'), (
+            r'\.showing\[data-state="closed"\] \{\s*'
+            r'border-style: dashed;'
+        ))
+
     def test_controls_are_outlined_in_the_stronger_border(self):
         """The quiet border is for dividing lines. On a panel it's under
         the 3:1 that a text box or button needs (4.17)."""
