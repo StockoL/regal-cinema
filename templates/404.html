@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+
+{% block title %}Page not found{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <h1>Page not found</h1>
+    <p>The address may be wrong, or the page may have gone.</p>
+    <p><a class="button" data-variant="primary" href="{% url 'screenings:screening_list' %}">See what's on</a></p>
+  </div>
+</div>
+{% endblock %}

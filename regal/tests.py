@@ -107,6 +107,23 @@ class FooterTests(TestCase):
         self.assertContains(after, '1 Example Street<br>Sampleton')
 
 
+class MissingPageTests(TestCase):
+    """An address that doesn't exist says so and gives a way on, rather
+    than leaving people to the Back button."""
+
+    def test_it_offers_a_way_back_to_whats_on(self):
+        response = self.client.get('/nothing-here/')
+        self.assertContains(response, '<h1>Page not found</h1>',
+                            status_code=404)
+        self.assertContains(response, """See what's on</a>""",
+                            status_code=404)
+        self.assertContains(response, 'aria-label="Main"', status_code=404)
+
+    def test_a_film_that_has_gone_gets_the_same_page(self):
+        self.assertContains(self.client.get('/films/gone/'),
+                            'Page not found', status_code=404)
+
+
 class PrivacyPageTests(TestCase):
     """What the site holds, why, for how long and who else sees it, in
     plain English (journey 7; architecture 4.30)."""
