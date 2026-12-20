@@ -1,11 +1,5 @@
 /* The steps after choosing seats: tickets, checkout and confirmation. Each
    keeps what's being booked in one plain panel. */
-.booking-step {
-  /* The wrapper around it already has a margin at each side. A second one
-     takes 54px from a phone. */
-  --center-gutters: 0;
-}
-
 .booking-panel {
   padding: var(--space-s-m);
 }

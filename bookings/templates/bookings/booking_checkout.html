@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="wrapper region">
-  <div class="center booking-step flow">
+  <div class="center flow">
     <p><a href="{% url 'bookings:screening_seats' booking.screening.pk %}"><span aria-hidden="true">← </span>Change seats or tickets</a></p>
     <h1>Your seats are held</h1>
     {% if not_completed %}<div class="alert" data-status="info" role="status"><p>No payment was taken. Your seats are still held, so you can try again.</p></div>{% endif %}
