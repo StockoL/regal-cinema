@@ -427,7 +427,7 @@ No auto-renewal. Membership doesn't renew or charge a saved card when it lapses.
 
 Priority booking. `Screening.public_onsale_at` (4.1) is when a screening opens to the general public. Before that, only a member whose tier's `priority_booking_hours` covers the gap can book it, that is, when `now >= public_onsale_at - tier.priority_booking_hours`. If `public_onsale_at` is blank, the screening is members-only permanently, instead of counting down to a public date. That's the same mechanism as something like a members' Q&A event, with no eventual public on-sale. One field serves both purposes, with no pair of booleans that could contradict each other.
 
-Priority screenings stay visible. A screening that isn't yet open to the public still appears in listings to everyone, greyed out with a clear text label: "Friends can book from Thursday 9am, open to all from Saturday 9am", or just "Friends only" where `public_onsale_at` is blank. The label links to the membership page. A non-member can see a showing they want and exactly what would let them book it, which gives the membership scheme a concrete reason to exist at the moment it matters.
+Priority screenings stay visible. A screening that isn't yet open to the public still appears in listings to everyone, greyed out with a clear text label: "Friends can book from Thursday 09:00, open to all from Saturday 09:00", or just "Friends only" where `public_onsale_at` is blank. The label links to the membership page. A non-member can see a showing they want and exactly what would let them book it, which gives the membership scheme a concrete reason to exist at the moment it matters.
 
 Ticket and food and drink discounts from a member's tier apply through the order in 4.10.
 
