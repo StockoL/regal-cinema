@@ -353,6 +353,10 @@ class PageHeadingTests(TestCase):
         'accounts/password_reset_complete.html',
         'accounts/verify_email_result.html',
         'accounts/delete_account.html',
+        'privacy.html',
+        '404.html',
+        '429.html',
+        '500.html',
     ]
 
     def test_each_heading_has_the_rule(self):
