@@ -17,6 +17,7 @@
 @import url("block/film-card.css") layer(blocks);
 @import url("block/film-page.css") layer(blocks);
 @import url("block/frame-stepped.css") layer(blocks);
+@import url("block/heading-rule.css") layer(blocks);
 @import url("block/masthead.css") layer(blocks);
 @import url("block/poster.css") layer(blocks);
 @import url("block/seat-map.css") layer(blocks);

@@ -55,6 +55,15 @@ class WhatsOnPageTests(TestCase):
     def test_exactly_one_h1(self):
         self.assertEqual(self.response.content.decode().count('<h1'), 1)
 
+    def test_the_heading_has_a_brass_rule_screen_readers_skip(self):
+        """The rule is decoration (docs/ux_design.md, Geometry)."""
+        self.assertInHTML(
+            '<div class="heading-rule"><h1>What&#x27;s on</h1>'
+            '<span class="heading-rule__line" aria-hidden="true"></span>'
+            '</div>',
+            self.response.content.decode(),
+        )
+
     def test_header_is_a_looseleaf_navbar(self):
         """Its links wrap on a phone instead of hiding behind a button
         (docs/ux_design.md, Skeleton)."""
