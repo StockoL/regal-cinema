@@ -5,6 +5,7 @@
    is set by the layer, not by specificity. */
 @import url("global/page.css") layer(global);
 @import url("global/type.css") layer(global);
+@import url("global/material.css") layer(global);
 @import url("global/lists.css") layer(global);
 @import url("global/staff.css") layer(global);
 @import url("composition/center.css") layer(compositions);

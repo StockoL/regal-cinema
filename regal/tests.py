@@ -498,6 +498,23 @@ class StylesheetTests(TestCase):
                     tokens.get('color.action-text'), stop
                 ), 4.5)
 
+    def test_text_stays_readable_on_every_stop_of_the_materials(self):
+        """The page, header and panel gradients (docs/ux_design.md,
+        Atmosphere) are only lighting, so text must pass on every colour
+        they pass through."""
+        css = read_css('global/material.css')
+        for fill in ('page-fill', 'page-fill-compact', 'masthead-fill',
+                     'panel-fill'):
+            value = re.search(rf'--regal-{fill}:(.*?);', css, re.S)[1]
+            stops = re.findall('#[0-9a-f]{6}', value)
+            self.assertGreater(len(stops), 1)
+            for stop in stops:
+                for text in ('color.text', 'color.text-muted', 'color.link'):
+                    with self.subTest(fill=fill, stop=stop, text=text):
+                        self.assertGreaterEqual(
+                            contrast_ratio(tokens.get(text), stop), 4.5
+                        )
+
     def test_controls_are_outlined_in_the_stronger_border(self):
         """The quiet border is for dividing lines. On a panel it's under
         the 3:1 that a text box or button needs (4.17)."""
