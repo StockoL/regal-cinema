@@ -2,8 +2,9 @@
    seat map. Each seat is a label around a visually hidden checkbox,
    placed on the grid by --row and --col from the seat plan, so aisles
    and gaps are empty cells. Every state differs by shape or mark as
-   well as colour: sold seats show a cross, outside section a dash and
-   a dashed edge, and chosen seats are filled. */
+   well as colour: seats you can choose are rounded, sold ones are square,
+   dark and crossed, outside section has a dash and a dashed edge, and
+   chosen seats are gold with a tick. */
 .seat-map {
   /* Set on the element from the seat plan: how wide the area is. */
   --columns: 1;
@@ -74,6 +75,7 @@
   /* Set on each seat from the seat plan: where it sits on the grid. */
   --row: auto;
   --col: auto;
+  position: relative;
   display: grid;
   place-items: center;
   grid-row: var(--row);
@@ -82,10 +84,10 @@
   block-size: var(--seat-size);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-control);
-  background: var(--color-surface-raised);
+  background: var(--color-surface-sunken);
   color: var(--color-text);
   font-size: var(--text-small);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
   cursor: pointer;
 }
 
@@ -99,7 +101,7 @@
   grid-column: 1;
   color: var(--color-text-muted);
   font-size: var(--text-small);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 
 .seat__mark {
@@ -119,13 +121,9 @@
   pointer-events: none;
 }
 
-.seat {
-  position: relative;
-}
-
 /* The checkbox is hidden, so its focus ring goes on the seat. */
 .seat:has(.seat__input:focus-visible) {
-  outline: 2px solid var(--color-focus);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -136,9 +134,39 @@
   color: var(--color-action-text);
 }
 
+/* A tick on the corner, clear of the number, so a chosen seat isn't
+   only a colour. The seat's own name already says it's chosen. */
+.seat:has(.seat__input:checked)::after,
+.seat[data-seat-status="chosen"]::after {
+  content: "\2713" / "";
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-end: -6px;
+  display: grid;
+  place-items: center;
+  inline-size: 14px;
+  block-size: 14px;
+  border: 1px solid var(--color-action);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-action);
+  font-size: 10px;
+  line-height: 1;
+}
+
+@media (hover: hover) {
+  .seat:has(.seat__input:not(:disabled, :checked)):hover {
+    border-color: var(--color-link);
+    color: var(--color-link);
+  }
+}
+
 .seat[data-seat-status="sold"] {
-  background: var(--color-surface-sunken);
+  border-color: var(--color-border);
+  border-radius: 0;
+  background: var(--color-surface);
   color: var(--color-text-muted);
+  font-weight: var(--weight-regular);
   cursor: not-allowed;
 }
 
