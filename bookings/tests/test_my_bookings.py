@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from bookings.models import Booking
 from bookings.services import confirm_booking, start_booking
-from bookings.tests.test_views import make_future_screening
+from bookings.tests.test_views import make_future_screening, text_of
 from membership.models import Voucher
 from screenings.models import Screening, ScreeningPrice, Seat, TicketType
 
@@ -66,6 +66,11 @@ class MyBookingsTests(TestCase):
             confirm_booking(booking)
         return booking
 
+    def words(self):
+        """What the page says, without its tags."""
+        html = self.client.get(self.url).content.decode()
+        return ' '.join(text_of(html).split())
+
     def test_the_address_is_under_account(self):
         self.assertEqual(self.url, '/account/bookings/')
 
@@ -77,12 +82,19 @@ class MyBookingsTests(TestCase):
 
     def test_each_booking_shows_what_was_bought_and_paid(self):
         booking = self.book(self.upcoming)
-        response = self.client.get(self.url)
-        for words in ('Nosferatu', 'Screen 1', 'Stalls, seat 1, Adult',
-                      f'Reference {booking.reference}', '£9.50 paid',
+        for words in ('Nosferatu', 'Screen 1', 'Stalls, seat 1, Adult £9.50',
+                      f'Reference {booking.reference}', 'Total paid £9.50',
                       'Confirmed'):
             with self.subTest(words=words):
-                self.assertContains(response, words)
+                self.assertIn(words, self.words())
+
+    def test_only_a_booking_still_to_come_stands_out(self):
+        self.book(self.upcoming, number=1)
+        self.assertNotContains(self.client.get(self.url), 'data-quiet')
+        self.book(self.past, number=2)
+        self.assertContains(self.client.get(self.url), 'data-quiet', count=1)
+        Booking.objects.update(status=Booking.Status.CANCELLED)
+        self.assertContains(self.client.get(self.url), 'data-quiet', count=2)
 
     def test_upcoming_and_past_are_shown_apart(self):
         soon = self.book(self.upcoming, number=1)
@@ -105,9 +117,8 @@ class MyBookingsTests(TestCase):
         booking = self.book(self.upcoming)
         booking.status = Booking.Status.REFUNDED
         booking.save()
-        response = self.client.get(self.url)
-        self.assertContains(response, '£9.50 refunded')
-        self.assertNotContains(response, '£9.50 paid')
+        self.assertIn('Total refunded £9.50', self.words())
+        self.assertNotIn('Total paid', self.words())
 
     def test_an_upcoming_booking_offers_a_cancellation(self):
         """Journey 7, wireframe 17."""
@@ -137,7 +148,7 @@ class MyBookingsTests(TestCase):
             source=Voucher.Source.BOOKING_CANCELLED, source_booking=booking,
         )
         response = self.client.get(self.url)
-        self.assertContains(response, f'Voucher {voucher.code}')
+        self.assertIn(f'Voucher {voucher.code}', self.words())
         self.assertContains(response, '£9.50')
         self.assertContains(response, 'valid until')
 

@@ -170,6 +170,12 @@ class Booking(models.Model):
         return f'{self.reference} for {self.screening}'
 
     @property
+    def price_lines(self):
+        """Each seat sold with the price paid for it, in pence, never
+        today's price."""
+        return [(sold, sold.price_pence) for sold in self.seats.all()]
+
+    @property
     def dispute_open(self):
         return self.disputed_at is not None and self.dispute_closed_at is None
 

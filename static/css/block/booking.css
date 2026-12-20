@@ -65,3 +65,47 @@
   font-weight: var(--weight-regular);
   text-decoration: underline;
 }
+
+/* A booking on My bookings. */
+.booking-card {
+  --flow-space: var(--space-xs);
+}
+
+.booking-card__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-s);
+}
+
+.booking-card__heading > .badge {
+  border: 1px solid currentcolor;
+}
+
+.booking-card__reference {
+  color: var(--color-link);
+  font-size: var(--heading-3);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.05em;
+}
+
+/* One that's over, cancelled or refunded steps back behind those still to
+   come. Its voucher doesn't, since that's still to spend. */
+.booking-card[data-quiet] {
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.booking-card[data-quiet] :is(h3, .booking-card__reference, .booking-total, .booking-total > strong) {
+  color: inherit;
+  font-size: inherit;
+}
+
+.booking-card[data-quiet] .booking-total {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.booking-card__voucher {
+  color: var(--color-text);
+}
