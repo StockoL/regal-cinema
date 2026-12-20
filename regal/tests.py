@@ -9,7 +9,7 @@ from django.contrib.staticfiles import finders
 from django.core.cache import caches
 from django.db import connection
 from django.http import HttpResponse
-from django.template.loader import render_to_string
+from django.template.loader import get_template, render_to_string
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.views.defaults import server_error
@@ -331,6 +331,35 @@ class LoggingSettingsTests(TestCase):
         logger = logging.getLogger('bookings.emails')
         self.assertFalse(logger.isEnabledFor(logging.ERROR))
         self.assertTrue(logger.isEnabledFor(logging.CRITICAL))
+
+
+class PageHeadingTests(TestCase):
+    """Every customer page opens with its heading and the brass rule,
+    as the approved designs do (docs/ux_design.md, Headings)."""
+
+    TEMPLATES = [
+        'bookings/screening_seats.html',
+        'bookings/screening_tickets.html',
+        'bookings/booking_checkout.html',
+        'bookings/booking_confirming.html',
+        'bookings/screening_cancelled.html',
+    ]
+
+    def test_each_heading_has_the_rule(self):
+        heading = re.compile(
+            r'<div class="heading-rule">\s*<h1[^>]*>.*?</h1>\s*'
+            r'<span class="heading-rule__line" aria-hidden="true"></span>'
+            r'\s*</div>', re.S,
+        )
+        for name in self.TEMPLATES:
+            with self.subTest(template=name):
+                source = Path(get_template(name).origin.name).read_text(
+                    encoding='utf-8'
+                )
+                self.assertGreater(source.count('<h1'), 0)
+                self.assertEqual(
+                    len(heading.findall(source)), source.count('<h1')
+                )
 
 
 class StylesheetTests(TestCase):

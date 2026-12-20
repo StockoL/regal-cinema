@@ -7,7 +7,10 @@
 <div class="wrapper region">
   <div class="center flow">
     <p><a href="{% url 'bookings:screening_seats' booking.screening.pk %}"><span aria-hidden="true">← </span>Change seats or tickets</a></p>
-    <h1>Your seats are held</h1>
+    <div class="heading-rule">
+      <h1>Your seats are held</h1>
+      <span class="heading-rule__line" aria-hidden="true"></span>
+    </div>
     {% if not_completed %}<div class="alert flow" data-status="info" role="status">{% include '_alert_status.html' with status='info' %}<p>No payment was taken. Your seats are still held, so you can try again.</p></div>{% endif %}
     <div class="card booking-panel flow">
       <h2>{{ booking.screening.film.title }}</h2>
