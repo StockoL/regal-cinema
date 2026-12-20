@@ -222,6 +222,19 @@ class StylesheetTests(TestCase):
             with self.subTest(path=path):
                 self.assertIsNotNone(finders.find(f'css/{path}'))
 
+    def test_every_image_and_font_the_styles_use_exists(self):
+        """A missing one only shows as a gap in the browser, then stops
+        the deploy, where every static file is given a hashed name."""
+        root = Path(finders.find('css'))
+        found = 0
+        for path in root.rglob('*.css'):
+            css = path.read_text(encoding='utf-8')
+            for url in re.findall(r'url\("([^"]+)"\)', css):
+                found += 1
+                with self.subTest(file=path.name, url=url):
+                    self.assertTrue((path.parent / url).is_file())
+        self.assertGreater(found, 0)
+
     def test_every_import_joins_one_of_looseleafs_layers(self):
         layers = {'reset', 'global', 'compositions', 'blocks', 'motion',
                   'utilities'}

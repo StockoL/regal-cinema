@@ -146,6 +146,14 @@ class WhatsOnByDateTests(TestCase):
             [('Paddington', 1), ('Nosferatu', 2)],
         )
 
+    def test_film_cards_have_the_stepped_gold_edge(self):
+        """The frame that marks out a film (docs/ux_design.md)."""
+        self.schedule(self.nosferatu, self.today, 14)
+        self.schedule(self.paddington, self.today, 11)
+        self.assertContains(
+            self.get(), '<li class="card" data-frame="stepped">', count=2
+        )
+
     def test_cancelled_and_private_screenings_are_left_out(self):
         self.schedule(self.nosferatu, self.today, 11, is_private=True)
         self.schedule(self.nosferatu, self.today, 20,

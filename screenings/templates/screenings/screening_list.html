@@ -16,7 +16,7 @@
   {% if listings %}
     <ul class="flow" role="list">
       {% for film, screenings in listings %}
-        <li class="card">
+        <li class="card" data-frame="stepped">
           <div class="card__body flow">
             <h3>
               <a href="{% url 'screenings:film_detail' film.slug %}?date={{ day.isoformat }}">{{ film.title }}</a>

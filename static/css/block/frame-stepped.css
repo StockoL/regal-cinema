@@ -1,0 +1,25 @@
+/* The stepped gold edge, for film cards and dialogs (docs/ux_design.md).
+   LooseLeaf's card, as it comes, is the plain frame that everything else
+   uses. The corners are one image with its middle left empty, cut into
+   four by border-image. They sit inside the card's padding, so they never
+   touch what's in it. */
+[data-frame="stepped"] {
+  position: relative;
+  border-color: var(--color-accent);
+}
+
+[data-frame="stepped"]::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 18px solid transparent;
+  border-image: url("../../img/frames/stepped.svg") 36;
+  pointer-events: none;
+}
+
+/* Only the plain edge on paper or in high-contrast mode. */
+@media print, (forced-colors: active) {
+  [data-frame="stepped"]::before {
+    content: none;
+  }
+}
