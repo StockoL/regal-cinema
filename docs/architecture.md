@@ -617,7 +617,7 @@ The scheduled job (4.32) removes the customer link from bookings over six years 
 
 Cookies are essential only: the session, CSRF and the theme preference. There are no analytics, no advertising pixels and no third-party scripts on the site's pages (Stripe's hosted page is Stripe's own), so there's no consent banner, and the privacy page says why. Nothing that sets another cookie or loads an outside script goes in without the privacy page changing first.
 
-The site asks for as little as it can: no phone number, date of birth or address. Logs and audit entries hold ids and reasons, never personal or card details. Financial records are kept for six years, which I believe is the requirement but haven't checked, so the privacy page doesn't state it as law. The privacy page lists who processes data for the site: Stripe for payments, Google's Gmail for sending email, Render for hosting, and Neon for the database, both in Frankfurt.
+The site asks for as little as it can: no phone number, date of birth or address. Logs and audit entries hold ids and reasons, never personal or card details. Financial records are kept for six years, which I believe is the requirement but haven't checked, so the privacy page doesn't state it as law. The privacy page lists who processes data for the site: Stripe for payments, Google's Gmail for sending email, Render for hosting, and Neon for the database, both in Frankfurt. It also says that posters load from TMDb's image server (4.15), which sees a visitor's internet address but not which page they're on.
 
 ## 4.31 Backups and restoring
 
