@@ -31,3 +31,9 @@
 .alert[data-status="danger"] {
   --alert-line: var(--color-status-danger-text);
 }
+
+/* The status in words, from templates/_alert_status.html. */
+.alert__status {
+  color: var(--alert-line);
+  font-weight: var(--weight-medium);
+}

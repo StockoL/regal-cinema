@@ -23,6 +23,7 @@
       <p><a class="button booking-next" data-variant="secondary" href="{% url 'bookings:booking_list' %}">Keep my booking</a></p>
     {% else %}
       <div class="alert flow" data-status="info">
+        {% include '_alert_status.html' with status='info' %}
         <p>This screening is less than {{ venue.cancellation_cutoff_hours }} hours away, so it can't be cancelled online. Please call the box office on <a href="tel:{{ venue.phone|cut:' ' }}">{{ venue.phone }}</a>: staff may still be able to help.</p>
         {% if venue.opening_hours %}<p>Opening hours: {{ venue.opening_hours|linebreaksbr }}</p>{% endif %}
       </div>
