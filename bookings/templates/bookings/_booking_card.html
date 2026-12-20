@@ -4,7 +4,7 @@
       <h3>{{ booking.screening.film.title }}</h3>
       <span class="badge">{% if booking.status == 'paid' %}Confirmed{% else %}{{ booking.get_status_display }}{% endif %}</span>
     </div>
-    <p>{{ booking.screening.date_time|date:"D j M" }}, {{ booking.screening.date_time|time:"g:i a" }}, {{ booking.screening.screen.name }}</p>
+    <p>{{ booking.screening.date_time|date:"D j M" }}, {{ booking.screening.date_time|time:"H:i" }}, {{ booking.screening.screen.name }}</p>
     <ul role="list">
       {% for sold in booking.seats.all %}<li>{{ sold.seat.label }}, {{ sold.ticket_type.name }}</li>{% endfor %}
       {% if booking.infant_count %}<li>{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap</li>{% endif %}

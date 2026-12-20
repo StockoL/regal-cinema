@@ -491,8 +491,8 @@ class CheckoutPlaceholderTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, self.booking.reference)
         self.assertContains(response, 'Stalls, seat 1, Adult')
-        self.assertContains(response, 'keep these seats for you until')
-        self.assertNotContains(response, 'm..')
+        self.assertRegex(response.content.decode(),
+                         r'keep these seats for you until \d\d:\d\d<')
 
     def test_another_visitor_cant_see_it(self):
         self.client.logout()

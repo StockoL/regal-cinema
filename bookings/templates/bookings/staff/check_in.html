@@ -26,14 +26,14 @@
                   <p class="cluster">{% if booking.screening.film.age_rating %}<span class="badge">Rated {{ booking.screening.film.age_rating }}</span>{% endif %}<span class="badge">{{ booking.get_status_display }}</span></p>
                 </div>
                 {% if booking.dispute_open %}<div class="alert" data-status="warning"><p>The customer's bank has disputed this payment, since {{ booking.disputed_at|date:"j M" }}. Nothing has been cancelled.</p></div>{% endif %}
-                <p>{{ booking.screening.date_time|date:"D j M" }}, {{ booking.screening.date_time|time:"g:i a" }}, {{ booking.screening.screen.name }}</p>
+                <p>{{ booking.screening.date_time|date:"D j M" }}, {{ booking.screening.date_time|time:"H:i" }}, {{ booking.screening.screen.name }}</p>
                 <p>{% if booking.user %}{{ booking.user.email }} · {% endif %}{{ booking.reference }}</p>
                 <ul role="list">
                   {% for sold in seats %}<li>{{ sold.seat.label }}, {{ sold.ticket_type.name }}{% if sold.ticket_type.proof_reminder %}. {{ sold.ticket_type.proof_reminder }}{% endif %}</li>{% endfor %}
                   {% if booking.infant_count %}<li>{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap</li>{% endif %}
                 </ul>
                 {% if booking.checked_in_at %}
-                  <p>Checked in at {{ booking.checked_in_at|time:"g:i a" }} on {{ booking.checked_in_at|date:"D j M" }}{% if booking.checked_in_by %} by {{ booking.checked_in_by.email }}{% endif %}.</p>
+                  <p>Checked in at {{ booking.checked_in_at|time:"H:i" }} on {{ booking.checked_in_at|date:"D j M" }}{% if booking.checked_in_by %} by {{ booking.checked_in_by.email }}{% endif %}.</p>
                 {% elif can_check_in and booking.status == 'paid' %}
                   <form method="post" action="{% url 'bookings_staff:check_in_booking' booking.reference %}">
                     {% csrf_token %}

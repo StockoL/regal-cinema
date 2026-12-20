@@ -63,6 +63,26 @@ class TableTests(TestCase):
         self.assertGreater(found, 0)
 
 
+class ClockTests(TestCase):
+    """Times use the 24-hour clock on every page and in every email, so
+    an evening showing can't be read as a morning one."""
+
+    def test_every_time_is_on_the_24_hour_clock(self):
+        found = 0
+        for pattern in ('templates/**/*', '*/templates/**/*'):
+            for path in django_settings.BASE_DIR.glob(pattern):
+                if path.suffix not in ('.html', '.txt'):
+                    continue
+                text = path.read_text(encoding='utf-8')
+                # A bare |time uses Django's British format, "7:30 p.m."
+                self.assertNotRegex(text, r'\|time(?!:)', path.name)
+                for given in re.findall(r'\|(?:time|date):"([^"]*)"', text):
+                    with self.subTest(template=path.name, given=given):
+                        self.assertNotRegex(given, '[aAfghP]')
+                        found += 'H:i' in given
+        self.assertGreater(found, 0)
+
+
 class FooterTests(TestCase):
     """The footer gives the box office number from the venue settings,
     so a venue changes it in one place (4.23)."""

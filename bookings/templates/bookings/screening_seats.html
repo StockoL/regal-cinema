@@ -9,7 +9,7 @@
 {% block content %}
 <div class="wrapper region flow">
   <h1>{{ screening.film.title }}</h1>
-  <p>{{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"g:i a" }}, {{ screening.screen }}</p>
+  <p>{{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, {{ screening.screen }}</p>
 
   {% if venue.online_sales_paused %}
     <div class="alert flow" data-status="info">

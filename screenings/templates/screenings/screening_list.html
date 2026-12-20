@@ -24,7 +24,7 @@
             <ul class="cluster" role="list" aria-label="Times">
               {% for screening in screenings %}
                 <li>
-                  <time datetime="{{ screening.date_time|date:'c' }}">{{ screening.date_time|time:"g:i a" }}</time>
+                  <time datetime="{{ screening.date_time|date:'c' }}">{{ screening.date_time|time:"H:i" }}</time>
                   {% if screening.has_captions %}<span class="badge">Captioned</span>{% endif %}
                   {% if screening.has_audio_description %}<span class="badge">Audio described</span>{% endif %}
                 </li>
