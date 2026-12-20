@@ -3,6 +3,8 @@
 
 {% block title %}{{ film.title }}{% endblock %}
 
+{% block description %}{{ film.title }} at Regal Cinema: showtimes and tickets.{% if film.synopsis %} {{ film.synopsis|truncatechars:100 }}{% endif %}{% endblock %}
+
 {% block content %}
 <article class="wrapper region flow">
   <p><a href="{% url 'screenings:screening_list' %}?date={{ day|date:'Y-m-d' }}"><span aria-hidden="true">← </span>What's on</a></p>

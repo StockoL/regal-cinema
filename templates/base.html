@@ -6,6 +6,8 @@
   <link rel="icon" href="{% static 'img/icons/favicon.ico' %}" sizes="32x32">
   <link rel="icon" href="{% static 'img/icons/favicon.svg' %}" type="image/svg+xml">
   <title>{% block title %}{% endblock %} | Regal Cinema</title>
+  {# What a search engine shows under the title. #}
+  <meta name="description" content="{% block description %}Book cinema tickets online at Regal Cinema, a fictional boutique cinema. See what's on, choose your seats and pay securely.{% endblock %}">
   {% looseleaf_theme %}
   {# Fetched early, or the menu can wrap in the stand-in font and then jump. #}
   <link rel="preload" href="{% static 'fonts/Jost.woff2' %}" as="font" type="font/woff2" crossorigin>

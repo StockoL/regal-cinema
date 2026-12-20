@@ -95,6 +95,13 @@ class WhatsOnPageTests(TestCase):
         name would read as if this were that cinema."""
         self.assertNotContains(self.response, 'Evesham')
 
+    def test_it_describes_the_site_for_search_engines(self):
+        self.assertContains(
+            self.response,
+            '<meta name="description" content="Book cinema tickets online',
+            count=1,
+        )
+
     def test_title_names_the_page_and_the_cinema(self):
         self.assertContains(
             self.response, "<title>What's on | Regal Cinema</title>"

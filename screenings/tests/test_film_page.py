@@ -45,6 +45,19 @@ class FilmPageTests(TestCase):
         self.assertContains(response, 'A young estate agent')
         self.assertContains(response, '2 hours 12 minutes')
 
+    def test_its_search_description_is_its_own(self):
+        self.film.synopsis = 'An "odd" estate agent. ' + 'word ' * 60
+        self.film.save()
+        page = self.get().content.decode()
+        self.assertEqual(page.count('<meta name="description"'), 1)
+        text = page.split('<meta name="description" content="')[1]
+        text = text.split('">')[0]
+        self.assertTrue(text.startswith(
+            'Nosferatu at Regal Cinema: showtimes and tickets. '
+            'An &quot;odd&quot; estate agent.'
+        ))
+        self.assertLess(len(text), 200)
+
     def test_shows_the_rating_with_its_advice(self):
         response = self.get()
         self.assertContains(response, 'Rated 15')
