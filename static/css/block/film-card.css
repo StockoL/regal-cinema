@@ -76,6 +76,24 @@
   }
 }
 
+/* The card is the link, so keyboard focus rings the whole card rather
+   than tracing a title over several lines. The title turns gold and
+   underlined, as under the pointer. Without :has() the ring stays on
+   the title. */
+@supports selector(:has(a)) {
+  .film-card:has(.film-card__link:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+
+  .film-card__link:focus-visible {
+    outline: none;
+    color: var(--color-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
 /* The whole card opens the film's page, the poster included. */
 .film-card__link::after {
   content: "";

@@ -598,6 +598,18 @@ class StylesheetTests(TestCase):
         self.assertNotIn('hyphens', css)
         self.assertIn('overflow-wrap: break-word', css)
 
+    def test_a_focused_title_rings_its_whole_card(self):
+        """The card is the link, so focus rings the card in one clean
+        rectangle rather than tracing a title over several lines. A
+        browser without :has() keeps the ring on the title."""
+        self.assertRegex(read_css('block/film-card.css'), (
+            r'@supports selector\(:has\(a\)\) \{\s*'
+            r'\.film-card:has\(\.film-card__link:focus-visible\) \{\s*'
+            r'outline: 3px solid var\(--color-focus\);\s*'
+            r'outline-offset: 3px;\s*\}\s*'
+            r'\.film-card__link:focus-visible \{\s*outline: none;'
+        ))
+
     def test_a_closed_time_is_set_apart_by_more_than_colour(self):
         """A dashed edge marks a time that can't be booked online, as
         well as its words (4.17)."""
