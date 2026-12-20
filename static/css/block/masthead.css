@@ -29,15 +29,17 @@
 }
 
 /* Both kinds of item keep room for an underline, so marking the current
-   page moves nothing. */
+   page moves nothing. Links are regular weight, and only the current
+   page is medium (REGAL-17), so where you are stands out. */
 .navbar__link {
   color: var(--color-text);
+  font-weight: var(--weight-regular);
   border-block-end: 2px solid transparent;
   border-radius: 0;
 }
 
 .navbar__menu .button {
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
 }
 
 /* Where you are: a gold line with light rising from it, like a wall
@@ -45,6 +47,7 @@
    without losing anything. It isn't used for hover or focus. */
 .navbar__link[aria-current="page"] {
   color: var(--color-link);
+  font-weight: var(--weight-medium);
   border-block-end-color: currentColor;
   background-color: var(--regal-uplight-backing);
   background-image: radial-gradient(
