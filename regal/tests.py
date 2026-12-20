@@ -515,6 +515,15 @@ class StylesheetTests(TestCase):
                             contrast_ratio(tokens.get(text), stop), 4.5
                         )
 
+    def test_a_phone_page_starts_closer_under_the_header(self):
+        """The wordmark header is short, so the full region space under
+        it left the heading adrift."""
+        self.assertRegex(read_css('composition/region.css'), (
+            r'@media \(width < 47\.5rem\) \{\s*'
+            r'main > \.region:first-child \{\s*'
+            r'padding-block-start: var\(--space-l\);'
+        ))
+
     def test_public_pages_are_lit_and_staff_pages_stay_flat(self):
         """Staff work in the pages for a whole shift, so they keep the
         quieter, flat greens (docs/ux_design.md)."""
