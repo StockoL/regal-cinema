@@ -13,20 +13,7 @@
       <h2>{{ booking.screening.film.title }}</h2>
       <p>{{ booking.screening.date_time|date:"l j F" }} at {{ booking.screening.date_time|time:"H:i" }}, <span class="nowrap">{{ booking.screening.screen }}</span></p>
       <p>Booking reference <span class="nowrap">{{ booking.reference }}</span></p>
-      <ul class="booking-lines" role="list">
-        {% for hold, price in lines %}
-          <li>
-            <span>{{ hold.seat.label }}, {{ hold.ticket_type.name }}{% if hold.ticket_type.proof_reminder %}. {{ hold.ticket_type.proof_reminder }}{% endif %}</span>
-            <span>{% if price %}{{ price|pounds }}{% else %}Free{% endif %}</span>
-          </li>
-        {% endfor %}
-        {% if booking.infant_count %}
-          <li>
-            <span>{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap</span>
-            <span>Free</span>
-          </li>
-        {% endif %}
-      </ul>
+      {% include 'bookings/_booking_lines.html' %}
       <p class="booking-total"><span>Total</span> <strong>{{ total_pence|pounds }}</strong></p>
     </div>
     {% if held_until %}<p>We'll keep these seats for you until {{ held_until|time:"H:i" }}</p>{% endif %}

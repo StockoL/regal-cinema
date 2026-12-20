@@ -45,6 +45,17 @@
   font-weight: var(--weight-medium);
 }
 
+/* Shown at the door on a phone, so it's easy to read at arm's length. */
+.booking-reference {
+  display: block;
+  color: var(--color-link);
+  font-size: var(--step-4);
+  font-weight: var(--weight-medium);
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
 /* The button that moves a booking on fills the row on a phone, where a
    thumb can reach it from either side. */
 @media (max-width: 39.99rem) {

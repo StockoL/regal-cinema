@@ -47,6 +47,17 @@ class ConfirmingPageTests(TestCase):
         self.assertContains(response, 'Stalls, seat 1, Adult')
         self.assertContains(response, 'Stalls, seat 2, Child')
 
+    def test_a_paid_booking_shows_what_was_paid(self):
+        """The prices are the ones they paid, even if they change."""
+        confirm_booking(self.booking)
+        Booking.objects.update(amount_charged_pence=1550)
+        self.booking.screening.prices.update(price_pence=2000)
+        html = self.client.get(self.url).content.decode()
+        text = ' '.join(test_views.text_of(html).split())
+        self.assertIn('Stalls, seat 1, Adult £9.00', text)
+        self.assertIn('Stalls, seat 2, Child £6.50', text)
+        self.assertIn('Total paid £15.50', text)
+
     def test_another_visitor_cant_see_it(self):
         self.client.logout()
         self.assertEqual(self.client.get(self.url).status_code, 404)

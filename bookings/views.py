@@ -293,18 +293,22 @@ def booking_confirming(request, reference):
     booking = (
         Booking.objects.filter(owner_filter(request), reference=reference)
         .exclude(status=Booking.Status.CANCELLED)
-        .select_related('screening__film').distinct().first()
+        .select_related('screening__film', 'screening__screen')
+        .distinct().first()
     )
     if booking is None:
         raise Http404('No such booking.')
-    seats = booking.seats.live().select_related('seat', 'ticket_type')
+    seats = (
+        booking.seats.live().select_related('seat', 'ticket_type')
+        .order_by('-seat__area', 'seat__row_index', 'seat__column_index')
+    )
     return render(request, 'bookings/booking_confirming.html', {
         'booking': booking,
         'paid': booking.status == Booking.Status.PAID,
         # Paid after the seats had gone, and refunded (4.13).
         'refunded': booking.status == Booking.Status.REFUNDED,
-        'seats': seats.order_by('-seat__area', 'seat__row_index',
-                                'seat__column_index'),
+        # The prices they paid, not today's.
+        'lines': [(sold, sold.price_pence) for sold in seats],
     })
 
 

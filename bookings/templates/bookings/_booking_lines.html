@@ -1,0 +1,17 @@
+{% load screenings_extras %}{% comment %}What's in a booking: each seat with its ticket type and price, then any
+under 2s. Needs lines, as pairs of a held or sold seat and its price in
+pence, and booking in the context.{% endcomment %}
+<ul class="booking-lines" role="list">
+  {% for line, price in lines %}
+    <li>
+      <span>{{ line.seat.label }}, {{ line.ticket_type.name }}{% if line.ticket_type.proof_reminder %}. {{ line.ticket_type.proof_reminder }}{% endif %}</span>
+      <span>{% if price %}{{ price|pounds }}{% else %}Free{% endif %}</span>
+    </li>
+  {% endfor %}
+  {% if booking.infant_count %}
+    <li>
+      <span>{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap</span>
+      <span>Free</span>
+    </li>
+  {% endif %}
+</ul>
