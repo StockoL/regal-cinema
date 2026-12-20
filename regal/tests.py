@@ -600,6 +600,17 @@ class StylesheetTests(TestCase):
         self.assertIn('background-image: var(--regal-panel-fill)',
                       read_css('block/frame-stepped.css'))
 
+    def test_a_heading_too_long_for_its_rule_puts_the_rule_beneath(self):
+        """The rule never narrows the heading: with less than 3rem to
+        spare it moves to its own line under the heading."""
+        css = read_css('block/heading-rule.css')
+        self.assertRegex(css, (
+            r'\.heading-rule \{\s*display: flex;\s*flex-wrap: wrap;'
+        ))
+        self.assertRegex(css, (
+            r'\.heading-rule__line \{[^}]*flex: 1 0 3rem;'
+        ))
+
     def test_every_public_page_heading_is_champagne(self):
         """One solid colour, as the approved designs set it, on every
         customer page; staff headings stay ivory."""

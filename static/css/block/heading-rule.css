@@ -1,13 +1,13 @@
 /* A heading followed by a fine brass rule with a small diamond, from
-   the approved programme (docs/ux_design.md, Geometry). The rule is
-   decoration only: it takes whatever room the heading leaves and
-   shrinks to nothing, diamond and all, rather than push the heading
-   onto another line. The diamond is an outline, so the page's light
-   shows through it. */
+   the approved programme (docs/ux_design.md, Headings). The rule is
+   decoration only, so it never narrows the heading: with less than 3rem
+   to spare beside it, it moves to its own line underneath. The diamond
+   is an outline, so the page's light shows through it. */
 .heading-rule {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-m);
+  gap: var(--space-3xs) var(--space-m);
 }
 
 .heading-rule > :first-child {
@@ -20,8 +20,7 @@
   --rule-gap: 0.4rem;
 
   position: relative;
-  flex: 1 1 0;
-  min-inline-size: 0;
+  flex: 1 0 3rem;
   max-inline-size: clamp(3rem, 18vw, 16rem);
   block-size: calc(var(--rule-diamond) * 1.5);
   overflow: hidden;
@@ -55,7 +54,7 @@
    fading from brass into the green. Its heading is a step smaller than
    LooseLeaf's h2, so it never competes with the page's own. */
 .heading-rule[data-variant="section"] {
-  gap: var(--space-2xs);
+  column-gap: var(--space-2xs);
 }
 
 .heading-rule[data-variant="section"] > :first-child {
