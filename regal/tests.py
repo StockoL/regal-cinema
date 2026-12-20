@@ -3,6 +3,8 @@ import re
 from pathlib import Path
 
 from django.conf import settings as django_settings
+from django.contrib import messages
+from django.contrib.messages.storage.base import Message
 from django.contrib.staticfiles import finders
 from django.core.cache import caches
 from django.db import connection
@@ -89,6 +91,34 @@ class NoticeTests(TestCase):
                         f"status='{status}' %}}"
                     ), after)
         self.assertGreater(found, 9)
+
+    def test_messages_after_an_action_name_their_status_too(self):
+        """The site's own template, as LooseLeaf's tag has no room for
+        the word. A problem is announced at once; the rest politely."""
+        levels = [(messages.SUCCESS, 'success', 'Done', 'status'),
+                  (messages.INFO, 'info', 'Note', 'status'),
+                  (messages.WARNING, 'warning', 'Warning', 'status'),
+                  (messages.ERROR, 'danger', 'Problem', 'alert')]
+        for level, status, word, role in levels:
+            with self.subTest(status=status):
+                html = render_to_string('_messages.html', {
+                    'messages': [Message(level, 'Approved RGL-7KQ4M.')],
+                })
+                self.assertIn(
+                    f'class="alert flow" data-status="{status}" '
+                    f'role="{role}"', html,
+                )
+                self.assertInHTML(
+                    f'<p class="alert__status">{word}</p>', html
+                )
+                self.assertIn('Approved RGL-7KQ4M.', html)
+                self.assertIn('class="alert__close"', html)
+
+    def test_every_page_uses_the_sites_messages(self):
+        base = (django_settings.BASE_DIR / 'templates/base.html').read_text(
+            encoding='utf-8')
+        self.assertIn("{% include '_messages.html' %}", base)
+        self.assertNotIn('ll_messages', base)
 
     def test_each_status_has_its_own_word(self):
         words = {'info': 'Note', 'success': 'Done', 'warning': 'Warning',

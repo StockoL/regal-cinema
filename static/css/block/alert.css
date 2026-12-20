@@ -37,3 +37,12 @@
   color: var(--alert-line);
   font-weight: var(--weight-medium);
 }
+
+/* A message after an action: its words beside the close button, which
+   stays at the top right however long the message is. */
+.alert__body {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-s);
+  align-items: start;
+}

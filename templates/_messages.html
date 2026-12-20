@@ -1,0 +1,21 @@
+{% comment %}
+Messages after an action, such as "Approved RGL-7KQ4M". The site's own
+version of LooseLeaf's ll_messages tag, which has no room for the status
+in words. MESSAGE_TAGS in settings gives each level its status name, and
+LooseLeaf's script still dismisses a message with its close button.
+{% endcomment %}
+{% if messages %}
+<div class="flow" style="--flow-space: var(--space-xs);">
+  {% for message in messages %}
+  <div class="alert flow" data-status="{{ message.level_tag }}" role="{% if message.level_tag == 'danger' %}alert{% else %}status{% endif %}">
+    <div class="alert__body">
+      <div class="flow">
+        {% include '_alert_status.html' with status=message.level_tag %}
+        <p>{{ message }}</p>
+      </div>
+      <button class="alert__close" type="button" aria-label="Dismiss"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg></button>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
