@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     'venue',
     'staff',
     'membership',
+    'concessions',
 ]
 
 MIDDLEWARE = [
