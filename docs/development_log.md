@@ -408,6 +408,42 @@ The suite stands at 804 tests, all passing.
 
 Planned scope: the accessibility implementation (4.17) checked properly instead of assumed; cross-browser and responsiveness checks; and the structured testing pass in [section 7](testing.md), covering validators, Lighthouse and the manual and automated test matrix.
 
+### 20 December 2026: the new look, and the first full checks
+
+Until now the site used LooseLeaf UI's plain dark theme, and it had no look of its own. I gave it one before starting food and drink. It isn't one of the planned phases, but it's logged here because it ended with the first full run of the checks this phase is for. How the look was designed, and the decisions behind it, are on their own page: [How the look was designed](design_process.md).
+
+The look is a theme over LooseLeaf: deep green, ivory and gold set once as tokens, Jost for the text and Josefin Sans capitals for page titles, both served from the site. None of the booking rules changed. Every time is now on the 24-hour clock, in the admin as well, because a 7:30 showing could be morning or evening and 19:30 can't be.
+
+<img src="screenshots/catalogue/home-phone.png" alt="What's on before, on a phone: plain black, the days wrapping onto three rows, and times as plain text in 12-hour form" width="300"> <img src="screenshots/new-look/whats-on-phone.png" alt="What's on now, on a phone: green and gold, the logo, the menu links shown, the days in one row, and five film cards each with a picture and a time button" width="300">
+
+On a phone the menu links now show in full instead of folding behind a Menu button, as the UX design always said they should, and the current page has a gold underline. The days sit in one row that scrolls sideways. Each film card has its poster, or the house picture until TMDb supplies one, and each time is a button that goes straight to choosing seats. On a wide screen the cards sit in a grid under the full logo.
+
+<img src="screenshots/new-look/whats-on-desktop.png" alt="What's on on a desktop: the full Art Deco logo, a row of seven days, and five framed film cards side by side">
+
+The seat map and its key now share one framed panel. Sold seats looked much like free ones, so now a free seat is rounded, a sold one square, dark and crossed, and a chosen one gold with a tick, and shape says it as well as colour. "Stalls" and "Circle" stay in view when the room scrolls sideways on a phone. Checkout lists each seat with its own price, and the confirmation makes the booking reference the largest thing on the page, because that's what people show at the door.
+
+<img src="screenshots/seat-map/map-phone.png" alt="The seat map before, on a phone: plain squares on black, with a small key above" width="300"> <img src="screenshots/new-look/seats-phone.png" alt="The seat map now: the key and the room in one framed panel, two chosen seats in gold with ticks, and sold seats crossed through" width="300">
+
+<img src="screenshots/new-look/checkout-phone.png" alt="Checkout on a phone: the two held seats with their prices, the total of £15.50, the time the seats are kept until, the test card warning and a gold Pay button" width="300"> <img src="screenshots/payments/confirmed.png" alt="The confirmation before: the reference in bold inside a sentence, and the seats as plain lines" width="300"> <img src="screenshots/new-look/confirmed-phone.png" alt="The confirmation now: the reference in large gold letters in its own panel, then each seat with its ticket type and price, one under 2 free, and the total paid" width="300">
+
+The old confirmation also shows a fault I fixed along the way: its text is further in than the footer's. Every page with one centred column had two side margins, one inside the other, and on a 320 pixel phone that cost a sixth of the screen.
+
+Staff pages have a quieter set of the same greens, since they're used for a whole shift, and a menu of their own that lists only what that person may use. The count beside Needs attention is now one query instead of five, which took the staff home from 10 queries to 6. The other staff pages gained one each, for the count in their menu.
+
+<img src="screenshots/attention/staff-home-badge.png" alt="The staff home before, on a phone: a list of links with a count of 6 beside Needs attention" width="300"> <img src="screenshots/new-look/staff-home-phone.png" alt="The staff home now: the logo with the word Staff, Log out, and a row of menu links with Staff home marked" width="300">
+
+<img src="screenshots/new-look/attention-desktop.png" alt="Needs attention on a desktop: the staff menu down the left with Needs attention marked and its count of 6, and five tables of payments, emails, refunds, disputes and second payments">
+
+A page that doesn't exist used to get Django's bare "Not Found". It now has the site's header and a button back to What's on. A server error has a page of its own too, which works without the database, since that may be what failed. Writing it showed that the database driver would keep trying for up to 130 seconds, while the server gives up on a request at 30, so the error page would never have shown. Each try is now limited to 5 seconds.
+
+<img src="screenshots/new-look/not-found-phone.png" alt="Page not found on a phone: the address may be wrong or the page may have gone, with a See what's on button" width="300"> <img src="screenshots/new-look/my-bookings-phone.png" alt="My bookings on a phone: three confirmed bookings in panels with their references in gold, a cancelled one dimmed with its voucher, and links to download data or delete the account" width="300">
+
+With the look finished, I ran every check in [section 1 of the testing page](testing.md#1-checks-run-findings-and-how-each-was-resolved) for the first time, over 29 pages in Chromium, Firefox and WebKit at five widths. The HTML checker found a skipped heading level on Request a cancellation. Lighthouse gave SEO 91, because no page had a description. axe found no landmarks on the bare "Not Found" page. All three are fixed, and the second run found nothing. Checking every page that shows a booking reference also found two staff pages that could still break one at its hyphen.
+
+My first runs in Firefox and WebKit gave me a scare: WebKit seemed to stop after the seats page. It was my script. It moved on before the browser had finished a step, so a few "account pages" it checked were really the login page. I changed it to stop whenever it lands on the wrong page and ran all 29 again in each browser. A check that passes on the wrong page proves nothing, so my scripts now confirm where they are before checking anything.
+
+These were run on my own machine, so the live site still needs checking once this is deployed, along with Safari itself, real phones, 200% zoom and large text. The suite stands at 850 tests, all passing.
+
 ### To be completed during development
 
 </details>
