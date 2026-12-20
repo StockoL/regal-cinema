@@ -343,6 +343,8 @@ class PageHeadingTests(TestCase):
         'bookings/booking_checkout.html',
         'bookings/booking_confirming.html',
         'bookings/screening_cancelled.html',
+        'bookings/booking_list.html',
+        'bookings/cancellation_request.html',
     ]
 
     def test_each_heading_has_the_rule(self):
