@@ -267,15 +267,51 @@ class StylesheetTests(TestCase):
             with self.subTest(file=path.name):
                 self.assertEqual(used - defined, set())
 
-    def test_text_colours_meet_wcag_aa_on_the_surface(self):
+    def test_the_palette_is_the_documented_one(self):
+        """The colours named in docs/ux_design.md, the same whichever
+        scheme the visitor's device asks for."""
+        palette = {
+            'color.surface': '#061f1a',
+            'color.surface-raised': '#10342b',
+            'color.text': '#f5e9d4',
+            'color.link': '#e5c38a',
+            'color.action': '#e5c38a',
+        }
         for scheme in ('light', 'dark'):
-            surface = tokens.get('color.surface', scheme)
-            for name in ('color.text', 'color.text-muted', 'color.link'):
+            for name, colour in palette.items():
                 with self.subTest(scheme=scheme, token=name):
-                    self.assertGreaterEqual(
-                        contrast_ratio(tokens.get(name, scheme), surface),
-                        4.5,
-                    )
+                    self.assertEqual(tokens.get(name, scheme), colour)
+
+    def test_text_colours_meet_wcag_aa_on_every_surface(self):
+        text = ['color.text', 'color.text-muted', 'color.link']
+        pairs = [
+            (name, f'color.{surface}') for name in text
+            for surface in ('surface', 'surface-raised', 'surface-sunken')
+        ]
+        pairs += [('color.action-text', 'color.action'),
+                  ('color.action-text', 'color.action-hover')]
+        pairs += [
+            (f'color.status-{status}-text', f'color.status-{status}-surface')
+            for status in ('success', 'warning', 'danger', 'info')
+        ]
+        self.assert_contrast(pairs, 4.5)
+
+    def test_edges_and_focus_stand_out_from_every_surface(self):
+        """WCAG 2.1 asks 3:1 of whatever marks out a control (4.17)."""
+        self.assert_contrast([
+            (name, f'color.{surface}')
+            for name in ('color.border-strong', 'color.focus')
+            for surface in ('surface', 'surface-raised', 'surface-sunken')
+        ], 3)
+
+    def assert_contrast(self, pairs, minimum):
+        for scheme in ('light', 'dark'):
+            for first, second in pairs:
+                with self.subTest(scheme=scheme, pair=(first, second)):
+                    self.assertGreaterEqual(contrast_ratio(
+                        tokens.get(first, scheme),
+                        tokens.get(second, scheme),
+                    ), minimum)
 
 
 def read_css(path):

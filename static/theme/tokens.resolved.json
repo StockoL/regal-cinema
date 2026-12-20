@@ -1,6 +1,6 @@
 {
   "$version": "2.5.1",
-  "$generated": "2026-11-04T11:31:06.070Z",
+  "$generated": "2026-12-20T18:09:41.304Z",
   "neutral.0": {
     "name": "--neutral-0",
     "tier": 1,
@@ -13,8 +13,8 @@
   "neutral.50": {
     "name": "--neutral-50",
     "tier": 1,
-    "light": "#f9f9ff",
-    "dark": "#f9f9ff",
+    "light": "#edfff8",
+    "dark": "#edfff8",
     "themed": false,
     "overridden": false,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
@@ -22,17 +22,17 @@
   "neutral.100": {
     "name": "--neutral-100",
     "tier": 1,
-    "light": "#f4f4fc",
-    "dark": "#f4f4fc",
+    "light": "#f5e9d4",
+    "dark": "#f5e9d4",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
   },
   "neutral.200": {
     "name": "--neutral-200",
     "tier": 1,
-    "light": "#e4e4eb",
-    "dark": "#e4e4eb",
+    "light": "#d2ebe2",
+    "dark": "#d2ebe2",
     "themed": false,
     "overridden": false,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
@@ -40,8 +40,8 @@
   "neutral.300": {
     "name": "--neutral-300",
     "tier": 1,
-    "light": "#d3d3db",
-    "dark": "#d3d3db",
+    "light": "#c1dbd2",
+    "dark": "#c1dbd2",
     "themed": false,
     "overridden": false,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
@@ -49,35 +49,35 @@
   "neutral.400": {
     "name": "--neutral-400",
     "tier": 1,
-    "light": "#a1a1a8",
-    "dark": "#a1a1a8",
+    "light": "#bbc6be",
+    "dark": "#bbc6be",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
   },
   "neutral.500": {
     "name": "--neutral-500",
     "tier": 1,
-    "light": "#74747a",
-    "dark": "#74747a",
+    "light": "#86a194",
+    "dark": "#86a194",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
   },
   "neutral.600": {
     "name": "--neutral-600",
     "tier": 1,
-    "light": "#525258",
-    "dark": "#525258",
+    "light": "#55766a",
+    "dark": "#55766a",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
   },
   "neutral.700": {
     "name": "--neutral-700",
     "tier": 1,
-    "light": "#3f3f45",
-    "dark": "#3f3f45",
+    "light": "#2f453e",
+    "dark": "#2f453e",
     "themed": false,
     "overridden": false,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
@@ -85,53 +85,53 @@
   "neutral.800": {
     "name": "--neutral-800",
     "tier": 1,
-    "light": "#26262b",
-    "dark": "#26262b",
+    "light": "#194037",
+    "dark": "#194037",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
   },
   "neutral.900": {
     "name": "--neutral-900",
     "tier": 1,
-    "light": "#18181d",
-    "dark": "#18181d",
+    "light": "#10342b",
+    "dark": "#10342b",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
   },
   "neutral.950": {
     "name": "--neutral-950",
     "tier": 1,
-    "light": "#07070b",
-    "dark": "#07070b",
+    "light": "#061f1a",
+    "dark": "#061f1a",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw grayscale ramp, derived from $palette.neutral. Never used directly by blocks."
   },
   "action.400": {
     "name": "--action-400",
     "tier": 1,
-    "light": "#c69b18",
-    "dark": "#c69b18",
+    "light": "#e5c38a",
+    "dark": "#e5c38a",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw action hue (500, a lighter 400 and a darker 600), derived from $palette.action."
   },
   "action.500": {
     "name": "--action-500",
     "tier": 1,
-    "light": "#906f00",
-    "dark": "#906f00",
+    "light": "#d3a15e",
+    "dark": "#d3a15e",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw action hue (500, a lighter 400 and a darker 600), derived from $palette.action."
   },
   "action.600": {
     "name": "--action-600",
     "tier": 1,
-    "light": "#674f00",
-    "dark": "#674f00",
+    "light": "#6a4d15",
+    "dark": "#6a4d15",
     "themed": false,
     "overridden": false,
     "purpose": "Raw action hue (500, a lighter 400 and a darker 600), derived from $palette.action."
@@ -139,26 +139,26 @@
   "accent.400": {
     "name": "--accent-400",
     "tier": 1,
-    "light": "#c69b18",
-    "dark": "#c69b18",
+    "light": "#e5c38a",
+    "dark": "#e5c38a",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw accent hue (500, a lighter 400 and a darker 600), derived from $palette.accent."
   },
   "accent.500": {
     "name": "--accent-500",
     "tier": 1,
-    "light": "#906f00",
-    "dark": "#906f00",
+    "light": "#a78b59",
+    "dark": "#a78b59",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw accent hue (500, a lighter 400 and a darker 600), derived from $palette.accent."
   },
   "accent.600": {
     "name": "--accent-600",
     "tier": 1,
-    "light": "#674f00",
-    "dark": "#674f00",
+    "light": "#6a4d15",
+    "dark": "#6a4d15",
     "themed": false,
     "overridden": false,
     "purpose": "Raw accent hue (500, a lighter 400 and a darker 600), derived from $palette.accent."
@@ -229,10 +229,10 @@
   "success.text-dark": {
     "name": "--success-text-dark",
     "tier": 1,
-    "light": "#9be39d",
-    "dark": "#9be39d",
+    "light": "#9cd7b4",
+    "dark": "#9cd7b4",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw success status colours for both schemes, derived from $palette.status.success."
   },
   "warning.base": {
@@ -301,10 +301,10 @@
   "warning.text-dark": {
     "name": "--warning-text-dark",
     "tier": 1,
-    "light": "#ffc075",
-    "dark": "#ffc075",
+    "light": "#f0c385",
+    "dark": "#f0c385",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw warning status colours for both schemes, derived from $palette.status.warning."
   },
   "danger.base": {
@@ -373,10 +373,10 @@
   "danger.text-dark": {
     "name": "--danger-text-dark",
     "tier": 1,
-    "light": "#ffbab3",
-    "dark": "#ffbab3",
+    "light": "#ffb4aa",
+    "dark": "#ffb4aa",
     "themed": false,
-    "overridden": false,
+    "overridden": true,
     "purpose": "Raw danger status colours for both schemes, derived from $palette.status.danger."
   },
   "info.base": {
@@ -751,8 +751,8 @@
   "shadow.color": {
     "name": "--shadow-color",
     "tier": 2,
-    "light": "0.2 0.03 286",
-    "dark": "0.05 0.03 286",
+    "light": "0.2 0.03 172",
+    "dark": "0.05 0.03 172",
     "themed": true,
     "overridden": false,
     "purpose": "Elevation, derived from $shape.shadow: layered shadows tinted with the neutral hue (shadow.color holds OKLCH components)."
@@ -760,8 +760,8 @@
   "shadow.raised": {
     "name": "--shadow-raised",
     "tier": 2,
-    "light": "0.22px 0.44px 0.89px -0.06px oklch(0.2 0.03 286 / 0.168), 0.89px 1.78px 3.56px -0.22px oklch(0.2 0.03 286 / 0.168), 2px 4px 8px -0.5px oklch(0.2 0.03 286 / 0.168)",
-    "dark": "0.22px 0.44px 0.89px -0.06px oklch(0.05 0.03 286 / 0.336), 0.89px 1.78px 3.56px -0.22px oklch(0.05 0.03 286 / 0.336), 2px 4px 8px -0.5px oklch(0.05 0.03 286 / 0.336)",
+    "light": "0.22px 0.44px 0.89px -0.06px oklch(0.2 0.03 172 / 0.168), 0.89px 1.78px 3.56px -0.22px oklch(0.2 0.03 172 / 0.168), 2px 4px 8px -0.5px oklch(0.2 0.03 172 / 0.168)",
+    "dark": "0.22px 0.44px 0.89px -0.06px oklch(0.05 0.03 172 / 0.336), 0.89px 1.78px 3.56px -0.22px oklch(0.05 0.03 172 / 0.336), 2px 4px 8px -0.5px oklch(0.05 0.03 172 / 0.336)",
     "themed": true,
     "overridden": false,
     "purpose": "Elevation, derived from $shape.shadow: layered shadows tinted with the neutral hue (shadow.color holds OKLCH components)."
@@ -769,8 +769,8 @@
   "shadow.floating": {
     "name": "--shadow-floating",
     "tier": 2,
-    "light": "0.44px 0.88px 1.75px -0.11px oklch(0.2 0.03 286 / 0.132), 1.75px 3.5px 7px -0.44px oklch(0.2 0.03 286 / 0.132), 3.94px 7.88px 15.75px -0.98px oklch(0.2 0.03 286 / 0.132), 7px 14px 28px -1.75px oklch(0.2 0.03 286 / 0.132)",
-    "dark": "0.44px 0.88px 1.75px -0.11px oklch(0.05 0.03 286 / 0.264), 1.75px 3.5px 7px -0.44px oklch(0.05 0.03 286 / 0.264), 3.94px 7.88px 15.75px -0.98px oklch(0.05 0.03 286 / 0.264), 7px 14px 28px -1.75px oklch(0.05 0.03 286 / 0.264)",
+    "light": "0.44px 0.88px 1.75px -0.11px oklch(0.2 0.03 172 / 0.132), 1.75px 3.5px 7px -0.44px oklch(0.2 0.03 172 / 0.132), 3.94px 7.88px 15.75px -0.98px oklch(0.2 0.03 172 / 0.132), 7px 14px 28px -1.75px oklch(0.2 0.03 172 / 0.132)",
+    "dark": "0.44px 0.88px 1.75px -0.11px oklch(0.05 0.03 172 / 0.264), 1.75px 3.5px 7px -0.44px oklch(0.05 0.03 172 / 0.264), 3.94px 7.88px 15.75px -0.98px oklch(0.05 0.03 172 / 0.264), 7px 14px 28px -1.75px oklch(0.05 0.03 172 / 0.264)",
     "themed": true,
     "overridden": false,
     "purpose": "Elevation, derived from $shape.shadow: layered shadows tinted with the neutral hue (shadow.color holds OKLCH components)."
@@ -778,8 +778,8 @@
   "shadow.overlay": {
     "name": "--shadow-overlay",
     "tier": 2,
-    "light": "0.72px 1.44px 2.88px -0.18px oklch(0.2 0.03 286 / 0.108), 2.88px 5.76px 11.52px -0.72px oklch(0.2 0.03 286 / 0.108), 6.48px 12.96px 25.92px -1.62px oklch(0.2 0.03 286 / 0.108), 11.52px 23.04px 46.08px -2.88px oklch(0.2 0.03 286 / 0.108), 18px 36px 72px -4.5px oklch(0.2 0.03 286 / 0.108)",
-    "dark": "0.72px 1.44px 2.88px -0.18px oklch(0.05 0.03 286 / 0.216), 2.88px 5.76px 11.52px -0.72px oklch(0.05 0.03 286 / 0.216), 6.48px 12.96px 25.92px -1.62px oklch(0.05 0.03 286 / 0.216), 11.52px 23.04px 46.08px -2.88px oklch(0.05 0.03 286 / 0.216), 18px 36px 72px -4.5px oklch(0.05 0.03 286 / 0.216)",
+    "light": "0.72px 1.44px 2.88px -0.18px oklch(0.2 0.03 172 / 0.108), 2.88px 5.76px 11.52px -0.72px oklch(0.2 0.03 172 / 0.108), 6.48px 12.96px 25.92px -1.62px oklch(0.2 0.03 172 / 0.108), 11.52px 23.04px 46.08px -2.88px oklch(0.2 0.03 172 / 0.108), 18px 36px 72px -4.5px oklch(0.2 0.03 172 / 0.108)",
+    "dark": "0.72px 1.44px 2.88px -0.18px oklch(0.05 0.03 172 / 0.216), 2.88px 5.76px 11.52px -0.72px oklch(0.05 0.03 172 / 0.216), 6.48px 12.96px 25.92px -1.62px oklch(0.05 0.03 172 / 0.216), 11.52px 23.04px 46.08px -2.88px oklch(0.05 0.03 172 / 0.216), 18px 36px 72px -4.5px oklch(0.05 0.03 172 / 0.216)",
     "themed": true,
     "overridden": false,
     "purpose": "Elevation, derived from $shape.shadow: layered shadows tinted with the neutral hue (shadow.color holds OKLCH components)."
@@ -787,8 +787,8 @@
   "color.surface": {
     "name": "--color-surface",
     "tier": 2,
-    "light": "#07070b",
-    "dark": "#07070b",
+    "light": "#061f1a",
+    "dark": "#061f1a",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -796,8 +796,8 @@
   "color.surface-raised": {
     "name": "--color-surface-raised",
     "tier": 2,
-    "light": "#18181d",
-    "dark": "#18181d",
+    "light": "#10342b",
+    "dark": "#10342b",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -805,8 +805,8 @@
   "color.surface-sunken": {
     "name": "--color-surface-sunken",
     "tier": 2,
-    "light": "#26262b",
-    "dark": "#26262b",
+    "light": "#194037",
+    "dark": "#194037",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -814,8 +814,8 @@
   "color.text": {
     "name": "--color-text",
     "tier": 2,
-    "light": "#f4f4fc",
-    "dark": "#f4f4fc",
+    "light": "#f5e9d4",
+    "dark": "#f5e9d4",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -823,8 +823,8 @@
   "color.text-muted": {
     "name": "--color-text-muted",
     "tier": 2,
-    "light": "#a1a1a8",
-    "dark": "#a1a1a8",
+    "light": "#bbc6be",
+    "dark": "#bbc6be",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -832,8 +832,8 @@
   "color.text-inverse": {
     "name": "--color-text-inverse",
     "tier": 2,
-    "light": "#07070b",
-    "dark": "#07070b",
+    "light": "#081013",
+    "dark": "#081013",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -841,8 +841,8 @@
   "color.border": {
     "name": "--color-border",
     "tier": 2,
-    "light": "#3f3f45",
-    "dark": "#3f3f45",
+    "light": "#55766a",
+    "dark": "#55766a",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -850,8 +850,8 @@
   "color.border-strong": {
     "name": "--color-border-strong",
     "tier": 2,
-    "light": "#525258",
-    "dark": "#525258",
+    "light": "#86a194",
+    "dark": "#86a194",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -859,8 +859,8 @@
   "color.link": {
     "name": "--color-link",
     "tier": 2,
-    "light": "#c69b18",
-    "dark": "#c69b18",
+    "light": "#e5c38a",
+    "dark": "#e5c38a",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -868,8 +868,8 @@
   "color.action": {
     "name": "--color-action",
     "tier": 2,
-    "light": "#c69b18",
-    "dark": "#c69b18",
+    "light": "#e5c38a",
+    "dark": "#e5c38a",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -877,8 +877,8 @@
   "color.action-hover": {
     "name": "--color-action-hover",
     "tier": 2,
-    "light": "#906f00",
-    "dark": "#906f00",
+    "light": "#d3a15e",
+    "dark": "#d3a15e",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -886,8 +886,8 @@
   "color.action-text": {
     "name": "--color-action-text",
     "tier": 2,
-    "light": "#07070b",
-    "dark": "#07070b",
+    "light": "#081013",
+    "dark": "#081013",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -895,8 +895,8 @@
   "color.accent": {
     "name": "--color-accent",
     "tier": 2,
-    "light": "#906f00",
-    "dark": "#906f00",
+    "light": "#a78b59",
+    "dark": "#a78b59",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -904,8 +904,8 @@
   "color.focus": {
     "name": "--color-focus",
     "tier": 2,
-    "light": "#c69b18",
-    "dark": "#c69b18",
+    "light": "#f4df9c",
+    "dark": "#f4df9c",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -949,8 +949,8 @@
   "color.status-success-text": {
     "name": "--color-status-success-text",
     "tier": 2,
-    "light": "#9be39d",
-    "dark": "#9be39d",
+    "light": "#9cd7b4",
+    "dark": "#9cd7b4",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -985,8 +985,8 @@
   "color.status-warning-text": {
     "name": "--color-status-warning-text",
     "tier": 2,
-    "light": "#ffc075",
-    "dark": "#ffc075",
+    "light": "#f0c385",
+    "dark": "#f0c385",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -1021,8 +1021,8 @@
   "color.status-danger-text": {
     "name": "--color-status-danger-text",
     "tier": 2,
-    "light": "#ffbab3",
-    "dark": "#ffbab3",
+    "light": "#ffb4aa",
+    "dark": "#ffb4aa",
     "themed": false,
     "overridden": false,
     "purpose": "Semantic colour roles. The only colour tokens blocks may use."
@@ -1345,8 +1345,8 @@
   "button.default-text": {
     "name": "--button-default-text",
     "tier": 2,
-    "light": "#f4f4fc",
-    "dark": "#f4f4fc",
+    "light": "#f5e9d4",
+    "dark": "#f5e9d4",
     "themed": false,
     "overridden": false,
     "purpose": "Style of a .button with no data-variant: outlined (transparent) or filled (action)."
@@ -1354,8 +1354,8 @@
   "button.default-border": {
     "name": "--button-default-border",
     "tier": 2,
-    "light": "#3f3f45",
-    "dark": "#3f3f45",
+    "light": "#86a194",
+    "dark": "#86a194",
     "themed": false,
     "overridden": false,
     "purpose": "Style of a .button with no data-variant: outlined (transparent) or filled (action)."
@@ -1363,8 +1363,8 @@
   "button.default-bg-hover": {
     "name": "--button-default-bg-hover",
     "tier": 2,
-    "light": "#26262b",
-    "dark": "#26262b",
+    "light": "#194037",
+    "dark": "#194037",
     "themed": false,
     "overridden": false,
     "purpose": "Style of a .button with no data-variant: outlined (transparent) or filled (action)."
@@ -1372,8 +1372,8 @@
   "button.default-border-hover": {
     "name": "--button-default-border-hover",
     "tier": 2,
-    "light": "#525258",
-    "dark": "#525258",
+    "light": "#bbc6be",
+    "dark": "#bbc6be",
     "themed": false,
     "overridden": false,
     "purpose": "Style of a .button with no data-variant: outlined (transparent) or filled (action)."

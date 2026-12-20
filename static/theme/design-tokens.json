@@ -34,16 +34,16 @@
   },
   "$palette": {
     "neutral": {
-      "hue": 286,
-      "chroma": 0.01
+      "hue": 172,
+      "chroma": 0.03
     },
     "action": {
-      "hue": 88,
-      "chroma": 0.14
+      "hue": 80,
+      "chroma": 0.08
     },
     "accent": {
-      "hue": 88,
-      "chroma": 0.14
+      "hue": 80,
+      "chroma": 0.08
     },
     "status": {
       "success": {
@@ -115,6 +115,32 @@
       "angle": "top-left"
     }
   },
+  "neutral": {
+    "100": "#f5e9d4",
+    "400": "#bbc6be",
+    "500": "#86a194",
+    "600": "#55766a",
+    "800": "#194037",
+    "900": "#10342b",
+    "950": "#061f1a"
+  },
+  "action": {
+    "400": "#e5c38a",
+    "500": "#d3a15e"
+  },
+  "accent": {
+    "400": "#e5c38a",
+    "500": "#a78b59"
+  },
+  "success": {
+    "text-dark": "#9cd7b4"
+  },
+  "warning": {
+    "text-dark": "#f0c385"
+  },
+  "danger": {
+    "text-dark": "#ffb4aa"
+  },
   "color": {
     "$purpose": "Semantic colour roles. The only colour tokens blocks may use.",
     "surface": {
@@ -138,23 +164,23 @@
       "dark": "{neutral.400}"
     },
     "text-inverse": {
-      "light": "{neutral.950}",
-      "dark": "{neutral.950}"
+      "light": "#081013",
+      "dark": "#081013"
     },
     "border": {
-      "light": "{neutral.700}",
-      "dark": "{neutral.700}"
-    },
-    "border-strong": {
       "light": "{neutral.600}",
       "dark": "{neutral.600}"
+    },
+    "border-strong": {
+      "light": "{neutral.500}",
+      "dark": "{neutral.500}"
     },
     "link": "{action.400}",
     "action": "{action.400}",
     "action-hover": "{action.500}",
-    "action-text": "{neutral.950}",
+    "action-text": "#081013",
     "accent": "{accent.500}",
-    "focus": "{action.400}",
+    "focus": "#f4df9c",
     "backdrop": "rgb(0 0 0 / 0.5)",
     "status-success": {
       "light": "{success.base-dark}",
@@ -310,9 +336,9 @@
     "$purpose": "Style of a .button with no data-variant: outlined (transparent) or filled (action).",
     "default-bg": "transparent",
     "default-text": "{color.text}",
-    "default-border": "{color.border}",
+    "default-border": "{color.border-strong}",
     "default-bg-hover": "{color.surface-sunken}",
-    "default-border-hover": "{color.border-strong}"
+    "default-border-hover": "{color.text-muted}"
   },
   "link": {
     "$purpose": "Decoration of unstyled anchors: underlined always, or only on hover.",
