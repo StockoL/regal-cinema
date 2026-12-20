@@ -33,3 +33,42 @@ class Product(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class OrderItem(models.Model):
+    """A line of food or drink on a booking, paid in the same Checkout
+    as the tickets (4.3). The price and VAT rate are copied from the
+    product when it's ordered, so a later price change never alters it.
+    Staff move it along the service list."""
+
+    class Status(models.TextChoices):
+        ORDERED = 'ordered', 'Ordered'
+        PREPARING = 'preparing', 'Preparing'
+        DELIVERED = 'delivered', 'Delivered'
+
+    booking = models.ForeignKey(
+        'bookings.Booking', on_delete=models.PROTECT,
+        related_name='order_items',
+    )
+    product = models.ForeignKey(
+        Product, on_delete=models.PROTECT, related_name='order_items',
+    )
+    quantity = models.PositiveSmallIntegerField()
+    unit_price_pence = models.PositiveIntegerField()
+    vat_rate_percent = models.PositiveSmallIntegerField(
+        validators=[MaxValueValidator(100)]
+    )
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.ORDERED,
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name='order_item_has_a_quantity',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.quantity} × {self.product}'
