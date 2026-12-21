@@ -684,7 +684,10 @@ def amend_booking(booking, choices, infants, session_key, user=None):
 def cancel_pending_booking(booking):
     """Let a pending booking's seats go at once rather than waiting for
     the holds to run out. Nothing was charged, so the booking is deleted
-    and its holds with it (4.2, 4.8 step 6)."""
+    and its holds and food with it. The food protects its booking, so
+    it goes first (4.2, 4.8 step 6, 4.21)."""
     if booking.status != booking.Status.PENDING:
         raise ValueError('Only a pending booking can be let go like this.')
-    booking.delete()
+    with transaction.atomic():
+        booking.order_items.all().delete()
+        booking.delete()

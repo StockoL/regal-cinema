@@ -20,6 +20,7 @@ from bookings.services import (
     start_payment,
 )
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from payments.fake import FakeProvider
 from screenings.models import (
     ScreeningClosedArea,
@@ -401,6 +402,19 @@ class CancelPendingBookingTests(TestCase):
         with self.assertRaises(ValueError):
             cancel_pending_booking(booking)
         self.assertTrue(Booking.objects.exists())
+
+    def test_a_pending_booking_with_food_goes_with_its_food(self):
+        """Nothing was paid, so the food goes too. Items protect their
+        booking, so they have to go first (4.21)."""
+        screening, _ = make_screening()
+        booking = Booking.objects.create(screening=screening)
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=booking, product=cola, quantity=1,
+                                 unit_price_pence=300, vat_rate_percent=20)
+        cancel_pending_booking(booking)
+        self.assertFalse(Booking.objects.exists())
+        self.assertFalse(OrderItem.objects.exists())
 
 
 class AmendBookingTests(TestCase):
