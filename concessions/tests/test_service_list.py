@@ -142,6 +142,27 @@ class OrderItemStatusTests(ServiceListSetUp):
         self.assertIn('FROM "bookings_booking"', locks[0])
         self.assertIn('FROM "concessions_orderitem"', locks[1])
 
+    def test_items_keep_their_order_when_one_moves_on(self):
+        """In the order they were ordered, which is the menu's, so a
+        list never jumps under staff as items change (4.3). The database
+        only promises an order when the query asks for one, so that's
+        checked too: without it this order is luck."""
+        self.assertTrue(self.booking.order_items.all().ordered)
+        beer = Product.objects.create(name='Craft beer', price_pence=550,
+                                      category='drink')
+        OrderItem.objects.create(booking=self.booking, product=beer,
+                                 quantity=1, unit_price_pence=550,
+                                 vat_rate_percent=20)
+        set_order_item_status(self.item, 'preparing', self.staff)
+        names = ['Cola', 'Craft beer']
+        self.assertEqual(
+            [i.product.name for i in self.booking.order_items.all()], names
+        )
+        seats, _ = service_list(self.screening)
+        self.assertEqual(
+            [i.product.name for i in seats[0].order_items.all()], names
+        )
+
     def test_food_on_a_booking_off_the_list_is_refused(self):
         """Only food on the service list can be served."""
         for status in (Booking.Status.PENDING, Booking.Status.CANCELLED,

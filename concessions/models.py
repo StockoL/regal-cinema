@@ -80,6 +80,9 @@ class OrderItem(models.Model):
                 name='order_item_has_a_quantity',
             ),
         ]
+        # The order they were ordered in, which is the menu's, so a
+        # list never jumps as items change (4.3).
+        ordering = ['id']
         # Food the venue has started on, preparing or delivered, is
         # only cancelled with a note from someone holding this (4.3).
         permissions = [
