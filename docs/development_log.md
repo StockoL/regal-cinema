@@ -474,6 +474,27 @@ Checks, on my own machine in Chromium, on a day with every time closed and a day
 
 The suite stands at 875 tests, all passing. What's still to do: applying the same finish to the other customer pages, then checking the live site, Safari, real phones, 200% zoom and large text.
 
+### 20 December 2026: carrying the refinement through the site
+
+With What's on approved, I took the same finish to the other customer pages: the film page, seats, tickets, checkout, confirmation, My bookings, the cancellation request, the account pages, privacy and the error pages. What changed and why is in [Carrying it through the site](design_process.md#carrying-it-through-the-site).
+
+<img src="screenshots/new-look/film-phone.png" alt="The film page before: an ivory heading with no rule, a bordered Rated chip and filled showing panels" width="260"> <img src="screenshots/refinement/film-phone.png" alt="The film page now: a champagne heading with the brass rule, the certificate mark, and dashed closed showings" width="260"> <img src="screenshots/refinement/confirmed-phone.png" alt="The confirmation now: a champagne heading with the brass rule above the reference and the seats" width="260">
+
+Every customer heading is now champagne with the brass rule, and a test reads each of the 23 templates to check that every main heading has it. The film page has the programme's certificate mark, and its closed showings are dashed like the closed times on What's on.
+
+<img src="screenshots/refinement/seats-desktop.png" alt="Choosing seats on a desktop: the film title in champagne with the brass rule, and the seat map in its lit panel">
+
+Two faults only showed on these pages. On a 320 pixel phone the film page's heading split "Featherstonehaugh" mid-word, because in Josefin capitals the word is 12.6 times the font size wide. Part of the reason was the rule: it kept its gap beside the heading even when the heading ran over several lines, taking 33 pixels from the column. The rule now moves underneath when it hasn't 3rem beside the heading, and a heading with a word of more than 12 letters steps down on a phone. Both have tests.
+
+<img src="screenshots/refinement/long-title-phone.png" alt="The long title on a phone with every word whole, and the rule underneath" width="260"> <img src="screenshots/refinement/login-phone.png" alt="Log in on a phone: the champagne heading with its rule beside it, and the form in a plain panel" width="260">
+
+Checks, in Chromium on my own machine, over 14 customer pages (logged out and logged in) at 320, 390, 768 and 1440 pixels:
+
+- axe (WCAG 2.0 and 2.1 A and AA, and best practice): no violations on any page at any width.
+- No sideways scrolling, except on the made-up address used to reach the not-found page. That was Django's own debugging page, which the local server shows instead of the site's, so it isn't the site's page.
+
+The suite stands at 886 tests, all passing. Still to do: the live site, Safari, real phones, 200% zoom and large text.
+
 ### To be completed during development
 
 </details>
