@@ -44,6 +44,7 @@ def queue_booking_confirmation(booking):
             'booking': booking,
             'seats': seats.order_by('-seat__area', 'seat__row_index',
                                     'seat__column_index'),
+            'food': booking.order_items.select_related('product'),
         },
         booking=booking,
     )

@@ -8,7 +8,10 @@ Show it at the door, or read it out at the box office.
 
 {% for sold in seats %}{{ sold.seat.label }}, {{ sold.ticket_type.name }}{% if sold.ticket_type.proof_reminder %}. {{ sold.ticket_type.proof_reminder }}{% endif %}
 {% endfor %}{% if booking.infant_count %}{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap
-{% endif %}{% if booking.amount_charged_pence is not None %}
+{% endif %}{% if food %}
+Food and drink, {{ booking.get_food_fulfilment_display|lower }}
+{% for item in food %}{{ item.quantity }} × {{ item.product.name }}
+{% endfor %}{% endif %}{% if booking.amount_charged_pence is not None %}
 Paid: {{ booking.amount_charged_pence|pounds }}
 {% endif %}
 Questions? Call the box office on 01632 960 123.
