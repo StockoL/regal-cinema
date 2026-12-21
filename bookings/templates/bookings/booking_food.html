@@ -12,11 +12,22 @@
       <span class="heading-rule__line" aria-hidden="true"></span>
     </div>
     <p>Optional. Order ahead for {{ booking.screening.film.title }}, paid with your tickets.</p>
-    <ul class="flow" role="list">
-      {% for product in products %}
-        <li class="card"><span>{{ product.name }}</span> <strong>{{ product.price_pence|pounds }}</strong></li>
-      {% endfor %}
-    </ul>
+    <form class="flow" method="post">
+      {% csrf_token %}
+      {% if error %}<div class="alert flow" data-status="danger" role="alert">{% include '_alert_status.html' with status='danger' %}<p>{{ error }}</p></div>{% endif %}
+      <div class="card booking-panel">
+        <ul class="booking-panel__lines flow" role="list">
+          {% for product in products %}
+            <li class="field">
+              <label class="label" for="quantity_{{ product.pk }}">{{ product.name }}</label>
+              <strong>{{ product.price_pence|pounds }}</strong>
+              <input class="input" type="number" id="quantity_{{ product.pk }}" name="quantity_{{ product.pk }}" min="0" max="{{ max_each }}" value="{{ chosen|get_item:product.pk|default:0 }}" inputmode="numeric">
+            </li>
+          {% endfor %}
+        </ul>
+      </div>
+      <button class="button booking-next" type="submit" data-variant="primary">Continue</button>
+    </form>
     <p><a class="button" href="{% url 'bookings:booking_checkout' booking.reference %}">Skip, no food</a></p>
   </div>
 </div>

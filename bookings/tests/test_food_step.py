@@ -40,6 +40,31 @@ class FoodStepTests(TestCase):
         self.assertContains(response, 'Change seats or tickets')
         self.assertContains(response, f'href="{seats}"')
 
+    def test_choosing_quantities_saves_them_and_goes_on(self):
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        response = self.client.post(self.url, {f'quantity_{cola.pk}': '2'})
+        self.assertRedirects(response, reverse(
+            'bookings:booking_checkout', args=[self.booking.reference]
+        ))
+        item = self.booking.order_items.get()
+        self.assertEqual((item.product, item.quantity), (cola, 2))
+        page = self.client.get(self.url)
+        self.assertContains(page, f'<label class="label" '
+                                  f'for="quantity_{cola.pk}">Cola</label>')
+        self.assertContains(page, 'value="2"')
+
+    def test_a_refused_order_says_why_and_keeps_what_was_typed(self):
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        for typed, reason in (('11', 'up to 10'), ('two', '0 to 10')):
+            response = self.client.post(
+                self.url, {f'quantity_{cola.pk}': typed}
+            )
+            self.assertContains(response, reason)
+            self.assertContains(response, f'value="{typed}"')
+        self.assertFalse(self.booking.order_items.exists())
+
     def test_nobody_else_can_see_the_step(self):
         self.client.logout()
         self.client.cookies.clear()

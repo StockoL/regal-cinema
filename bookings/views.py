@@ -8,7 +8,12 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from concessions.services import menu
+from concessions.services import (
+    MAX_EACH,
+    FoodOrderError,
+    menu,
+    set_food_order,
+)
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
@@ -235,13 +240,47 @@ def owned_pending_booking(request, reference):
     return booking
 
 
+def food_quantities(data):
+    """The quantity typed for each product, read from every quantity_
+    field sent, so an item that sold out meanwhile is named."""
+    quantities = {}
+    for name, value in data.items():
+        pk = name.removeprefix('quantity_')
+        if pk == name or not pk.isdecimal():
+            continue
+        value = value.strip() or '0'
+        if not value.isdecimal():
+            raise FoodOrderError(
+                f'Choose a number from 0 to {MAX_EACH} for each item.'
+            )
+        quantities[int(pk)] = int(value)
+    return quantities
+
+
 def booking_food(request, reference):
     """The optional food and drink step, between the tickets and the
-    order check (journey 3; 4.3)."""
+    order check (journey 3; 4.3). A plain form, so it works without
+    JavaScript."""
     booking = owned_pending_booking(request, reference)
+    chosen = dict(booking.order_items.values_list('product_id',
+                                                  'quantity'))
+    error = None
+    if request.method == 'POST':
+        try:
+            set_food_order(booking, food_quantities(request.POST))
+        except FoodOrderError as refused:
+            error = str(refused)
+            chosen = {product.pk: request.POST.get(
+                f'quantity_{product.pk}', '') for product in menu()}
+        else:
+            return redirect('bookings:booking_checkout',
+                            reference=booking.reference)
     return render(request, 'bookings/booking_food.html', {
         'booking': booking,
         'products': menu(),
+        'chosen': chosen,
+        'max_each': MAX_EACH,
+        'error': error,
     })
 
 
