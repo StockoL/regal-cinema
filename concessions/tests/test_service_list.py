@@ -1,3 +1,6 @@
+from datetime import timedelta
+from html import unescape
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
@@ -5,10 +8,11 @@ from django.urls import reverse
 
 from bookings.models import Booking, SeatBooking
 from bookings.tests.test_holds import make_screening
+from bookings.tests.test_views import text_of
 from concessions.models import OrderItem, Product
 from concessions.services import (OrderStatusRefused, service_list,
                                   set_order_item_status)
-from screenings.models import Seat, TicketType
+from screenings.models import Screening, Seat, TicketType
 from staff.models import AuditLogEntry
 
 User = get_user_model()
@@ -138,8 +142,8 @@ class OrderItemStatusTests(ServiceListSetUp):
         self.assertFalse(AuditLogEntry.objects.exists())
 
 
-class ServiceListPageTests(ServiceListSetUp):
-    """The service list as staff see it, one screening at a time."""
+class StaffSetUp(ServiceListSetUp):
+    """The same, with a Front of House member logged in."""
 
     def setUp(self):
         super().setUp()
@@ -149,6 +153,10 @@ class ServiceListPageTests(ServiceListSetUp):
                                               'a-long-pw-1', is_staff=True)
         self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
         self.client.force_login(self.staff)
+
+
+class ServiceListPageTests(StaffSetUp):
+    """The service list as staff see it, one screening at a time."""
 
     def test_the_address_is_under_staff_concessions(self):
         self.assertEqual(self.url, f'/staff/concessions/screenings/'
@@ -175,3 +183,70 @@ class ServiceListPageTests(ServiceListSetUp):
         response = self.client.get(self.url)
         self.assertContains(response, 'Nothing to take to the seats.')
         self.assertContains(response, 'Nothing to collect from the bar.')
+
+
+class ServiceListButtonsTests(StaffSetUp):
+    """The Ordered, Preparing and Delivered buttons on each item."""
+
+    def setUp(self):
+        super().setUp()
+        self.booking = self.book('RGL-AAAAA', Seat.Area.STALLS, row=0)
+        self.item = self.booking.order_items.get()
+        self.move_url = reverse('concessions_staff:set_item_status',
+                                args=[self.screening.pk, self.item.pk])
+
+    def words(self, response):
+        """The page as read, since a reference sits in its own span."""
+        return unescape(text_of(response.content.decode()))
+
+    def test_each_item_offers_every_status_with_its_own_pressed(self):
+        response = self.client.get(self.url)
+        for status, pressed in (('ordered', 'true'), ('preparing', 'false'),
+                                ('delivered', 'false')):
+            with self.subTest(status=status):
+                self.assertContains(
+                    response, f'name="status" value="{status}" '
+                              f'aria-pressed="{pressed}"')
+        self.assertContains(response, self.move_url)
+
+    def test_pressing_one_moves_the_item_and_returns_to_it(self):
+        response = self.client.post(self.move_url, {'status': 'preparing'})
+        self.assertRedirects(response, f'{self.url}#item-{self.item.pk}',
+                             fetch_redirect_response=False)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.status, OrderItem.Status.PREPARING)
+        self.assertEqual(AuditLogEntry.objects.get().actor, self.staff)
+        page = self.client.get(response.url)
+        self.assertIn('1 × Cola for RGL-AAAAA: Preparing.',
+                      self.words(page))
+
+    def test_a_refused_change_says_why(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            status=Booking.Status.CANCELLED
+        )
+        response = self.client.post(self.move_url, {'status': 'preparing'},
+                                    follow=True)
+        self.assertIn("RGL-AAAAA isn't on the service list any more, so "
+                      "its food can't be moved on.", self.words(response))
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.status, OrderItem.Status.ORDERED)
+
+    def test_it_only_takes_a_post(self):
+        self.assertEqual(self.client.get(self.move_url).status_code, 405)
+
+    def test_it_needs_serve_orders(self):
+        self.staff.groups.clear()
+        response = self.client.post(self.move_url, {'status': 'preparing'})
+        self.assertEqual(response.status_code, 403)
+
+    def test_an_item_from_another_screening_is_not_found(self):
+        other = Screening.objects.create(
+            film=self.screening.film, screen=self.screening.screen,
+            layout=self.screening.layout,
+            ticket_class=self.screening.ticket_class,
+            date_time=self.screening.date_time + timedelta(hours=3),
+        )
+        url = reverse('concessions_staff:set_item_status',
+                      args=[other.pk, self.item.pk])
+        response = self.client.post(url, {'status': 'preparing'})
+        self.assertEqual(response.status_code, 404)

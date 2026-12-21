@@ -1,9 +1,14 @@
-from django.shortcuts import get_object_or_404, render
+from django.contrib import messages
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from screenings.models import Screening
 from staff.views import staff_permission_required
 
-from .services import service_list
+from .models import OrderItem
+from .services import (SERVED, OrderStatusRefused, service_list,
+                       set_order_item_status)
 
 
 @staff_permission_required('concessions.serve_orders')
@@ -19,4 +24,32 @@ def service_list_page(request, pk):
         'screening': screening,
         'seat_deliveries': seats,
         'bar_collections': bar,
+        'statuses': OrderItem.Status.choices,
     })
+
+
+@require_POST
+@staff_permission_required('concessions.serve_orders')
+def set_item_status(request, pk, item_pk):
+    """Move one item on, then come back to it on the list (4.3)."""
+    item = get_object_or_404(
+        OrderItem.objects.select_related('booking', 'product'),
+        pk=item_pk, booking__screening_id=pk,
+    )
+    reference = item.booking.reference
+    try:
+        item = set_order_item_status(item, request.POST.get('status'),
+                                     request.user)
+    except OrderStatusRefused:
+        if item.booking.status not in SERVED:
+            messages.error(request, f"{reference} isn't on the service "
+                                    f"list any more, so its food can't "
+                                    f"be moved on.")
+        else:
+            messages.error(request, 'Choose Ordered, Preparing or '
+                                    'Delivered.')
+    else:
+        messages.success(request, f'{item} for {reference}: '
+                                  f'{item.get_status_display()}.')
+    url = reverse('concessions_staff:service_list', args=[pk])
+    return redirect(f'{url}#item-{item.pk}')

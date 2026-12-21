@@ -8,4 +8,6 @@ app_name = 'concessions_staff'
 urlpatterns = [
     path('screenings/<int:pk>/service/', staff_views.service_list_page,
          name='service_list'),
+    path('screenings/<int:pk>/service/items/<int:item_pk>/',
+         staff_views.set_item_status, name='set_item_status'),
 ]
