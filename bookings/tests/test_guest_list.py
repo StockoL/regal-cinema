@@ -209,6 +209,29 @@ class StaffScreeningsTests(GuestListSetUp):
         return reverse('bookings_staff:guest_list',
                        args=[self.screening.pk])
 
+    def url_for_service(self):
+        return reverse('concessions_staff:service_list',
+                       args=[self.screening.pk])
+
+    def test_each_screening_links_to_its_service_list(self):
+        """The bar's way into journey 3, "Service list"."""
+        response = self.client.get(self.screenings_url, {'date': self.day()})
+        self.assertContains(response, self.url_for_service())
+
+    def test_the_service_list_link_needs_serve_orders(self):
+        """A venue can take serve_orders away from someone who still
+        works the door (4.9)."""
+        group = Group.objects.create(name='Door only')
+        group.permissions.set(
+            Group.objects.get(name='FrontOfHouse').permissions
+            .exclude(codename='serve_orders')
+        )
+        self.staff.groups.set([group])
+        response = self.client.get(self.screenings_url, {'date': self.day()})
+        self.assertContains(response, self.url_for_guests())
+        self.assertNotContains(response, self.url_for_service())
+        self.assertNotContains(response, 'Service list')
+
     def test_another_day_leaves_them_out(self):
         response = self.client.get(self.screenings_url,
                                    {'date': '2027-01-01'})
