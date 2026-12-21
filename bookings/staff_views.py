@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from concessions.models import OrderItem
-from concessions.services import StartedFoodNeedsNote
+from concessions.services import STARTED, StartedFoodNeedsNote
 from payments.base import PaymentUnavailable
 from screenings.models import Screening
 from screenings.templatetags.screenings_extras import pounds
@@ -65,6 +65,9 @@ def cancellation_list(request):
             'booking__seats',
             queryset=SeatBooking.objects.select_related('seat',
                                                         'ticket_type'),
+        ), Prefetch(
+            'booking__order_items',
+            queryset=OrderItem.objects.select_related('product'),
         ))
         .order_by('requested_at')
     )
@@ -74,6 +77,11 @@ def cancellation_list(request):
         charged = cancellation.booking.amount_charged_pence
         cancellation.voucher_pence = (
             None if charged is None else max(charged - fee, 0)
+        )
+        # Food the venue has started on needs a Manager's note (4.3).
+        cancellation.food_started = any(
+            item.status in STARTED
+            for item in cancellation.booking.order_items.all()
         )
     recent = (
         AuditLogEntry.objects.filter(action_type__in=DECISIONS)
