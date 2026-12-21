@@ -193,6 +193,35 @@ class ServiceListPageTests(StaffSetUp):
         html = response.content.decode()
         self.assertLess(html.index('RGL-AAAAA'), html.index('RGL-BBBBB'))
 
+    def test_more_bookings_make_no_more_queries(self):
+        """The lists are asked for every 20 seconds during a screening,
+        so they must not query once per booking (4.33). Both start with
+        the session, the user, and their own and their group's
+        permissions. The page then reads the screening, its bookings,
+        their food with its products, their seats, the list's version
+        for the script, the menu's needs-attention count and the venue
+        settings for the footer: eleven. The lists alone read the
+        version for the ETag, then the same four: nine. Unchanged, they
+        stop after the version: five."""
+        self.book('RGL-AAAAA', Seat.Area.STALLS, row=0)
+        lists_url = reverse('concessions_staff:service_lists',
+                            args=[self.screening.pk])
+        self.client.get(self.url)
+        etag = self.client.get(lists_url)['ETag']
+        for more in (False, True):
+            if more:
+                self.book('RGL-AAAAB', Seat.Area.CIRCLE, row=0,
+                          fulfilment='bar')
+                self.book('RGL-AAAAC', Seat.Area.STALLS, row=1)
+                etag = self.client.get(lists_url)['ETag']
+            with self.subTest(more=more):
+                with self.assertNumQueries(11):
+                    self.client.get(self.url)
+                with self.assertNumQueries(9):
+                    self.client.get(lists_url)
+                with self.assertNumQueries(5):
+                    self.client.get(lists_url, HTTP_IF_NONE_MATCH=etag)
+
     def test_an_empty_list_says_so(self):
         response = self.client.get(self.url)
         self.assertContains(response, 'Nothing to take to the seats.')
