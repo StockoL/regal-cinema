@@ -340,6 +340,7 @@ class PageHeadingTests(TestCase):
     TEMPLATES = [
         'bookings/screening_seats.html',
         'bookings/screening_tickets.html',
+        'bookings/booking_food.html',
         'bookings/booking_checkout.html',
         'bookings/booking_confirming.html',
         'bookings/screening_cancelled.html',

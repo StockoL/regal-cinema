@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from concessions.services import menu
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
@@ -232,6 +233,16 @@ def owned_pending_booking(request, reference):
     if booking is None:
         raise Http404('No such booking.')
     return booking
+
+
+def booking_food(request, reference):
+    """The optional food and drink step, between the tickets and the
+    order check (journey 3; 4.3)."""
+    booking = owned_pending_booking(request, reference)
+    return render(request, 'bookings/booking_food.html', {
+        'booking': booking,
+        'products': menu(),
+    })
 
 
 def booking_checkout(request, reference):

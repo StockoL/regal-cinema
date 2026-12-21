@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Food and drink{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <div class="heading-rule">
+      <h1>Food and drink</h1>
+      <span class="heading-rule__line" aria-hidden="true"></span>
+    </div>
+    <p>Optional. Order ahead for {{ booking.screening.film.title }}, paid with your tickets.</p>
+    <ul class="flow" role="list">
+      {% for product in products %}
+        <li class="card"><span>{{ product.name }}</span> <strong>{{ product.price_pence|pounds }}</strong></li>
+      {% endfor %}
+    </ul>
+    <p><a class="button" href="{% url 'bookings:booking_checkout' booking.reference %}">Skip, no food</a></p>
+  </div>
+</div>
+{% endblock %}
