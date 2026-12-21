@@ -18,6 +18,17 @@ class ProductTests(TestCase):
         self.assertTrue(product.is_active)
         self.assertEqual(str(product), 'Classic popcorn')
 
+    def test_an_age_restricted_product_says_id_is_checked(self):
+        """Journey 3, "Age-restricted": the same words wherever the
+        item appears."""
+        beer = Product(name='Craft beer', price_pence=550,
+                       category=Product.Category.DRINK, min_age=18)
+        cola = Product(name='Cola', price_pence=300,
+                       category=Product.Category.DRINK)
+        self.assertEqual(beer.id_note,
+                         '18+, ID checked on delivery or collection')
+        self.assertEqual(cola.id_note, '')
+
     def test_a_vat_rate_over_100_is_refused(self):
         product = Product(name='Cola', price_pence=300,
                           category=Product.Category.DRINK,

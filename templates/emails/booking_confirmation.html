@@ -11,7 +11,7 @@
   </ul>
   {% if food %}<p>Food and drink, {{ booking.get_food_fulfilment_display|lower }}</p>
   <ul>
-    {% for item in food %}<li>{{ item.quantity }} × {{ item.product.name }}</li>
+    {% for item in food %}<li>{{ item.quantity }} × {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</li>
     {% endfor %}
   </ul>{% endif %}
   {% if booking.amount_charged_pence is not None %}<p>Paid: {{ booking.amount_charged_pence|pounds }}</p>{% endif %}

@@ -87,6 +87,25 @@ class FoodStepTests(TestCase):
         self.assertContains(self.client.get(checkout),
                             f'<a href="{self.url}">Change food and drink</a>')
 
+    def test_an_age_restricted_item_says_id_is_checked(self):
+        """Journey 3, "Age-restricted": on the menu and the order
+        check. The note describes the quantity, so the stepper's
+        button names stay short."""
+        beer = Product.objects.create(name='Craft beer', price_pence=550,
+                                      category='drink', min_age=18)
+        note = '18+, ID checked on delivery or collection'
+        html = self.client.get(self.url).content.decode()
+        self.assertIn(f'<p class="field__hint" id="note_{beer.pk}">{note}'
+                      f'</p>', html)
+        self.assertIn(f'aria-describedby="note_{beer.pk}"', html)
+        self.client.post(self.url, {f'quantity_{beer.pk}': '1',
+                                    'fulfilment': 'bar'})
+        html = self.client.get(reverse(
+            'bookings:booking_checkout', args=[self.booking.reference]
+        )).content.decode()
+        text = ' '.join(test_views.text_of(html).split())
+        self.assertIn(f'1 × Craft beer. {note} £5.50', text)
+
     def test_a_refused_order_says_why_and_keeps_what_was_typed(self):
         cola = Product.objects.create(name='Cola', price_pence=300,
                                       category='drink')
@@ -117,8 +136,8 @@ class FoodStepTests(TestCase):
         html = self.client.get(self.url).content.decode()
         self.assertRegex(html, (
             r'<li class="cluster" style="--cluster-justify: '
-            r'space-between;">\s*<label[^>]*>Cola</label>\s*'
-            r'<div class="cluster">\s*<strong>£3\.00</strong>\s*'
+            r'space-between;">\s*<div[^>]*>\s*<label[^>]*>Cola</label>\s*'
+            r'</div>\s*<div class="cluster">\s*<strong>£3\.00</strong>\s*'
             r'<div class="quantity-stepper"'
         ))
 

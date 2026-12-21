@@ -33,11 +33,14 @@
         <ul class="booking-panel__lines flow" role="list">
           {% for product in products %}
             <li class="cluster" style="--cluster-justify: space-between;">
-              <label class="label" for="quantity_{{ product.pk }}">{{ product.name }}</label>
+              <div class="flow" style="--flow-space: var(--space-3xs);">
+                <label class="label" for="quantity_{{ product.pk }}">{{ product.name }}</label>
+                {% if product.id_note %}<p class="field__hint" id="note_{{ product.pk }}">{{ product.id_note }}</p>{% endif %}
+              </div>
               <div class="cluster">
                 <strong>{{ product.price_pence|pounds }}</strong>
                 <div class="quantity-stepper" data-quantity-stepper>
-                  <input class="input" type="number" id="quantity_{{ product.pk }}" name="quantity_{{ product.pk }}" min="0" max="{{ max_each }}" value="{{ chosen|get_item:product.pk|default:0 }}" inputmode="numeric">
+                  <input class="input" type="number" id="quantity_{{ product.pk }}" name="quantity_{{ product.pk }}" min="0" max="{{ max_each }}" value="{{ chosen|get_item:product.pk|default:0 }}" inputmode="numeric"{% if product.id_note %} aria-describedby="note_{{ product.pk }}"{% endif %}>
                 </div>
               </div>
             </li>

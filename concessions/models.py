@@ -38,6 +38,13 @@ class Product(models.Model):
     def __str__(self):
         return self.name
 
+    @property
+    def id_note(self):
+        """Shown wherever an age-restricted item appears (4.3)."""
+        if self.min_age:
+            return f'{self.min_age}+, ID checked on delivery or collection'
+        return ''
+
 
 class OrderItem(models.Model):
     """A line of food or drink on a booking, paid in the same Checkout

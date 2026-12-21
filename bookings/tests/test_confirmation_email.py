@@ -67,6 +67,21 @@ class ConfirmationEmailTests(TestCase):
                 self.assertIn(words, sent.body)
                 self.assertIn(words, sent.alternatives[0][0])
 
+    def test_an_age_restricted_item_says_id_is_checked(self):
+        """Journey 3, "Age-restricted"."""
+        beer = Product.objects.create(name='Craft beer', price_pence=550,
+                                      category='drink', min_age=18)
+        OrderItem.objects.create(booking=self.booking, product=beer,
+                                 quantity=1, unit_price_pence=550,
+                                 vat_rate_percent=20)
+        self.booking.food_fulfilment = 'bar'
+        self.booking.save()
+        self.confirm()
+        words = '1 × Craft beer. 18+, ID checked on delivery or collection'
+        sent, = mail.outbox
+        self.assertIn(words, sent.body)
+        self.assertIn(words, sent.alternatives[0][0])
+
     def test_an_email_without_food_says_nothing_about_it(self):
         self.confirm()
         self.assertNotIn('Food and drink', mail.outbox[0].body)

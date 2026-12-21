@@ -19,7 +19,7 @@ in pence, and booking in the context.{% endcomment %}
     <li><span>Food and drink, {{ booking.get_food_fulfilment_display|lower }}</span></li>
     {% for item in food %}
       <li>
-        <span>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}</span>
+        <span>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</span>
         <span>{{ item.line_total_pence|pounds }}</span>
       </li>
     {% endfor %}
