@@ -6,7 +6,7 @@ convenience, and each page still checks the permission (4.9).{% endcomment %}
     <li><a href="{% url 'staff:home' %}"{% if current == 'staff:home' %} aria-current="page"{% endif %}>Staff home</a></li>
     {% if perms.bookings.view_bookings %}
       <li><a href="{% url 'bookings_staff:check_in' %}"{% if current == 'bookings_staff:check_in' %} aria-current="page"{% endif %}>Check-in</a></li>
-      <li><a href="{% url 'bookings_staff:screening_list' %}"{% if current == 'bookings_staff:screening_list' %} aria-current="page"{% elif current == 'bookings_staff:guest_list' %} aria-current="true"{% endif %}>Guest lists</a></li>
+      <li><a href="{% url 'bookings_staff:screening_list' %}"{% if current == 'bookings_staff:screening_list' %} aria-current="page"{% elif current == 'bookings_staff:guest_list' or current == 'concessions_staff:service_list' %} aria-current="true"{% endif %}>Guest lists</a></li>
       <li><a href="{% url 'accounts_staff:customer' %}"{% if current == 'accounts_staff:customer' %} aria-current="page"{% endif %}>Customers</a></li>
     {% endif %}
     {% if perms.concessions.serve_orders %}

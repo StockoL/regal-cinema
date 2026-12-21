@@ -3,6 +3,8 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 
+from bookings.tests.test_holds import make_screening
+
 User = get_user_model()
 
 
@@ -112,6 +114,19 @@ class StaffAreaTests(TestCase):
         url = reverse('concessions_staff:products')
         menu = self.menu('concessions_staff:products')
         self.assertIn(f'<a href="{url}" aria-current="page">', menu)
+
+    def test_a_screenings_lists_sit_under_guest_lists_in_the_menu(self):
+        """Both are reached from the screenings list."""
+        self.client.force_login(self.staff('FrontOfHouse'))
+        screening, _ = make_screening()
+        url = reverse('bookings_staff:screening_list')
+        for name in ('bookings_staff:guest_list',
+                     'concessions_staff:service_list'):
+            with self.subTest(page=name):
+                html = self.client.get(
+                    reverse(name, args=[screening.pk])
+                ).content.decode()
+                self.assertIn(f'<a href="{url}" aria-current="true">', html)
 
     def test_the_customer_menu_is_left_out(self):
         self.client.force_login(self.staff())
