@@ -25,3 +25,27 @@ body {
 main {
   flex-grow: 1;
 }
+
+/* The public pages are lit, not flat: lamplight from the top left over
+   green that darkens towards the edges (docs/ux_design.md, Atmosphere).
+   A phone gets a smaller pool of light to suit its screen. Staff pages
+   stay flat, and printing drops it (utilities/print.css). */
+:root:not([data-area="staff"]) {
+  background-color: var(--color-surface);
+}
+
+:root:not([data-area="staff"]) body {
+  background-image: var(--regal-page-fill-compact);
+}
+
+@media (min-width: 47.5rem) {
+  :root:not([data-area="staff"]) body {
+    background-image: var(--regal-page-fill);
+  }
+}
+
+@media (forced-colors: active) {
+  :root:not([data-area="staff"]) body {
+    background-image: none;
+  }
+}

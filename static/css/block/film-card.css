@@ -2,6 +2,8 @@
    a few films fit on the screen. With room for columns it goes on top. */
 .film-grid {
   --grid-min-item-size: 100%;
+
+  container: film-grid / inline-size;
 }
 
 .film-card {
@@ -16,20 +18,95 @@
 
 .film-card .poster {
   flex: none;
-  inline-size: clamp(4.5rem, 25vw, 6rem);
+  /* Narrower on the smallest phones, which leaves room for a long word
+     in a title to fit whole. */
+  inline-size: clamp(4.5rem, 30vw - 1.5rem, 6rem);
   align-self: flex-start;
+}
+
+/* With large text the poster grows with it, which would squeeze the
+   details until words split. Below 16rem, which a normal 320px phone
+   never is, the poster goes on top instead. */
+@container film-grid (width < 16rem) {
+  .film-card {
+    flex-direction: column;
+  }
+
+  .film-card .poster {
+    inline-size: min(100%, 12rem);
+  }
 }
 
 .film-card__details {
   --flow-space: var(--space-2xs);
 
   min-inline-size: 0;
+  /* A title breaks between words. Only a word too long for the card is
+     split, and never with a hyphen the title doesn't have. */
   overflow-wrap: break-word;
-  hyphens: auto;
+}
+
+/* The title in ivory at the design system's film-title size. The whole
+   card is the link, so it's the card that answers the pointer, with
+   the title turning gold and underlined. */
+.film-card h3 {
+  font-size: var(--heading-4);
+  line-height: 1.2;
+}
+
+/* The rating sits beside the title's first line. If the title's
+   longest word leaves no room for it, it moves under the title rather
+   than spill out of the card. */
+.film-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: first baseline;
+  justify-content: space-between;
+  gap: var(--space-3xs) var(--space-2xs);
+}
+
+.film-card__head > h3 {
+  flex: 1 1 min-content;
+}
+
+.film-card__meta {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
 }
 
 .film-card__link {
-  color: var(--color-link);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .film-card:hover {
+    border-color: var(--color-link);
+  }
+
+  .film-card:hover .film-card__link {
+    color: var(--color-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* The card is the link, so keyboard focus rings the whole card rather
+   than tracing a title over several lines. The title turns gold and
+   underlined, as under the pointer. Without :has() the ring stays on
+   the title. */
+@supports selector(:has(a)) {
+  .film-card:has(.film-card__link:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+  }
+
+  .film-card__link:focus-visible {
+    outline: none;
+    color: var(--color-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
 }
 
 /* The whole card opens the film's page, the poster included. */
@@ -47,6 +124,30 @@
 
   .film-card {
     flex-direction: column;
+  }
+
+  /* The cards in a row share its tracks, so the times start at the same
+     height across the row, however long a title is or however many
+     notes a time has. The title and running time stay together above
+     them. A browser without subgrid stacks them as above. */
+  @supports (grid-template-rows: subgrid) {
+    .film-card {
+      display: grid;
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+      row-gap: var(--space-xs);
+    }
+
+    .film-card__details {
+      grid-row: span 2;
+      display: grid;
+      grid-template-rows: subgrid;
+      row-gap: var(--space-xs);
+    }
+
+    .film-card__details > * {
+      margin-block: 0;
+    }
   }
 
   .film-card .poster {

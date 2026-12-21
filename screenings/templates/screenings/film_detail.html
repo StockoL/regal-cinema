@@ -6,9 +6,12 @@
 {% block description %}{{ film.title }} at Regal Cinema: showtimes and tickets.{% if film.synopsis %} {{ film.synopsis|truncatechars:100 }}{% endif %}{% endblock %}
 
 {% block content %}
-<article class="wrapper region flow">
+<article class="wrapper region flow film-page">
   <p><a href="{% url 'screenings:screening_list' %}?date={{ day|date:'Y-m-d' }}"><span aria-hidden="true">← </span>What's on</a></p>
-  <h1>{{ film.title }}</h1>
+  <div class="heading-rule">
+    <h1{% if film.title|has_long_word %} data-fit="long"{% endif %}>{{ film.title }}</h1>
+    <span class="heading-rule__line" aria-hidden="true"></span>
+  </div>
 
   <div class="film-page__intro">
     <div class="card film-page__poster" data-frame="stepped">
@@ -17,7 +20,7 @@
 
     <div class="film-page__facts flow">
       <ul class="cluster" role="list">
-        <li class="film-page__rating">{% if film.age_rating %}Rated {{ film.age_rating }}{% else %}Rating to be confirmed{% endif %}</li>
+        <li>{% if film.age_rating %}<span class="rating"><span class="visually-hidden">Rated </span>{{ film.age_rating }}</span>{% else %}Rating to be confirmed{% endif %}</li>
         <li>{{ film.duration_minutes|runtime }}</li>
       </ul>
       {% if film.content_advice %}<p>{{ film.content_advice }}</p>{% endif %}
@@ -41,13 +44,13 @@
   </div>
 
   <section class="film-page__showtimes flow" aria-labelledby="showtimes">
-    <h2 id="showtimes">Showtimes</h2>
+    <div class="heading-rule" data-variant="section"><h2 id="showtimes">Showtimes</h2><span class="heading-rule__line" aria-hidden="true"></span></div>
     {% include 'screenings/_day_strip.html' %}
     <h3>{{ day|date:"l j F" }}</h3>
     {% if screenings %}
       <ul class="film-page__showings grid" role="list">
         {% for screening in screenings %}
-          <li class="card showing">{% include 'screenings/_showing.html' %}</li>
+          <li class="card showing"{% if screening|why_not_online:venue %} data-state="closed"{% endif %}>{% include 'screenings/_showing.html' %}</li>
         {% endfor %}
       </ul>
     {% else %}

@@ -31,6 +31,8 @@
 .seat-map-frame {
   overflow-x: auto;
   padding-block: var(--space-3xs);
+  /* Scrolling to a focused seat stops short of the pinned row letter. */
+  scroll-padding-inline-start: calc(var(--seat-size) + var(--space-3xs));
 }
 
 /* One box as wide as the widest area. The screen stretches across it
@@ -92,13 +94,19 @@
 }
 
 /* A circle row's letter, in the first grid column. Hidden from screen
-   readers, since each seat's name already says its row. */
+   readers, since each seat's name already says its row. It pins to the
+   frame's edge, so a phone scrolled sideways still shows the row. */
 .seat-map__row {
   --row: auto;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
   display: grid;
   place-items: center;
   grid-row: var(--row);
   grid-column: 1;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
   color: var(--color-text-muted);
   font-size: var(--text-small);
   font-weight: var(--weight-medium);

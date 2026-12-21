@@ -1,0 +1,35 @@
+/* Regal's materials: the light and finish the approved designs give the
+   After Hours greens (docs/ux_design.md, Atmosphere). LooseLeaf's theme
+   holds the flat colours. These are the gradients built from them, for
+   the public pages only. Staff pages stay flat. Every stop keeps body
+   text, muted text and gold at 4.5:1 or more. */
+:root {
+  /* Lamplight from the top left over green darkening to the edges. */
+  --regal-page-fill:
+    radial-gradient(ellipse 66rem 41rem at 4% 0%, #214a38 0%, #14372a 33%, transparent 76%),
+    radial-gradient(ellipse 81rem 67rem at 94% 29%, #123c30 0%, transparent 72%),
+    linear-gradient(155deg, #0b2d23 0%, #08271f 38%, #061d17 74%, #041711 100%);
+  --regal-page-fill-compact:
+    radial-gradient(ellipse 37rem 35rem at 0 0, #214a38 0%, #14372a 35%, transparent 80%),
+    linear-gradient(160deg, #0b2d23, #061d17 80%);
+  /* Green at the top left, going to ink. */
+  --regal-masthead-fill:
+    radial-gradient(ellipse 31rem 11.5rem at 11% 0%, #203e32 0%, #0c211b 42%, transparent 100%),
+    linear-gradient(111deg, #071b17, #091512 60%, #080e10);
+  /* The foot of the page: ink with the faintest green. */
+  --regal-footer-fill: linear-gradient(160deg, #091f19, #080f12);
+  /* A raised panel, lit from its top left corner. */
+  --regal-panel-fill:
+    linear-gradient(151deg, #1d493c 0%, #12372e 34%, #0c2d26 77%, #092820 100%);
+  --regal-panel-highlight: inset 0 1px 0 rgb(228 197 139 / 0.2);
+  /* A small control on the page, such as a day to choose. */
+  --regal-control-fill: linear-gradient(155deg, #224c3f, #0e332a);
+  /* Warm champagne brass for rules: bright in the middle, gone at the
+     ends. The edge colour is the frames' champagne. */
+  --regal-brass-edge: #9d7e49;
+  /* Behind the uplit current link, so its gold stays readable wherever
+     the masthead's light falls (REGAL-17). */
+  --regal-uplight-backing: #091512;
+  --regal-brass-rule:
+    linear-gradient(90deg, transparent, rgb(234 199 140 / 0.65) 22%, rgb(251 231 181 / 0.85) 45%, #9f763f 71%, transparent);
+}

@@ -1,0 +1,86 @@
+/* A heading followed by a fine brass rule with a small diamond, from
+   the approved programme (docs/ux_design.md, Headings). The rule is
+   decoration only, so it never narrows the heading: with less than 3rem
+   to spare beside it, it moves to its own line underneath. The diamond
+   is an outline, so the page's light shows through it. */
+.heading-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3xs) var(--space-m);
+}
+
+.heading-rule > :first-child {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+.heading-rule__line {
+  --rule-diamond: 0.5rem;
+  --rule-gap: 0.4rem;
+
+  position: relative;
+  flex: 1 0 3rem;
+  max-inline-size: clamp(3rem, 18vw, 16rem);
+  block-size: calc(var(--rule-diamond) * 1.5);
+  overflow: hidden;
+  /* Two lines with a gap in the middle for the diamond. */
+  background-image: linear-gradient(
+    90deg,
+    #967546,
+    #f5dba3 calc(50% - var(--rule-diamond) - var(--rule-gap)),
+    transparent calc(50% - var(--rule-diamond) - var(--rule-gap))
+      calc(50% + var(--rule-diamond) + var(--rule-gap)),
+    #f5dba3 calc(50% + var(--rule-diamond) + var(--rule-gap)),
+    #967546
+  );
+  background-size: 100% 1px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.heading-rule__line::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: var(--rule-diamond);
+  block-size: var(--rule-diamond);
+  border: 1px solid #f5d9a3;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+/* A section's rule starts with the diamond and runs on to the end,
+   fading from brass into the green. Its heading is a step smaller than
+   LooseLeaf's h2, so it never competes with the page's own. */
+.heading-rule[data-variant="section"] {
+  column-gap: var(--space-2xs);
+}
+
+.heading-rule[data-variant="section"] > :first-child {
+  font-size: var(--heading-3);
+}
+
+.heading-rule[data-variant="section"] .heading-rule__line {
+  max-inline-size: none;
+  background-image: linear-gradient(
+    90deg,
+    transparent calc(var(--rule-diamond) * 1.5 + var(--rule-gap)),
+    rgb(215 183 132 / 0.8) calc(var(--rule-diamond) * 1.5 + var(--rule-gap)),
+    #a28859 16%,
+    #58776a 54%,
+    rgb(88 119 106 / 0.12)
+  );
+}
+
+.heading-rule[data-variant="section"] .heading-rule__line::after {
+  inset-inline-start: calc(var(--rule-diamond) * 0.75);
+  border-color: #f0d19c;
+}
+
+/* High-contrast mode and paper keep the words and lose the ornament. */
+@media print, (forced-colors: active) {
+  .heading-rule__line {
+    display: none;
+  }
+}

@@ -1,5 +1,6 @@
 /* A screening's time. Gold and outlined, it's a link to choose seats.
-   Plain, it can't be booked online, and it says why underneath. */
+   With a dashed edge and no fill, it can't be booked online, and it
+   says why underneath: information, not a button that won't work. */
 .showtime {
   position: relative;
   display: inline-flex;
@@ -9,9 +10,8 @@
   min-block-size: var(--target-min);
   min-inline-size: 4.5rem;
   padding: var(--space-3xs) var(--space-xs);
-  border: 1px solid transparent;
+  border: 1px dashed var(--color-border-strong);
   border-radius: var(--radius-control);
-  background-color: var(--color-surface);
   color: var(--color-text-muted);
   line-height: 1.3;
 }
@@ -27,15 +27,31 @@
 a.showtime {
   /* Above the film card's own link, which covers the whole card. */
   z-index: 1;
+  border-style: solid;
   border-color: var(--color-link);
+  background-color: var(--color-surface);
   color: var(--color-link);
   text-decoration: none;
 }
 
+/* Lit like the other controls on a public page, and polished brass
+   under the pointer, as in the approved programme. */
+:root:not([data-area="staff"]) a.showtime {
+  background-image: var(--regal-control-fill);
+  box-shadow: var(--regal-panel-highlight);
+}
+
 @media (hover: hover) {
   a.showtime:hover {
-    background-color: var(--color-surface-sunken);
-    text-decoration: underline;
+    background-image: var(--button-primary-fill);
+    color: var(--color-action-text);
+  }
+}
+
+@media (forced-colors: active) {
+  a.showtime,
+  a.showtime:hover {
+    background-image: none;
   }
 }
 

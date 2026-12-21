@@ -12,7 +12,10 @@ default.{% endcomment %}
 {% block content %}
 <div class="wrapper region">
   <div class="center flow">
-    <h1>Something went wrong</h1>
+    <div class="heading-rule">
+      <h1>Something went wrong</h1>
+      <span class="heading-rule__line" aria-hidden="true"></span>
+    </div>
     <p>Sorry, that's a problem at our end. Please try again in a few minutes, or book by calling the box office on <a href="tel:01632960123">01632 960 123</a>.</p>
     <p>If you were paying, check <a href="{% url 'bookings:booking_list' %}">My bookings</a> before paying again.</p>
   </div>

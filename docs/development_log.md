@@ -444,6 +444,77 @@ My first runs in Firefox and WebKit gave me a scare: WebKit seemed to stop after
 
 These were run on my own machine, so the live site still needs checking once this is deployed, along with Safari itself, real phones, 200% zoom and large text. The suite stands at 850 tests, all passing.
 
+### 20 December 2026: refining the finish on What's on
+
+Seen beside the approved mock-up, the new look was closer to LooseLeaf's dark theme in Regal's colours than to a picture house after dark. I refined it, starting with What's on, and only once that was right would the rest of the site follow. The decisions and the reasons for them are in [Refining the finish](design_process.md#refining-the-finish) and [Placing the insignia](design_process.md#placing-the-insignia). Nothing about booking changed.
+
+<img src="screenshots/new-look/whats-on-desktop.png" alt="What's on before: a flat green page, a tall black header with the full logo, underlined gold titles and filled time buttons" width="400"> <img src="screenshots/refinement/whats-on-desktop.png" alt="What's on after: lamplight over the green, the insignia in a shorter header edged in brass, a champagne heading with a brass rule, and lit cards with ivory titles and rating marks" width="400">
+
+The page is now lit, with the header in green going to ink, brass rules under the two headings and lit film cards. The materials are tokens in one file, [`material.css`](../static/css/global/material.css), and the rules are a Regal block, [`heading-rule.css`](../static/css/block/heading-rule.css), so the other pages can use them unchanged. Staff pages are untouched.
+
+<img src="screenshots/refinement/whats-on-phone.png" alt="What's on on a phone: the name in the header, a champagne heading with a short brass rule, the days in one row, and film cards with the rating beside each title and dashed closed times" width="300"> <img src="screenshots/refinement/bookable-phone.png" alt="Tomorrow on a phone: lit time buttons that can be booked, two of them marked Audio described" width="300">
+
+The film cards had to hold up with real data, so I tested them with a film whose title runs to four lines on a phone ("The Extraordinarily Long Misadventures of Christopher Featherstonehaugh"), with no poster, two times and several notes on each time. On a 320 pixel phone the last word split in half at first, because it was 150 pixels wide in a 144 pixel column. Making the poster a little narrower there gave the column 152 pixels. On wider screens the times line up across each row, so a long title in one card doesn't leave the others' times at a different height.
+
+For the header I compared four arrangements and put the full insignia back on What's on at 240 pixels, which makes the header 175 pixels rather than the original 246. I also added three made-up menu links at 1024 and 768 pixels to check there was room for the links still to come. The whole menu dropped under the insignia, adding 70 pixels, so it now wraps its own links beside it.
+
+<img src="screenshots/refinement/bookable-desktop.png" alt="Tomorrow on a desktop: the insignia header, and three lit film cards with bookable times in solid outlines">
+
+Reviewing the page then found five smaller things, each now fixed with its own test: the current menu link's dark backing showed as a box on a phone, keyboard focus traced a long title line by line, the chosen day looked like any other in high-contrast mode, the space under the phone header was too large, and the brass logo was faint in a light high-contrast theme.
+
+<img src="screenshots/refinement/focus-phone.png" alt="Keyboard focus on a phone: one ring round the whole film card, with its title gold and underlined" width="260"> <img src="screenshots/refinement/high-contrast-light-phone.png" alt="A light high-contrast theme: the name in black and the chosen day in the selection colour" width="260"> <img src="screenshots/refinement/high-contrast-dark-phone.png" alt="A dark high-contrast theme: the brass name on black and the chosen day in the selection colour" width="260">
+
+Checks, on my own machine in Chromium, on a day with every time closed and a day with times to book:
+
+- axe (WCAG 2.0 and 2.1 A and AA, and best practice) at 320, 390, 768, 1024, 1280 and 1440 pixels: no violations.
+- No sideways scrolling at any of those widths.
+- High-contrast mode, dark and light: the gradients and ornament go, and the underline, outlines, chosen day and logo stay clear.
+- Keyboard: every card, time and day can be reached, and focus is visible on each.
+- Contrast: tests check every colour in every gradient against the text, and the current menu link's gold at every point of its light. The lowest is 4.69:1.
+
+The suite stands at 875 tests, all passing. What's still to do: applying the same finish to the other customer pages, then checking the live site, Safari, real phones, 200% zoom and large text.
+
+### 20 December 2026: carrying the refinement through the site
+
+With What's on approved, I took the same finish to the other customer pages: the film page, seats, tickets, checkout, confirmation, My bookings, the cancellation request, the account pages, privacy and the error pages. What changed and why is in [Carrying it through the site](design_process.md#carrying-it-through-the-site).
+
+<img src="screenshots/new-look/film-phone.png" alt="The film page before: an ivory heading with no rule, a bordered Rated PG chip, and a bookable showing with its Choose seats button" width="260"> <img src="screenshots/refinement/film-phone.png" alt="The film page now: a champagne heading with the brass rule, the certificate mark, and dashed closed showings" width="260"> <img src="screenshots/refinement/confirmed-phone.png" alt="The confirmation now: a champagne heading with the brass rule above the reference and the seats" width="260">
+
+Every customer heading is now champagne with the brass rule, and a test reads each of the 19 templates to check that every main heading has it. The film page has the programme's certificate mark, and its closed showings are dashed like the closed times on What's on.
+
+<img src="screenshots/refinement/seats-desktop.png" alt="Choosing seats on a desktop: the film title in champagne with the brass rule, and the seat map in its lit panel">
+
+Two faults only showed on these pages. On a 320 pixel phone the film page's heading split "Featherstonehaugh" mid-word, because in Josefin capitals the word is 12.6 times the font size wide. Part of the reason was the rule: it kept its gap beside the heading even when the heading ran over several lines, taking 33 pixels from the column. The rule now moves underneath when it hasn't 3rem beside the heading, and a heading with a word of more than 12 letters steps down on a phone. Both have tests.
+
+<img src="screenshots/refinement/long-title-phone.png" alt="The long title on a phone with every word whole, and the rule underneath" width="260"> <img src="screenshots/refinement/login-phone.png" alt="Log in on a phone: the champagne heading with its rule beside it, and the form in a plain panel" width="260">
+
+Checks, in Chromium on my own machine, over 14 customer pages (logged out and logged in) at 320, 390, 768 and 1440 pixels:
+
+- axe (WCAG 2.0 and 2.1 A and AA, and best practice): no violations on any page at any width.
+- No sideways scrolling, except on the made-up address used to reach the not-found page. That was Django's own debugging page, which the local server shows instead of the site's, so it isn't the site's page.
+
+The suite stands at 886 tests, all passing. Still to do: the live site, Safari, real phones, 200% zoom and large text.
+
+### 21 December 2026: zoom, large text, the seat map and the error pages
+
+Before merging the refinement I checked the things the earlier runs hadn't: 200% zoom, larger text, narrow screens, the seat map on a phone, and the error pages as the live site would serve them. All of it was in Chromium on my own machine.
+
+I checked eleven pages (What's on today and tomorrow, the long-titled film, an ordinary film, log in, register, seats, tickets, checkout, My bookings and a cancellation request) four ways: 200% browser zoom on a 1280 pixel window, text at twice its size on a desktop and on a 390 pixel phone, and a 320 pixel window. There was no sideways scrolling in any of them once two faults were fixed. With twice the text on a phone, the film cards on What's on and the poster on the film page took so much room that the details were squeezed and the page ran 42 to 46 pixels too wide. Both now stack the poster above the details when there is less than 16rem for them, which only happens with enlarged text, since an ordinary 320 pixel phone gives 17rem. Each has a test.
+
+The step-down for headings with a very long word had to leave enlarged text alone. With page zoom the long title is the same size as any other heading. With twice the text on a phone it grows from 25 to 40 pixels, so it still gets bigger, only less than an ordinary heading, which goes from 30 to 56. On a desktop it doesn't apply at all. At twice the text on a phone, some ordinary headings in capitals also break inside a word ("bookings", "cancellation"). The browser hyphenates them and nothing is cut off, so I've left that as it is: a heading 56 pixels high on a 390 pixel screen has nowhere else to go.
+
+For the seat map I used Chromium's phone emulation, with touch, at 390 pixels. The room is 1003 pixels wide in a 297 pixel frame, so it scrolls sideways and opens centred on the screen. Tapping a seat chooses it, every seat is at least 28 by 28 pixels, and each seat's name gives its area and row ("Circle, row B, seat 22, available"). With a keyboard, the map is seven Tab presses in, the arrow keys move between seats, Space chooses one, focus is always visible and the focused seat stays in view, and Tab leaves to Continue.
+
+One fault: the circle's row letters sat in the first column, so they scrolled out of view and none showed in the opening view. They now pin to the edge of the frame, and a focused seat stops short of the letter rather than sliding under it. On the same phone all five letters are now in view at either end, and the first seat of each row clears its letter.
+
+<img src="screenshots/refinement/seats-phone-start.png" alt="The seat map on a phone as it opens, centred, with the circle's row letters A to E pinned at the left edge" width="300"> <img src="screenshots/refinement/seats-phone-scrolled.png" alt="The same seat map scrolled to the right-hand end, with the row letters still pinned at the left edge" width="300">
+
+For the error pages I ran the site with the production settings and debugging off, with the static files collected as they are on Render. The not-found page returned 404, a page that fails returned 500 (I added an address that raises an error, only for this check), and the eleventh log-in attempt returned 429. Each was the site's own page, with its styles, the champagne heading and the lit background, axe found nothing, and there was no sideways scrolling at 1440, 390 and 320 pixels (the 429 page at 1440 only). The 500 page has no menu or footer on purpose, since it has to work when the database doesn't.
+
+One of my own scripts misled me here. The 429 check used up the log-in limit, and the limit is kept in the database, so the next run's account pages were really the log-in page. I cleared the limit and the script now stops if logging in fails.
+
+Still not checked, and not claimed: Safari itself (WebKit was only checked at the earlier stage), real phones and tablets, the live site on Render, a browser's own text size setting (I enlarged the text from the page instead), and Windows contrast themes on real hardware rather than emulated. The suite stands at 889 tests, all passing.
+
 ### To be completed during development
 
 </details>

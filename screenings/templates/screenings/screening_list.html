@@ -5,11 +5,17 @@
 
 {% block content %}
 <div class="wrapper region flow">
-  <h1>What's on</h1>
+  <div class="heading-rule">
+    <h1>What's on</h1>
+    <span class="heading-rule__line" aria-hidden="true"></span>
+  </div>
 
   {% include 'screenings/_day_strip.html' %}
 
-  <h2>{{ day|date:"l j F" }}</h2>
+  <div class="heading-rule" data-variant="section">
+    <h2>{{ day|date:"l j F" }}</h2>
+    <span class="heading-rule__line" aria-hidden="true"></span>
+  </div>
 
   {% if listings %}
     <ul class="grid film-grid" role="list">
@@ -17,11 +23,13 @@
         <li class="card film-card" data-frame="stepped">
           {% include 'screenings/_poster.html' with position=forloop.counter %}
           <div class="film-card__details flow">
-            <h3>
-              <a class="film-card__link" href="{% url 'screenings:film_detail' film.slug %}?date={{ day.isoformat }}">{{ film.title }}</a>
-              {% if film.age_rating %}<span class="badge">{{ film.age_rating }}</span>{% endif %}
-            </h3>
-            <p>{{ film.duration_minutes|runtime }}</p>
+            <div class="flow">
+              <div class="film-card__head">
+                <h3><a class="film-card__link" href="{% url 'screenings:film_detail' film.slug %}?date={{ day.isoformat }}">{{ film.title }}</a></h3>
+                {% if film.age_rating %}<span class="rating"><span class="visually-hidden">Rated </span>{{ film.age_rating }}</span>{% endif %}
+              </div>
+              <p class="film-card__meta">{{ film.duration_minutes|runtime }}</p>
+            </div>
             <ul class="cluster showtimes" role="list" aria-label="Times">
               {% for screening in screenings %}
                 <li>{% include 'screenings/_showtime.html' %}</li>

@@ -5,6 +5,19 @@
   font-size: var(--text-small);
 }
 
+/* On the public pages it closes the page as the masthead opens it: ink,
+   under a champagne rule. */
+:root:not([data-area="staff"]) .site-footer {
+  border-block-start-color: var(--color-accent);
+  background-image: var(--regal-footer-fill);
+}
+
+@media (forced-colors: active) {
+  :root:not([data-area="staff"]) .site-footer {
+    background-image: none;
+  }
+}
+
 /* Hours or an address can run to several lines, so they line up by the
    first. */
 .site-footer__details {

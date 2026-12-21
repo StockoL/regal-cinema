@@ -1,10 +1,27 @@
 /* A film's own page. The poster sits beside the facts at every width. On
    a phone the synopsis runs full width underneath, and with more room it
    moves up beside the poster too. */
+.film-page {
+  container: film-page / inline-size;
+}
+
 .film-page__intro {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-s);
+}
+
+/* With large text the poster grows with it and would squeeze the facts
+   beside it. Below 16rem, which a normal 320px phone never is, the
+   poster goes on top. */
+@container film-page (width < 16rem) {
+  .film-page__intro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .film-page__poster {
+    inline-size: min(100%, 12rem);
+  }
 }
 
 .film-page__poster {
@@ -44,13 +61,6 @@
   }
 }
 
-.film-page__rating {
-  padding: var(--space-3xs) var(--space-2xs);
-  border: 1px solid var(--color-link);
-  border-radius: var(--radius-surface);
-  font-weight: var(--weight-medium);
-}
-
 .film-page__notes {
   color: var(--color-text-muted);
 }
@@ -81,6 +91,15 @@
   justify-content: space-between;
   gap: var(--space-2xs) var(--space-s);
   padding: var(--space-xs) var(--space-s);
+}
+
+/* One that can't be booked online is set apart as on What's on: a
+   dashed edge and no fill, as well as its words. */
+.showing[data-state="closed"] {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+  background-color: transparent;
+  box-shadow: none;
 }
 
 .showing__details {

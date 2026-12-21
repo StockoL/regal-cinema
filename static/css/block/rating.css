@@ -1,0 +1,16 @@
+/* A film's age rating, as a small square outline in the way
+   certificates are printed, rather than a filled pill. "Rated" is in
+   the markup for screen readers. */
+.rating {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 2.4em;
+  padding: 0.15em 0.35em;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+}

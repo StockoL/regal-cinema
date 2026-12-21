@@ -7,7 +7,10 @@
 <div class="wrapper region">
   <div class="center flow">
     <p><a href="{% url 'bookings:screening_seats' screening.pk %}"><span aria-hidden="true">← </span>Change seats</a></p>
-    <h1>Choose tickets</h1>
+    <div class="heading-rule">
+      <h1>Choose tickets</h1>
+      <span class="heading-rule__line" aria-hidden="true"></span>
+    </div>
     <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}</p>
     <form class="flow" method="post">
       {% csrf_token %}

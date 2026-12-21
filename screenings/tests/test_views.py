@@ -55,6 +55,21 @@ class WhatsOnPageTests(TestCase):
     def test_exactly_one_h1(self):
         self.assertEqual(self.response.content.decode().count('<h1'), 1)
 
+    def test_the_heading_has_a_brass_rule_screen_readers_skip(self):
+        """The rule is decoration (docs/ux_design.md, Geometry)."""
+        self.assertInHTML(
+            '<div class="heading-rule"><h1>What&#x27;s on</h1>'
+            '<span class="heading-rule__line" aria-hidden="true"></span>'
+            '</div>',
+            self.response.content.decode(),
+        )
+
+    def test_the_day_heading_has_a_section_rule(self):
+        self.assertContains(
+            self.response,
+            '<div class="heading-rule" data-variant="section">',
+        )
+
     def test_header_is_a_looseleaf_navbar(self):
         """Its links wrap on a phone instead of hiding behind a button
         (docs/ux_design.md, Skeleton)."""
@@ -65,13 +80,45 @@ class WhatsOnPageTests(TestCase):
     def test_the_logo_links_home_and_says_so(self):
         self.assertContains(self.response, 'alt="Regal Cinema, home"')
 
-    def test_the_header_uses_the_lockup_on_every_page(self):
-        """The full emblem made the header a third of a laptop screen,
-        so What's on has the same header as every other page."""
+    def test_whats_on_carries_the_full_insignia_where_there_is_room(self):
+        """The insignia at 240px keeps the header near 170px, where at
+        320px it took a third of a laptop screen (docs/ux_design.md)."""
+        self.assertContains(
+            self.response,
+            'class="navbar__brand site-logo" data-variant="insignia"',
+        )
+        self.assertContains(self.response, 'img/brand/insignia.svg')
+        self.assertNotContains(self.response, 'img/brand/lockup.svg')
+
+    def test_other_pages_keep_the_lockup(self):
+        login = self.client.get(reverse('accounts:login'))
+        self.assertNotContains(login, 'img/brand/insignia.svg')
+        self.assertNotContains(login, 'data-variant="insignia"')
+        self.assertContains(login, 'img/brand/lockup.svg')
+
+    def test_phones_get_the_wordmark_on_every_page(self):
         login = self.client.get(reverse('accounts:login'))
         for page in (self.response, login):
-            self.assertNotContains(page, 'img/brand/insignia.svg')
-            self.assertContains(page, 'img/brand/lockup.svg')
+            self.assertContains(
+                page, '<img src="/static/img/brand/wordmark.svg"'
+            )
+
+    def test_light_high_contrast_themes_get_the_black_marks(self):
+        """Brass is too faint on a white high-contrast background, so
+        the approved black drawings take its place there."""
+        light = '(forced-colors: active) and (prefers-color-scheme: light)'
+        self.assertContains(self.response, (
+            f'<source media="{light} and (min-width: 47.5rem)" '
+            'srcset="/static/img/brand/insignia-black.svg"'
+        ))
+        self.assertContains(self.response, (
+            f'<source media="{light}" '
+            'srcset="/static/img/brand/wordmark-black.svg"'
+        ))
+        login = self.client.get(reverse('accounts:login'))
+        self.assertContains(
+            login, 'srcset="/static/img/brand/lockup-black.svg"'
+        )
 
     def test_current_page_is_marked_in_the_nav(self):
         self.assertContains(
@@ -152,6 +199,16 @@ class WhatsOnByDateTests(TestCase):
         response = self.get(tomorrow)
         self.assertContains(response, 'Paddington')
         self.assertNotContains(response, 'Nosferatu')
+
+    def test_each_film_says_its_rating(self):
+        """Beside the title, read out as "Rated 15"."""
+        self.schedule(self.nosferatu, self.today, 20)
+        self.assertContains(
+            self.get(),
+            '<span class="rating"><span class="visually-hidden">Rated '
+            '</span>15</span>',
+            html=True,
+        )
 
     def test_screenings_are_grouped_under_their_film(self):
         self.schedule(self.nosferatu, self.today, 14)

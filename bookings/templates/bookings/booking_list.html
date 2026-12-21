@@ -5,9 +5,12 @@
 {% block content %}
 <div class="wrapper region">
   <div class="center flow">
-    <h1>My bookings</h1>
+    <div class="heading-rule">
+      <h1>My bookings</h1>
+      <span class="heading-rule__line" aria-hidden="true"></span>
+    </div>
     {% if upcoming or past %}
-      <h2>Upcoming</h2>
+      <div class="heading-rule" data-variant="section"><h2>Upcoming</h2><span class="heading-rule__line" aria-hidden="true"></span></div>
       {% if upcoming %}
         <ul class="flow" role="list">
           {% for booking in upcoming %}{% include 'bookings/_booking_card.html' with offer_cancel=True %}{% endfor %}
@@ -16,7 +19,7 @@
         <p>Nothing coming up. <a href="{% url 'screenings:screening_list' %}">See what's on</a></p>
       {% endif %}
       {% if past %}
-        <h2>Past</h2>
+        <div class="heading-rule" data-variant="section"><h2>Past</h2><span class="heading-rule__line" aria-hidden="true"></span></div>
         <ul class="flow" role="list">
           {% for booking in past %}{% include 'bookings/_booking_card.html' with over=True offer_cancel=True %}{% endfor %}
         </ul>
@@ -24,7 +27,7 @@
     {% else %}
       <p>You haven't booked anything yet. <a href="{% url 'screenings:screening_list' %}">See what's on</a></p>
     {% endif %}
-    <h2>Your account</h2>
+    <div class="heading-rule" data-variant="section"><h2>Your account</h2><span class="heading-rule__line" aria-hidden="true"></span></div>
     <ul class="flow" role="list">
       <li><a href="{% url 'accounts:my_data' %}">Download my data</a>, everything the site holds about you, as a file</li>
       {% if not user.is_staff %}<li><a href="{% url 'accounts:delete_account' %}">Delete my account</a></li>{% endif %}

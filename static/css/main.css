@@ -5,9 +5,11 @@
    is set by the layer, not by specificity. */
 @import url("global/page.css") layer(global);
 @import url("global/type.css") layer(global);
+@import url("global/material.css") layer(global);
 @import url("global/lists.css") layer(global);
 @import url("global/staff.css") layer(global);
 @import url("composition/center.css") layer(compositions);
+@import url("composition/region.css") layer(compositions);
 @import url("block/account-panel.css") layer(blocks);
 @import url("block/alert.css") layer(blocks);
 @import url("block/booking.css") layer(blocks);
@@ -16,8 +18,10 @@
 @import url("block/film-card.css") layer(blocks);
 @import url("block/film-page.css") layer(blocks);
 @import url("block/frame-stepped.css") layer(blocks);
+@import url("block/heading-rule.css") layer(blocks);
 @import url("block/masthead.css") layer(blocks);
 @import url("block/poster.css") layer(blocks);
+@import url("block/rating.css") layer(blocks);
 @import url("block/seat-map.css") layer(blocks);
 @import url("block/showtime.css") layer(blocks);
 @import url("block/site-footer.css") layer(blocks);

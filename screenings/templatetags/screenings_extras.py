@@ -37,3 +37,10 @@ def why_not_online(screening, venue):
 def get_item(mapping, key):
     """Look a key up in a dict from a template."""
     return mapping.get(key, '')
+
+
+@register.filter
+def has_long_word(text):
+    """Whether a word in the text runs past 12 letters, too long for a
+    page heading's capitals to fit across a phone."""
+    return any(len(word) > 12 for word in str(text).split())
