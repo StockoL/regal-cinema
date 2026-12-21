@@ -2,6 +2,8 @@
    a few films fit on the screen. With room for columns it goes on top. */
 .film-grid {
   --grid-min-item-size: 100%;
+
+  container: film-grid / inline-size;
 }
 
 .film-card {
@@ -20,6 +22,19 @@
      in a title to fit whole. */
   inline-size: clamp(4.5rem, 30vw - 1.5rem, 6rem);
   align-self: flex-start;
+}
+
+/* With large text the poster grows with it, which would squeeze the
+   details until words split. Below 16rem, which a normal 320px phone
+   never is, the poster goes on top instead. */
+@container film-grid (width < 16rem) {
+  .film-card {
+    flex-direction: column;
+  }
+
+  .film-card .poster {
+    inline-size: min(100%, 12rem);
+  }
 }
 
 .film-card__details {

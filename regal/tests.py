@@ -671,6 +671,18 @@ class StylesheetTests(TestCase):
             r'font-size: clamp\(1\.25rem, 6\.5vw, var\(--heading-1\)\);'
         ))
 
+    def test_a_film_card_stacks_when_large_text_leaves_no_room(self):
+        """At 150% or 200% text the poster, sized in rem, grows with the
+        text and squeezed the details until words split. Measured in rem,
+        the card stacks then, but not at normal size on a 320px phone,
+        whose cards are 17rem."""
+        css = read_css('block/film-card.css')
+        self.assertIn('container: film-grid / inline-size;', css)
+        self.assertRegex(css, (
+            r'@container film-grid \(width < 16rem\) \{\s*'
+            r'\.film-card \{\s*flex-direction: column;'
+        ))
+
     def test_film_titles_are_never_hyphenated_by_the_browser(self):
         """A long title breaks between words, and a hyphen the title
         doesn't have would misspell it."""
