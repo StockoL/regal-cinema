@@ -1,8 +1,9 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import (Count, Exists, IntegerField, Max, OuterRef,
-                              Prefetch, Q, Subquery, Sum)
+from django.db.models import (BooleanField, Count, Exists, ExpressionWrapper,
+                              F, IntegerField, Max, OuterRef, Prefetch, Q,
+                              Subquery, Sum)
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -62,6 +63,22 @@ def with_stock(products, basket=None):
                 Exists(live_hold), booking__status=Booking.Status.PENDING,
                 **mine,
             ).exclude(booking=basket))
+        ),
+    )
+
+
+def stock_levels():
+    """Every product still sold, with its stock (see with_stock),
+    `on_sale`, whether it's on the online menu, and `low`: tracked,
+    and at or below its low-stock threshold (4.3)."""
+    return with_stock(Product.objects.filter(is_active=True)).annotate(
+        on_sale=ExpressionWrapper(
+            Q(is_available=True) & (Q(tracked=False) | Q(available__gt=0)),
+            output_field=BooleanField(),
+        ),
+        low=ExpressionWrapper(
+            Q(tracked=True, available__lte=F('low_stock_threshold')),
+            output_field=BooleanField(),
         ),
     )
 

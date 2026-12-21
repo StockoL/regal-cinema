@@ -1,19 +1,23 @@
 from datetime import timedelta
+from html import unescape
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.db import connection
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking, SeatHold
 from bookings.tests.test_holds import make_screening
+from bookings.tests.test_views import text_of
 from concessions.models import OrderItem, Product, StockMovement
 from concessions.services import (FoodOrderError, StockMovementRefused,
                                   drop_unavailable_food, menu,
                                   record_movement, set_food_order,
-                                  with_stock)
+                                  set_sold_out, with_stock)
 from screenings.models import Screening, TicketType
 from staff.models import AuditLogEntry
 
@@ -305,3 +309,70 @@ class RecordMovementTests(TestCase):
         shelf = next(i for i, q in enumerate(sql)
                      if 'concessions_stockmovement' in q)
         self.assertLess(lock, shelf)
+
+
+class StockColumnTests(TestCase):
+    """The Food and drink page shows what's left of each tracked
+    product, flags it when it runs low, and its count takes over from
+    the sold-out switch (journey 3, "Stock ledger"; 4.3)."""
+
+    def setUp(self):
+        self.beer = Product.objects.create(name='Craft beer',
+                                           price_pence=550, category='drink',
+                                           low_stock_threshold=5)
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+        self.url = reverse('concessions_staff:products')
+
+    def row(self, product):
+        """The text of a product's row on the page."""
+        html = self.client.get(self.url).content.decode()
+        start = html.index(f'id="product-{product.pk}"')
+        return unescape(text_of(html[start:html.index('</tr>', start)]))
+
+    def restock(self, quantity):
+        record_movement(self.beer, 'restock', quantity, self.staff)
+
+    def test_an_untracked_product_isnt_counted(self):
+        row = self.row(self.beer)
+        self.assertIn('Not counted', row)
+        self.assertIn('Mark sold out', row)
+
+    def test_a_tracked_product_shows_whats_left(self):
+        self.restock(12)
+        row = self.row(self.beer)
+        self.assertIn('12 left', row)
+        self.assertNotIn('running low', row)
+        self.assertIn('Sold out at 0', row)
+        self.assertNotIn('Mark sold out', row)
+
+    def test_at_or_below_the_threshold_is_flagged_in_words(self):
+        self.restock(5)
+        self.assertIn('5 left, running low', self.row(self.beer))
+
+    def test_none_left_is_sold_out(self):
+        self.restock(1)
+        record_movement(self.beer, 'waste', 1, self.staff)
+        row = self.row(self.beer)
+        self.assertIn('0 left, running low', row)
+        self.assertIn('Sold out', row)
+
+    def test_a_tracked_product_marked_sold_out_can_go_back_on(self):
+        """The switch it had before its first count still undoes."""
+        self.restock(12)
+        set_sold_out(self.beer, True)
+        self.assertIn('Put back on sale', self.row(self.beer))
+
+    def test_the_page_takes_a_fixed_number_of_queries(self):
+        """One for the products with their stock, whatever their
+        number; the rest are the session, the user, permissions, the
+        menu's needs-attention count and the venue settings."""
+        self.restock(12)
+        for name in ('Cola', 'Popcorn', 'Crisps'):
+            product = Product.objects.create(name=name, price_pence=300,
+                                             category='snack')
+            record_movement(product, 'restock', 4, self.staff)
+        with self.assertNumQueries(7):
+            self.client.get(self.url)

@@ -6,18 +6,22 @@
 {% block content %}
 <div class="wrapper region flow">
   <h1 id="products">Food and drink</h1>
-  <p>Mark an item sold out and it comes off the online menu until you put it back on sale. Food already paid for is still served.</p>
+  <p>Mark an item sold out and it comes off the online menu until you put it back on sale. Food already paid for is still served. Once an item's stock is counted, it comes off the menu by itself when none are left.</p>
   {% if products %}
     <div class="table-wrapper" role="region" aria-labelledby="products" tabindex="0">
     <table class="table">
-      <thead><tr><th scope="col">Item</th><th scope="col">Price</th><th scope="col">Online</th><th scope="col">Change</th></tr></thead>
+      <thead><tr><th scope="col">Item</th><th scope="col">Price</th><th scope="col">Stock</th><th scope="col">Online</th><th scope="col">Change</th></tr></thead>
       <tbody>
         {% for product in products %}
           <tr id="product-{{ product.pk }}">
             <th scope="row" id="product-{{ product.pk }}-name">{{ product.name }}</th>
             <td>{{ product.price_pence|pounds }}</td>
-            <td>{% if product.is_available %}On sale{% else %}Sold out{% endif %}</td>
+            <td class="nowrap">{% if product.tracked %}{{ product.available }} left{% if product.low %}, running low{% endif %}{% else %}Not counted{% endif %}</td>
+            <td>{% if product.on_sale %}On sale{% else %}Sold out{% endif %}</td>
             <td>
+              {% if product.tracked and product.is_available %}
+                Sold out at 0
+              {% else %}
               <form method="post" action="{% url 'concessions_staff:set_sold_out' product.pk %}">
                 {% csrf_token %}
                 {% if product.is_available %}
@@ -26,6 +30,7 @@
                   <button class="button nowrap" type="submit" name="sold_out" value="no" data-variant="primary" aria-describedby="product-{{ product.pk }}-name">Put back on sale</button>
                 {% endif %}
               </form>
+              {% endif %}
             </td>
           </tr>
         {% endfor %}

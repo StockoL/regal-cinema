@@ -10,7 +10,7 @@ from staff.views import staff_permission_required
 from .models import OrderItem, Product
 from .services import (SERVED, OrderStatusRefused, service_list,
                        service_list_version, set_order_item_status,
-                       set_sold_out)
+                       set_sold_out, stock_levels)
 
 
 def lists_context(pk):
@@ -76,9 +76,10 @@ def set_item_status(request, pk, item_pk):
 @staff_permission_required('concessions.serve_orders')
 def products(request):
     """What's sold at the bar, each with a switch to mark it sold out
-    for today and put it back on sale (4.3)."""
+    for today and put it back on sale, or for a product whose stock is
+    counted, what's left (4.3)."""
     return render(request, 'concessions/staff/products.html', {
-        'products': Product.objects.filter(is_active=True),
+        'products': stock_levels(),
     })
 
 
