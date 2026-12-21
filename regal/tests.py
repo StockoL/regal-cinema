@@ -683,6 +683,15 @@ class StylesheetTests(TestCase):
             r'\.film-card \{\s*flex-direction: column;'
         ))
 
+    def test_the_film_page_stacks_its_poster_when_large_text_needs_it(self):
+        css = read_css('block/film-page.css')
+        self.assertIn('container: film-page / inline-size;', css)
+        self.assertRegex(css, (
+            r'@container film-page \(width < 16rem\) \{\s*'
+            r'\.film-page__intro \{\s*'
+            r'grid-template-columns: minmax\(0, 1fr\);'
+        ))
+
     def test_film_titles_are_never_hyphenated_by_the_browser(self):
         """A long title breaks between words, and a hyphen the title
         doesn't have would misspell it."""

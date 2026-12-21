@@ -1,10 +1,27 @@
 /* A film's own page. The poster sits beside the facts at every width. On
    a phone the synopsis runs full width underneath, and with more room it
    moves up beside the poster too. */
+.film-page {
+  container: film-page / inline-size;
+}
+
 .film-page__intro {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-s);
+}
+
+/* With large text the poster grows with it and would squeeze the facts
+   beside it. Below 16rem, which a normal 320px phone never is, the
+   poster goes on top. */
+@container film-page (width < 16rem) {
+  .film-page__intro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .film-page__poster {
+    inline-size: min(100%, 12rem);
+  }
 }
 
 .film-page__poster {
