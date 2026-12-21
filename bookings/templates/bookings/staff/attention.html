@@ -133,5 +133,24 @@
     </table>
     </div>
   {% endif %}
+  {% if low_stock %}
+    <h2 id="low-stock">Running low ({{ low_stock|length }})</h2>
+    <p>These have reached the level set for ordering more. Each comes off the online menu by itself when none are left.</p>
+    <div class="table-wrapper" role="region" aria-labelledby="low-stock" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">Item</th><th scope="col">Left to sell</th><th scope="col">Order more at</th><th scope="col">Action</th></tr></thead>
+      <tbody>
+        {% for product in low_stock %}
+          <tr>
+            <td>{{ product.name }}</td>
+            <td>{{ product.available }}</td>
+            <td>{{ product.low_stock_threshold }}</td>
+            <td><a class="nowrap" href="{% url 'concessions_staff:products' %}#product-{{ product.pk }}">Record a delivery</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% endif %}
 </div>
 {% endblock %}
