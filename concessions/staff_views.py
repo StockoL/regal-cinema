@@ -1,14 +1,28 @@
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import cache_control
+from django.views.decorators.http import condition, require_POST
 
 from screenings.models import Screening
 from staff.views import staff_permission_required
 
 from .models import OrderItem
 from .services import (SERVED, OrderStatusRefused, service_list,
-                       set_order_item_status)
+                       service_list_version, set_order_item_status)
+
+
+def lists_context(pk):
+    screening = get_object_or_404(
+        Screening.objects.select_related('film', 'screen'), pk=pk
+    )
+    seats, bar = service_list(screening)
+    return {
+        'screening': screening,
+        'seat_deliveries': seats,
+        'bar_collections': bar,
+        'statuses': OrderItem.Status.choices,
+    }
 
 
 @staff_permission_required('concessions.serve_orders')
@@ -16,16 +30,18 @@ def service_list_page(request, pk):
     """What the bar works from at one screening: food to take to the
     seats in walking order, and food to hand over at the bar (journey
     3, "Service list"; 4.3)."""
-    screening = get_object_or_404(
-        Screening.objects.select_related('film', 'screen'), pk=pk
-    )
-    seats, bar = service_list(screening)
-    return render(request, 'concessions/staff/service_list.html', {
-        'screening': screening,
-        'seat_deliveries': seats,
-        'bar_collections': bar,
-        'statuses': OrderItem.Status.choices,
-    })
+    return render(request, 'concessions/staff/service_list.html',
+                  lists_context(pk))
+
+
+@staff_permission_required('concessions.serve_orders')
+@cache_control(private=True, no_cache=True)
+@condition(etag_func=lambda request, pk: service_list_version(pk))
+def service_lists(request, pk):
+    """The two lists alone, which the page asks for again to keep
+    itself current. Nothing changed is answered "not modified" (4.3)."""
+    return render(request, 'concessions/staff/_service_lists.html',
+                  lists_context(pk))
 
 
 @require_POST

@@ -11,6 +11,7 @@ from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
 from concessions.models import OrderItem, Product
 from concessions.services import (OrderStatusRefused, service_list,
+                                  service_list_version,
                                   set_order_item_status)
 from screenings.models import Screening, Seat, TicketType
 from staff.models import AuditLogEntry
@@ -250,3 +251,92 @@ class ServiceListButtonsTests(StaffSetUp):
                       args=[other.pk, self.item.pk])
         response = self.client.post(url, {'status': 'preparing'})
         self.assertEqual(response.status_code, 404)
+
+
+class ServiceListVersionTests(ServiceListSetUp):
+    """What the ETag is built from: one cheap query that changes
+    whenever the list would (4.3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.booking = self.book('RGL-AAAAA', Seat.Area.STALLS, row=0)
+
+    def version(self):
+        return service_list_version(self.screening.pk)
+
+    def test_it_takes_one_query(self):
+        with self.assertNumQueries(1):
+            self.version()
+
+    def test_it_stays_the_same_while_nothing_changes(self):
+        self.assertEqual(self.version(), self.version())
+
+    def test_a_status_change_changes_it(self):
+        before = self.version()
+        set_order_item_status(self.booking.order_items.get(), 'preparing',
+                              self.staff)
+        self.assertNotEqual(self.version(), before)
+
+    def test_a_new_order_changes_it(self):
+        before = self.version()
+        self.book('RGL-AAAAB', Seat.Area.STALLS, row=1)
+        self.assertNotEqual(self.version(), before)
+
+    def test_one_order_arriving_as_another_leaves_changes_it(self):
+        """The count alone would stay the same."""
+        before = self.version()
+        Booking.objects.filter(pk=self.booking.pk).update(
+            status=Booking.Status.CANCELLED
+        )
+        self.book('RGL-AAAAB', Seat.Area.STALLS, row=1)
+        self.assertNotEqual(self.version(), before)
+
+
+class ServiceListRefreshTests(StaffSetUp):
+    """The lists on their own, for the page to ask for again (4.3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.book('RGL-AAAAA', Seat.Area.STALLS, row=0)
+        self.lists_url = reverse('concessions_staff:service_lists',
+                                 args=[self.screening.pk])
+
+    def test_it_holds_the_lists_without_the_page_around_them(self):
+        response = self.client.get(self.lists_url)
+        self.assertContains(response, 'Brought to the seats')
+        self.assertContains(response, 'RGL-AAAAA')
+        self.assertNotContains(response, '<html')
+        self.assertNotContains(response, '<h1')
+
+    def test_the_page_says_where_to_ask(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'data-service-lists="'
+                                      f'{self.lists_url}"')
+
+    def test_it_is_checked_every_time_and_never_shared(self):
+        response = self.client.get(self.lists_url)
+        self.assertIn('no-cache', response['Cache-Control'])
+        self.assertIn('private', response['Cache-Control'])
+
+    def test_nothing_changed_is_answered_not_modified(self):
+        etag = self.client.get(self.lists_url)['ETag']
+        response = self.client.get(self.lists_url, HTTP_IF_NONE_MATCH=etag)
+        self.assertEqual(response.status_code, 304)
+
+    def test_a_change_sends_the_lists_again(self):
+        etag = self.client.get(self.lists_url)['ETag']
+        self.client.post(
+            reverse('concessions_staff:set_item_status',
+                    args=[self.screening.pk,
+                          OrderItem.objects.get().pk]),
+            {'status': 'delivered'},
+        )
+        response = self.client.get(self.lists_url, HTTP_IF_NONE_MATCH=etag)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Delivered')
+
+    def test_it_needs_serve_orders(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.client.get(self.lists_url).status_code, 403)

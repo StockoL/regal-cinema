@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import Count, Max, Prefetch, Q, Sum
 from django.utils import timezone
 
 from bookings.models import Booking, SeatBooking
@@ -163,6 +163,25 @@ def service_list(screening):
         key=lambda booking: booking.reference,
     )
     return seats, bar
+
+
+def service_list_version(screening_id):
+    """A short string that changes whenever a screening's service list
+    would, for its ETag (4.3), from one query: how many items are on
+    it, the sum of their ids, which moves whenever one joins or leaves,
+    and the latest status change logged against them."""
+    entries = 'booking__audit_entries'
+    found = OrderItem.objects.filter(
+        booking__screening_id=screening_id, booking__status__in=SERVED,
+    ).aggregate(
+        count=Count('id', distinct=True),
+        ids=Sum('id', distinct=True),
+        latest=Max(f'{entries}__id', filter=Q(**{
+            f'{entries}__action_type':
+                AuditLogEntry.Action.ORDER_STATUS_CHANGED,
+        })),
+    )
+    return f"{found['count']}-{found['ids'] or 0}-{found['latest'] or 0}"
 
 
 def set_order_item_status(item, status, staff):
