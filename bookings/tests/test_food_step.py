@@ -74,6 +74,19 @@ class FoodStepTests(TestCase):
         self.assertIn('Total £21.50', text)
         self.assertIn('<span aria-hidden="true">×</span>', html)
 
+    def test_the_order_check_links_back_to_the_food(self):
+        checkout = reverse('bookings:booking_checkout',
+                           args=[self.booking.reference])
+        self.assertNotContains(self.client.get(checkout), self.url)
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        self.assertContains(self.client.get(checkout),
+                            f'<a href="{self.url}">Add food and drink</a>')
+        self.client.post(self.url, {f'quantity_{cola.pk}': '1',
+                                    'fulfilment': 'bar'})
+        self.assertContains(self.client.get(checkout),
+                            f'<a href="{self.url}">Change food and drink</a>')
+
     def test_a_refused_order_says_why_and_keeps_what_was_typed(self):
         cola = Product.objects.create(name='Cola', price_pence=300,
                                       category='drink')

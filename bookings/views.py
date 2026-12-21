@@ -314,6 +314,7 @@ def booking_checkout(request, reference):
         'booking': booking,
         'lines': basket_lines(booking, holds),
         'food': booking.order_items.select_related('product'),
+        'food_on_sale': menu().exists(),
         'held_until': min(expiries) if expiries else None,
         'total_pence': basket_total(booking, holds),
         # Stripe's cancel link brings the customer back here (4.13 step 6).
