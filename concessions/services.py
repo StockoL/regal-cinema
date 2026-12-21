@@ -1,16 +1,19 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, Max, Prefetch, Q, Sum
+from django.db.models import (BooleanField, Count, Exists, ExpressionWrapper,
+                              F, IntegerField, Max, OuterRef, Prefetch, Q,
+                              Subquery, Sum)
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from bookings.models import Booking, SeatBooking
+from bookings.models import Booking, SeatBooking, SeatHold
 from screenings.models import Seat
 from staff.audit import log_action
 from staff.models import AuditLogEntry
 from venue.models import get_settings
 
-from .models import OrderItem, Product
+from .models import OrderItem, Product, StockMovement
 
 # The most of one item a booking can take.
 MAX_EACH = 10
@@ -24,15 +27,70 @@ class OrderStatusRefused(Exception):
     """An item that can't be moved to the status asked for."""
 
 
+class StockMovementRefused(Exception):
+    """A movement that would record nothing, or for no known reason."""
+
+
 class StartedFoodNeedsNote(Exception):
     """Food the venue has started on can't be cancelled without a
     note from someone allowed to (4.3)."""
 
 
-def menu():
+def total(queryset):
+    """The sum of `quantity` over a queryset of one product's rows, as a
+    subquery, or 0 when there are none."""
+    summed = (queryset.order_by().values('product')
+              .annotate(total=Sum('quantity')).values('total'))
+    return Coalesce(Subquery(summed, output_field=IntegerField()), 0)
+
+
+def with_stock(products, basket=None):
+    """Each product with `tracked`, whether it has any stock movements,
+    and `available`: the movements added up, less food in paid bookings
+    that aren't cancelled, less food in pending bookings whose holds
+    haven't expired (4.3), other than `basket`, whose own food is still
+    there for it. Worked out in the same query, never stored."""
+    mine = {'product': OuterRef('pk')}
+    live_hold = SeatHold.objects.filter(booking=OuterRef('booking'),
+                                        expires_at__gt=timezone.now())
+    return products.annotate(
+        tracked=Exists(StockMovement.objects.filter(**mine)),
+        available=(
+            total(StockMovement.objects.filter(**mine))
+            - total(OrderItem.objects.filter(booking__status__in=SERVED,
+                                             **mine))
+            - total(OrderItem.objects.filter(
+                Exists(live_hold), booking__status=Booking.Status.PENDING,
+                **mine,
+            ).exclude(booking=basket))
+        ),
+    )
+
+
+def stock_levels():
+    """Every product still sold, with its stock (see with_stock),
+    `on_sale`, whether it's on the online menu, and `low`: tracked,
+    and at or below its low-stock threshold (4.3)."""
+    return with_stock(Product.objects.filter(is_active=True)).annotate(
+        on_sale=ExpressionWrapper(
+            Q(is_available=True) & (Q(tracked=False) | Q(available__gt=0)),
+            output_field=BooleanField(),
+        ),
+        low=ExpressionWrapper(
+            Q(tracked=True, available__lte=F('low_stock_threshold')),
+            output_field=BooleanField(),
+        ),
+    )
+
+
+def menu(basket=None):
     """What can be ordered online now: products still sold and not
-    sold out today, drinks first, then by name (4.3)."""
-    return Product.objects.filter(is_active=True, is_available=True)
+    sold out today, drinks first, then by name (4.3). A product with
+    stock movements is sold out when none are left, counting what's in
+    `basket`, the pending booking it's shown for, as still there."""
+    return with_stock(
+        Product.objects.filter(is_active=True, is_available=True), basket
+    ).filter(Q(tracked=False) | Q(available__gt=0))
 
 
 def set_sold_out(product, sold_out):
@@ -86,14 +144,21 @@ def set_food_order(booking, quantities, fulfilment):
                              'seats or collect it from the bar.')
     if any(not 0 < quantity <= MAX_EACH for quantity in wanted.values()):
         raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.')
-    products = menu().in_bulk(wanted)
-    for pk in wanted:
-        if pk not in products:
-            gone = Product.objects.filter(pk=pk).first()
-            raise FoodOrderError(
-                f"Sorry, {gone or 'that item'} isn't available now."
-            )
     with transaction.atomic():
+        # Locked in id order before the stock is counted, so a second
+        # basket after the last one waits and then sees it gone.
+        list(Product.objects.select_for_update().filter(pk__in=wanted)
+             .order_by('pk').values_list('pk'))
+        products = menu(booking).in_bulk(wanted)
+        for pk, quantity in wanted.items():
+            if pk not in products:
+                gone = Product.objects.filter(pk=pk).first()
+                raise FoodOrderError(
+                    f"Sorry, {gone or 'that item'} isn't available now."
+                )
+            if products[pk].tracked and quantity > products[pk].available:
+                raise FoodOrderError(f'Only {products[pk].available} '
+                                     f'{products[pk]} left.')
         booking.order_items.all().delete()
         OrderItem.objects.bulk_create(
             OrderItem(booking=booking, product=products[pk],
@@ -121,7 +186,7 @@ def drop_unavailable_food(booking):
                    f'{venue.food_order_cutoff_minutes} minutes before the '
                    f"start, so we've taken the food off your order."]
     else:
-        on_menu = set(menu().values_list('pk', flat=True))
+        on_menu = set(menu(booking).values_list('pk', flat=True))
         gone = [item for item in items if item.product_id not in on_menu]
         reasons = [f"Sorry, {item.product} has sold out, so we've taken "
                    f'it off your order.' for item in gone]
@@ -247,3 +312,50 @@ def cancel_started_food(booking, staff, note):
     log_action(staff, AuditLogEntry.Action.ORDER_STATUS_CHANGED,
                f'Cancelled after it was started: {items}. {note}',
                booking=booking)
+
+
+def expected_on_shelf(product):
+    """What should be on the shelf: the movements added up, less food
+    that has left it, delivered or for a screening that has finished,
+    in bookings that aren't cancelled. Paid food not yet served is
+    still on the shelf, waiting."""
+    handed_over = OrderItem.objects.filter(
+        Q(status=OrderItem.Status.DELIVERED)
+        | Q(booking__screening__ends_at__lte=timezone.now()),
+        product=product, booking__status__in=SERVED,
+    )
+    return (
+        (product.stock_movements.aggregate(total=Sum('quantity'))['total']
+         or 0)
+        - (handed_over.aggregate(total=Sum('quantity'))['total'] or 0)
+    )
+
+
+def record_movement(product, reason, quantity, staff):
+    """Record a restock or waste of `quantity`, or a count of what's on
+    the shelf, which records the difference from what was expected
+    (4.3). Every movement is logged (4.9). A count that matches records
+    nothing and returns None, since a movement is never zero."""
+    Reason = StockMovement.Reason
+    # A shelf can be counted empty; a restock or waste needs at least one.
+    least = 0 if reason == Reason.COUNT else 1
+    if reason not in Reason.values or quantity < least:
+        raise StockMovementRefused()
+    with transaction.atomic():
+        product = Product.objects.select_for_update().get(pk=product.pk)
+        detail = ''
+        if reason == Reason.COUNT:
+            expected = expected_on_shelf(product)
+            detail = f': {quantity} on the shelf, {expected} expected'
+            quantity -= expected
+            if not quantity:
+                return None
+        elif reason == Reason.WASTE:
+            quantity = -quantity
+        movement = StockMovement.objects.create(
+            product=product, quantity=quantity, reason=reason,
+            created_by=staff,
+        )
+        log_action(staff, AuditLogEntry.Action.STOCK_MOVED,
+                   f'{movement}{detail}')
+    return movement

@@ -13,6 +13,8 @@ from django.utils import timezone
 from accounts.models import get_system_user
 from bookings.models import Booking, OutboundEmail, Refund
 from bookings.tests.test_holds import make_screening
+from concessions.models import Product
+from concessions.services import record_movement
 from payments.fake import FakeProvider
 from staff.models import AuditLogEntry
 
@@ -346,7 +348,7 @@ class AttentionCountTests(TestCase):
                                reverse('bookings_staff:attention'))
 
     def test_counting_makes_one_query_however_many_there_are(self):
-        """One count for all five lists, the venue settings for the
+        """One count for all six lists, the venue settings for the
         footer, and the login and permission lookups every staff page
         makes."""
         self.stuck()
@@ -356,3 +358,60 @@ class AttentionCountTests(TestCase):
             self.stuck()
         with self.assertNumQueries(6):
             self.client.get(self.url)
+
+
+class LowStockTests(TestCase):
+    """Products at or below their low-stock threshold, each linked to
+    its row on the Food and drink page (journey 3, "Stock ledger";
+    4.3, 4.32)."""
+
+    url = reverse('bookings_staff:attention')
+
+    def setUp(self):
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+        self.beer = Product.objects.create(name='Craft beer',
+                                           price_pence=550, category='drink',
+                                           low_stock_threshold=5)
+
+    def restock(self, product, quantity):
+        record_movement(product, 'restock', quantity, self.staff)
+
+    def test_a_product_at_its_threshold_is_listed(self):
+        self.restock(self.beer, 5)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Running low (1)')
+        self.assertContains(response, 'Craft beer')
+        self.assertContains(response, '<td>5</td>', html=True)
+        products = reverse('concessions_staff:products')
+        self.assertContains(response,
+                            f'href="{products}#product-{self.beer.pk}"')
+        self.assertNotContains(response, 'Nothing needs attention.')
+
+    def test_above_it_untracked_retired_or_with_no_threshold_isnt(self):
+        self.restock(self.beer, 6)
+        Product.objects.create(name='Cola', price_pence=300,
+                               category='drink', low_stock_threshold=5)
+        retired = Product.objects.create(
+            name='Old crisps', price_pence=100, category='snack',
+            low_stock_threshold=5, is_active=False,
+        )
+        self.restock(retired, 1)
+        unwatched = Product.objects.create(name='Popcorn', price_pence=450,
+                                           category='snack')
+        self.restock(unwatched, 1)
+        response = self.client.get(self.url)
+        self.assertNotContains(response, 'Running low')
+        self.assertContains(response, 'Nothing needs attention.')
+
+    def test_it_counts_towards_the_menu_count(self):
+        self.restock(self.beer, 2)
+        response = self.client.get(reverse('staff:home'))
+        self.assertContains(
+            response,
+            '<span class="badge" data-status="warning">1'
+            '<span class="visually-hidden"> waiting</span></span>',
+            html=True,
+        )

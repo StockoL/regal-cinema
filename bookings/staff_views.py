@@ -21,6 +21,7 @@ from venue.models import get_settings
 from .attention import (
     duplicate_payments,
     failed_refunds,
+    low_stock,
     open_disputes,
     stuck_payments,
     unsent_emails,
@@ -199,6 +200,7 @@ def attention(request):
         'failed_refunds': list(failed_refunds()),
         'open_disputes': list(open_disputes()),
         'duplicate_payments': list(duplicate_payments()),
+        'low_stock': list(low_stock()),
     }
     total = sum(len(items) for items in lists.values())
     return render(request, 'bookings/staff/attention.html',

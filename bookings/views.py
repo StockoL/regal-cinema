@@ -289,13 +289,13 @@ def booking_food(request, reference):
         except FoodOrderError as refused:
             error = str(refused)
             chosen = {product.pk: request.POST.get(
-                f'quantity_{product.pk}', '') for product in menu()}
+                f'quantity_{product.pk}', '') for product in menu(booking)}
         else:
             return redirect('bookings:booking_checkout',
                             reference=booking.reference)
     return render(request, 'bookings/booking_food.html', {
         'booking': booking,
-        'products': menu(),
+        'products': menu(booking),
         'chosen': chosen,
         'fulfilment_options': [(choice, choice.label) for choice in offered],
         'fulfilment': fulfilment if fulfilment in offered else offered[0],
@@ -316,7 +316,7 @@ def booking_checkout(request, reference):
         'booking': booking,
         'lines': basket_lines(booking, holds),
         'food': booking.order_items.exists(),
-        'food_on_sale': menu().exists(),
+        'food_on_sale': menu(booking).exists(),
         'held_until': min(expiries) if expiries else None,
         'total_pence': basket_total(booking, holds),
         # Stripe's cancel link brings the customer back here (4.13 step 6).

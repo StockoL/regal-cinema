@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.validators import MaxValueValidator
 from django.db import models
 
@@ -96,3 +97,32 @@ class OrderItem(models.Model):
     @property
     def line_total_pence(self):
         return self.quantity * self.unit_price_pence
+
+
+class StockMovement(models.Model):
+    """One change to a product's stock: a delivery, waste, or the
+    difference a shelf count found (4.3). Stock is never stored: what's
+    available is worked out from these, less the food ordered."""
+
+    class Reason(models.TextChoices):
+        RESTOCK = 'restock', 'Restock'
+        WASTE = 'waste', 'Waste'
+        COUNT = 'count', 'Count'
+
+    product = models.ForeignKey(
+        Product, on_delete=models.PROTECT, related_name='stock_movements',
+    )
+    # Positive for a delivery, negative for waste.
+    quantity = models.IntegerField()
+    reason = models.CharField(max_length=10, choices=Reason.choices)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name='stock_movements',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.product} {self.quantity:+d}, {self.reason}'

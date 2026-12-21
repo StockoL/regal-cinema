@@ -6,6 +6,8 @@ from datetime import timedelta
 from django.db.models import Q
 from django.utils import timezone
 
+from concessions.services import stock_levels
+
 from .models import Booking, OutboundEmail, Refund
 from .reconcile import STUCK_UNTIL
 from .services import RECHECK_AFTER
@@ -83,6 +85,12 @@ def duplicate_payments():
     )
 
 
+def low_stock():
+    """Products whose stock is counted and has fallen to their low-stock
+    threshold or below, for a delivery to be ordered (4.3)."""
+    return stock_levels().filter(low=True).order_by('available', 'name')
+
+
 def attention_count():
     """How many things the page lists, for the menu on every staff page.
     The lists are joined and counted in one query. One thing can be on
@@ -90,7 +98,7 @@ def attention_count():
     first, *others = (
         items.order_by().values_list('pk') for items in (
             stuck_payments(), unsent_emails(), failed_refunds(),
-            open_disputes(), duplicate_payments(),
+            open_disputes(), duplicate_payments(), low_stock(),
         )
     )
     return first.union(*others, all=True).count()
