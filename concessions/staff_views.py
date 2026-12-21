@@ -30,8 +30,9 @@ def service_list_page(request, pk):
     """What the bar works from at one screening: food to take to the
     seats in walking order, and food to hand over at the bar (journey
     3, "Service list"; 4.3)."""
-    return render(request, 'concessions/staff/service_list.html',
-                  lists_context(pk))
+    return render(request, 'concessions/staff/service_list.html', {
+        **lists_context(pk), 'version': service_list_version(pk),
+    })
 
 
 @staff_permission_required('concessions.serve_orders')

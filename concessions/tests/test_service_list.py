@@ -315,6 +315,20 @@ class ServiceListRefreshTests(StaffSetUp):
         self.assertContains(response, f'data-service-lists="'
                                       f'{self.lists_url}"')
 
+    def test_the_page_starts_the_script_at_its_own_version(self):
+        """So the first ask after loading is answered not modified."""
+        response = self.client.get(self.url)
+        version = service_list_version(self.screening.pk)
+        self.assertContains(response, f'data-service-version="{version}"')
+        self.assertContains(response, 'js/service-list.js')
+
+    def test_without_javascript_the_list_can_be_refreshed_by_hand(self):
+        """No timed reload, which WCAG 2.2.1 rules out (F41)."""
+        response = self.client.get(self.url)
+        self.assertContains(response, f'<a href="{self.url}">Refresh the '
+                                      f'list</a>', html=True)
+        self.assertNotContains(response, 'http-equiv="refresh"')
+
     def test_it_is_checked_every_time_and_never_shared(self):
         response = self.client.get(self.lists_url)
         self.assertIn('no-cache', response['Cache-Control'])

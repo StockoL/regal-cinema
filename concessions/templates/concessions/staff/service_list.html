@@ -1,13 +1,20 @@
 {% extends 'staff_base.html' %}
+{% load static %}
 
 {% block title %}Service list: {{ screening.film.title }}{% endblock %}
+
+{% block scripts %}{{ block.super }}<script src="{% static 'js/service-list.js' %}" defer></script>{% endblock %}
 
 {% block content %}
 <div class="wrapper region flow">
   <h1>Service list</h1>
   <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, {{ screening.screen.name }}</p>
 
-  <div class="flow" data-service-lists="{% url 'concessions_staff:service_lists' screening.pk %}">
+  <div class="cluster" data-service-controls>
+    <a href="{{ request.path }}">Refresh the list</a>
+  </div>
+
+  <div class="flow" data-service-lists="{% url 'concessions_staff:service_lists' screening.pk %}" data-service-version="{{ version }}">
     {% include 'concessions/staff/_service_lists.html' %}
   </div>
 </div>
