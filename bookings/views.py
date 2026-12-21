@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from concessions.services import (
     MAX_EACH,
     FoodOrderError,
+    food_orders_closed,
     fulfilment_choices,
     menu,
     set_food_order,
@@ -266,6 +267,13 @@ def booking_food(request, reference):
     order check (journey 3; 4.3). A plain form, so it works without
     JavaScript."""
     booking = owned_pending_booking(request, reference)
+    venue = get_settings()
+    if food_orders_closed(booking.screening, venue):
+        return render(request, 'bookings/booking_food.html', {
+            'booking': booking,
+            'closed': True,
+            'cutoff_minutes': venue.food_order_cutoff_minutes,
+        })
     chosen = dict(booking.order_items.values_list('product_id',
                                                   'quantity'))
     offered = fulfilment_choices(booking.screening)

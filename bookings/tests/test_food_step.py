@@ -1,5 +1,8 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from bookings.models import Booking
 from bookings.tests import test_views
@@ -103,6 +106,19 @@ class FoodStepTests(TestCase):
         html = self.client.get(self.url).content.decode()
         self.assertNotIn('value="seat"', html)
         self.assertIn('value="bar" checked', html)
+
+    def test_once_orders_close_the_step_says_so_and_goes_on(self):
+        """Journey 3, "Order cutoff"."""
+        self.booking.screening.date_time = (
+            timezone.now() + timedelta(minutes=60)
+        )
+        self.booking.screening.save()
+        checkout = reverse('bookings:booking_checkout',
+                           args=[self.booking.reference])
+        response = self.client.get(self.url)
+        self.assertContains(response, 'closed for this screening')
+        self.assertContains(response, f'href="{checkout}"')
+        self.assertNotContains(response, '<form')
 
     def test_nobody_else_can_see_the_step(self):
         self.client.logout()

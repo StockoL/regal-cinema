@@ -47,6 +47,13 @@ def set_food_order(booking, quantities, fulfilment):
     never alters it (4.3). A zero leaves it out."""
     wanted = {pk: quantity for pk, quantity in quantities.items()
               if quantity}
+    venue = get_settings()
+    if wanted and food_orders_closed(booking.screening, venue):
+        raise FoodOrderError(
+            f'Food and drink orders close '
+            f'{venue.food_order_cutoff_minutes} minutes before the start, '
+            f"so they've closed for this screening."
+        )
     offered = fulfilment_choices(booking.screening)
     if wanted and fulfilment not in offered:
         if fulfilment == Booking.FoodFulfilment.SEAT:

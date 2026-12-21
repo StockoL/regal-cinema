@@ -14,6 +14,10 @@
       <span class="heading-rule__line" aria-hidden="true"></span>
     </div>
     <p>Optional. Order ahead for {{ booking.screening.film.title }}, paid with your tickets.</p>
+    {% if closed %}
+    <div class="alert flow" data-status="info" role="status">{% include '_alert_status.html' with status='info' %}<p>Food and drink orders close {{ cutoff_minutes }} minutes before the start, so they've closed for this screening. You can still buy from the bar when you arrive.</p></div>
+    <p><a class="button booking-next" data-variant="primary" href="{% url 'bookings:booking_checkout' booking.reference %}">Continue</a></p>
+    {% else %}
     <form class="flow" method="post">
       {% csrf_token %}
       {% if error %}<div class="alert flow" data-status="danger" role="alert">{% include '_alert_status.html' with status='danger' %}<p>{{ error }}</p></div>{% endif %}
@@ -43,6 +47,7 @@
       <button class="button booking-next" type="submit" data-variant="primary">Continue</button>
     </form>
     <p><a class="button" href="{% url 'bookings:booking_checkout' booking.reference %}">Skip, no food</a></p>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

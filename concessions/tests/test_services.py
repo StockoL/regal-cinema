@@ -58,12 +58,19 @@ class FoodCutoffTests(TestCase):
         self.assertFalse(food_orders_closed(self.screening, self.venue))
 
 
+def future_screening():
+    """A screening tomorrow, well before food orders close."""
+    screening, _ = make_screening()
+    screening.date_time = timezone.now() + timedelta(days=1)
+    screening.save()
+    return screening
+
+
 class SetFoodOrderTests(TestCase):
     """Choosing how many of each item (journey 3, "Add" and "Adjust")."""
 
     def setUp(self):
-        screening, _ = make_screening()
-        self.booking = Booking.objects.create(screening=screening,
+        self.booking = Booking.objects.create(screening=future_screening(),
                                               seat_count=1)
         self.cola = Product.objects.create(
             name='Cola', price_pence=300, category='drink',
@@ -110,7 +117,7 @@ class FulfilmentTests(TestCase):
     the booking (journey 3, "Seat or bar" and "Seat delivery off")."""
 
     def setUp(self):
-        self.screening, _ = make_screening()
+        self.screening = future_screening()
         self.booking = Booking.objects.create(screening=self.screening,
                                               seat_count=1)
         self.cola = Product.objects.create(name='Cola', price_pence=300,
@@ -132,6 +139,15 @@ class FulfilmentTests(TestCase):
         self.assertEqual(fulfilment_choices(self.screening), ['bar'])
         with self.assertRaisesMessage(FoodOrderError, 'collect it'):
             set_food_order(self.booking, {self.cola.pk: 1}, 'seat')
+
+    def test_food_is_refused_once_orders_close(self):
+        """Journey 3, "Order cutoff": a page left open past the cutoff
+        can't still send an order."""
+        self.screening.date_time = timezone.now() + timedelta(minutes=60)
+        self.screening.save()
+        with self.assertRaisesMessage(FoodOrderError, '90 minutes before'):
+            set_food_order(self.booking, {self.cola.pk: 1}, 'bar')
+        self.assertFalse(self.booking.order_items.exists())
 
     def test_no_food_leaves_the_choice_blank(self):
         set_food_order(self.booking, {self.cola.pk: 1}, 'seat')
