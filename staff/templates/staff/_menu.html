@@ -9,6 +9,9 @@ convenience, and each page still checks the permission (4.9).{% endcomment %}
       <li><a href="{% url 'bookings_staff:screening_list' %}"{% if current == 'bookings_staff:screening_list' %} aria-current="page"{% elif current == 'bookings_staff:guest_list' %} aria-current="true"{% endif %}>Guest lists</a></li>
       <li><a href="{% url 'accounts_staff:customer' %}"{% if current == 'accounts_staff:customer' %} aria-current="page"{% endif %}>Customers</a></li>
     {% endif %}
+    {% if perms.concessions.serve_orders %}
+      <li><a href="{% url 'concessions_staff:products' %}"{% if current == 'concessions_staff:products' %} aria-current="page"{% endif %}>Food and drink</a></li>
+    {% endif %}
     {% if perms.bookings.view_attention %}
       <li><a href="{% url 'bookings_staff:attention' %}"{% if current == 'bookings_staff:attention' %} aria-current="page"{% endif %}>Needs attention{% if attention_count %} <span class="badge" data-status="warning">{{ attention_count }}<span class="visually-hidden"> waiting</span></span>{% endif %}</a></li>
     {% endif %}

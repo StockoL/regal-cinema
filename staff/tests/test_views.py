@@ -96,6 +96,23 @@ class StaffAreaTests(TestCase):
         self.assertIn(f'<a href="{url}" aria-current="page">', menu)
         self.assertEqual(menu.count('aria-current'), 1)
 
+    def test_food_and_drink_is_offered_to_those_who_serve_it(self):
+        """serve_orders, never a role (4.9)."""
+        user = self.staff('FrontOfHouse')
+        self.client.force_login(user)
+        url = reverse('concessions_staff:products')
+        self.assertIn(url, self.menu())
+        self.assertContains(self.client.get(self.url), url)
+        user.groups.clear()
+        self.assertNotIn(url, self.menu())
+        self.assertNotContains(self.client.get(self.url), url)
+
+    def test_the_menu_marks_food_and_drink_when_open(self):
+        self.client.force_login(self.staff('FrontOfHouse'))
+        url = reverse('concessions_staff:products')
+        menu = self.menu('concessions_staff:products')
+        self.assertIn(f'<a href="{url}" aria-current="page">', menu)
+
     def test_the_customer_menu_is_left_out(self):
         self.client.force_login(self.staff())
         page = self.client.get(self.url)
