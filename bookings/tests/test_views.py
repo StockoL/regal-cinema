@@ -387,7 +387,7 @@ class TicketTypesTests(TestCase):
         response = self.submit(infants=1)
         booking = Booking.objects.get()
         self.assertRedirects(
-            response, reverse('bookings:booking_food',
+            response, reverse('bookings:booking_checkout',
                               args=[booking.reference])
         )
         self.assertEqual(booking.infant_count, 1)
@@ -600,7 +600,7 @@ class AmendFromThePagesTests(TestCase):
         self.client.post(self.seats_url, {'seats': [self.seats[0].pk]})
         response = self.test.submit(first='Adult', second=None)
         self.assertRedirects(
-            response, reverse('bookings:booking_food',
+            response, reverse('bookings:booking_checkout',
                               args=[self.booking.reference]),
         )
         self.assertEqual(Booking.objects.count(), 1)

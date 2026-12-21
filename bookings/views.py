@@ -185,8 +185,11 @@ def screening_tickets(request, pk):
             else:
                 del request.session[session_key_for(screening)]
                 remember_booking(request, booking)
-                return redirect('bookings:booking_food',
-                                reference=booking.reference)
+                # With nothing on sale the food step has nothing to
+                # offer, so it goes straight to the order check.
+                next_step = ('bookings:booking_food' if menu().exists()
+                             else 'bookings:booking_checkout')
+                return redirect(next_step, reference=booking.reference)
 
     return render(request, 'bookings/screening_tickets.html', {
         'screening': screening,

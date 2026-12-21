@@ -69,3 +69,31 @@ class FoodStepTests(TestCase):
         self.client.logout()
         self.client.cookies.clear()
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+
+class TicketsLeadToFoodTests(TestCase):
+    """The tickets step goes on to the food step only when there is
+    something to order (journey 3, "Skip"; 4.3)."""
+
+    def setUp(self):
+        self.test = test_views.TicketTypesTests('setUp')
+        self.test.client = self.client
+        self.test.setUp()
+
+    def next_step(self):
+        response = self.test.submit()
+        return response, Booking.objects.get().reference
+
+    def test_with_something_on_sale_the_food_step_comes_next(self):
+        Product.objects.create(name='Cola', price_pence=300,
+                               category='drink')
+        response, reference = self.next_step()
+        self.assertRedirects(response, reverse('bookings:booking_food',
+                                               args=[reference]))
+
+    def test_with_nothing_on_sale_the_order_check_comes_next(self):
+        Product.objects.create(name='Cola', price_pence=300,
+                               category='drink', is_available=False)
+        response, reference = self.next_step()
+        self.assertRedirects(response, reverse('bookings:booking_checkout',
+                                               args=[reference]))
