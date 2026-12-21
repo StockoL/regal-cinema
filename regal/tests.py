@@ -716,6 +716,21 @@ class StylesheetTests(TestCase):
             r'min-inline-size: 2\.75rem;\s*min-block-size: 2\.75rem;'
         ))
 
+    def test_the_steppers_box_drops_the_browsers_arrows_once_ready(self):
+        """The browser's own arrows took the room the digit needed.
+        Once the script adds its buttons they go. Without it they stay,
+        as the only way to step with a mouse."""
+        css = read_css('block/quantity-stepper.css')
+        self.assertRegex(css, (
+            r'\.quantity-stepper\[data-ready\] \.input \{[^}]*'
+            r'appearance: textfield;'
+        ))
+        self.assertRegex(css, (
+            r'\.quantity-stepper\[data-ready\] '
+            r'\.input::-webkit-inner-spin-button[^{]*\{\s*'
+            r'appearance: none;'
+        ))
+
     def test_film_titles_are_never_hyphenated_by_the_browser(self):
         """A long title breaks between words, and a hyphen the title
         doesn't have would misspell it."""

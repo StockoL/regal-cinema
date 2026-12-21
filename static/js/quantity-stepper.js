@@ -30,5 +30,6 @@ if (steppers.length) {
     };
     input.before(button('−', 'One fewer', -1));
     input.after(button('+', 'One more', 1));
+    stepper.dataset.ready = '';
   });
 }
