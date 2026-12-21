@@ -385,6 +385,32 @@ Fixed query counts now cover the service list: eleven for the page, nine for the
 
 Still not checked, and not claimed: a real Stripe test payment with food in it, which waits for the other end-to-end payment checks, the radio contrast in Firefox and Safari, a real tablet at the bar, and the live site on Render. The stock ledger, which replaces the sold-out switch for products it tracks, is next. The suite stands at 1013 tests, all passing.
 
+### 21 December 2026: the stock ledger
+
+Stock is a ledger of movements, never a stored count (4.3). Each delivery, piece of waste or count is a `StockMovement` row, and what's left to sell is worked out every time: the movements added up, less food in paid bookings that aren't cancelled, less food in baskets whose seat holds haven't run out. Each part is its own subquery, so the online menu is still one query however many products and orders there are. A product with no movements isn't counted and keeps the sold-out switch. One that is counted comes off the menu by itself when none are left.
+
+Writing it showed a case the plan hadn't covered. A customer holding the last craft beer in their own basket had it counted against them, so it disappeared from their food page and would have been taken off their order at checkout as sold out. The menu now leaves out the basket it's being shown for.
+
+Two customers mustn't both buy the last one. A basket now locks the products it wants, in id order so two baskets can't deadlock, before counting what's left, and asking for more than there is gets "Only 3 Craft beer left." I tested it the same way as the seat race: two database connections, the first taking the last three and waiting before it commits. The second waits on the lock and is then told the beer isn't available. With the lock taken out the test fails and both customers get the beer, so it's testing the right thing.
+
+Staff record stock on the Food and drink page. A delivery or waste is how many. For a count I had to decide what the number means, and went with what's on the shelf, since that's what staff can see. The ledger works out what should be there: the movements, less food that has left the shelf, either marked delivered or for a screening that has finished. Paid food not yet served is still on the shelf. The difference is recorded as the movement, and a count that matches records nothing, since a movement is never zero. Every movement writes an audit entry, for example "Craft beer -4, count: 20 on the shelf, 24 expected".
+
+<img src="screenshots/stock/stock-count.png" alt="The Food and drink staff page after a count: a message reading Craft beer, counted 20, 4 fewer than expected, 19 left to sell, then the table with cola not counted, craft beer 19 left and salted popcorn 7 left, running low, the counted items showing Sold out at 0 in place of a button">
+
+The stock column says "running low" in words at or below the product's threshold, so it isn't shown by colour alone. A counted product's Mark sold out button gives way to "Sold out at 0", except for one marked sold out by hand before its first count, which can still be put back on sale. A refused entry says what's wrong in words, keeps what was typed and marks the field. LooseLeaf's fieldset resets its own margin, which pressed "What happened" against the select above it, so the fieldset sits in a plain div that takes the form's spacing.
+
+<img src="screenshots/stock/stock-refused.png" alt="The Record stock form after a refused entry: the message Enter how many, 1 or more, craft beer and waste still chosen, and the How many box marked with 0 in it" width="500"> <img src="screenshots/stock/stock-page-phone.png" alt="The Food and drink page on a phone: the stock column beside each item, then the Record stock form with item, what happened and how many" width="300">
+
+On a phone the table's Online and Change columns sit to the right in its scrolling region, the same as every staff table. That passes, since the region can be scrolled by keyboard and is labelled, but it means scrolling sideways to reach a sold-out button. I've left it for the accessibility pass rather than change one table on its own.
+
+Products running low are listed on the needs-attention page with a link to their row, and count towards the badge beside its link. The badge is still one query. A Manager can read the ledger in the admin but can't add, change or delete a movement there, because a mistake is put right by another movement and the page is what writes the audit entry. A data migration gives an existing Manager group permission to read it. On a copy where the group already existed, it gained the permission and Front of House didn't.
+
+<img src="screenshots/stock/low-stock-attention.png" alt="Needs attention with one item under Running low: salted popcorn, 7 left to sell, order more at 10, with a Record a delivery link">
+
+The Food and drink page takes seven queries whatever the number of products, one of them for the products with their stock, and a test holds it there. The page and the needs-attention list had no axe violations and no sideways page scrolling at 390 and 1280 pixels, and nor did a refused entry, a delivery and a count, which I checked at 1280 only. I updated 4.3, 4.9 and 4.32 to match what was built.
+
+Still not checked, and not claimed: a payment confirmed after its basket's holds had run out, which could sell one more than the shelf holds if someone else bought the last one in between. The holds are extended to cover the Checkout Session, so it shouldn't happen, but nothing re-checks stock at confirmation yet. Membership is next. The suite stands at 1057 tests, all passing.
+
 ### To be completed during development
 
 </details>
