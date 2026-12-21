@@ -10,6 +10,7 @@ from django.utils import timezone
 from bookings.models import Booking, SeatBooking
 from bookings.services import check_in
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from screenings.models import TicketType
 
 User = get_user_model()
@@ -40,6 +41,21 @@ class GuestListSetUp(TestCase):
         )
         return booking
 
+    def add_food(self, booking, fulfilment='bar'):
+        """Two colas and a beer, the beer for over 18s."""
+        for name, quantity, min_age in (('Cola', 2, None),
+                                        ('Craft beer', 1, 18)):
+            OrderItem.objects.create(
+                booking=booking, quantity=quantity, unit_price_pence=300,
+                vat_rate_percent=20, product=Product.objects.create(
+                    name=name, price_pence=300, category='drink',
+                    min_age=min_age,
+                ),
+            )
+        Booking.objects.filter(pk=booking.pk).update(
+            food_fulfilment=fulfilment
+        )
+
 
 class GuestListTests(GuestListSetUp):
     """Everyone expected at one screening, for the door (journey 14,
@@ -58,6 +74,19 @@ class GuestListTests(GuestListSetUp):
                       'Stalls, seat 2, Student',
                       'Bring proof of age or status', '1 under 2',
                       'Not yet'):
+            with self.subTest(words=words):
+                self.assertContains(response, words)
+
+    def test_each_booking_shows_its_food(self):
+        """So the door can tell a party what's coming (journey 3)."""
+        self.add_food(self.book('jo@example.com', self.seat_1))
+        self.book('sam@example.com', self.seat_2)
+        response = self.client.get(self.url)
+        self.assertContains(response, '<th scope="col">Food and drink</th>',
+                            html=True)
+        for words in ('Collect from the bar', '2 × Cola',
+                      '1 × Craft beer. 18+, ID checked on delivery or '
+                      'collection', 'None'):
             with self.subTest(words=words):
                 self.assertContains(response, words)
 
@@ -98,14 +127,15 @@ class GuestListTests(GuestListSetUp):
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
     def test_more_bookings_make_no_more_queries(self):
-        """Two of the nine are the venue settings, for the footer, and
-        the menu's count of things needing attention."""
+        """Two of the ten are the venue settings, for the footer, and
+        the menu's count of things needing attention. The food and its
+        products take one between them."""
         self.book('a@example.com', self.seat_1)
         self.client.get(self.url)
-        with self.assertNumQueries(9):
+        with self.assertNumQueries(10):
             self.client.get(self.url)
         self.book('b@example.com', self.seat_2)
-        with self.assertNumQueries(9):
+        with self.assertNumQueries(10):
             self.client.get(self.url)
 
 
@@ -134,12 +164,22 @@ class GuestListDownloadTests(GuestListSetUp):
                             infant_count=1)
         header, row = self.rows()
         self.assertEqual(header, ['Reference', 'Customer', 'Seats',
-                                  'Under 2s', 'Status', 'Checked in'])
+                                  'Under 2s', 'Food and drink', 'Status',
+                                  'Checked in'])
         self.assertEqual(row, [
             booking.reference, 'jo@example.com',
             'Stalls, seat 2, Student. Bring proof of age or status', '1',
-            'Paid', '',
+            '', 'Paid', '',
         ])
+
+    def test_a_row_holds_the_bookings_food(self):
+        self.add_food(self.book('jo@example.com', self.seat_1),
+                      fulfilment='seat')
+        _, row = self.rows()
+        self.assertEqual(row[4], (
+            'Brought to your seats: 2 × Cola; 1 × Craft beer. 18+, ID '
+            'checked on delivery or collection'
+        ))
 
     def test_the_page_links_to_it(self):
         self.assertContains(self.client.get(self.url), self.download_url)
