@@ -37,6 +37,38 @@
       </tbody>
     </table>
     </div>
+    <section class="flow" aria-labelledby="record-stock">
+      <h2 id="record-stock">Record stock</h2>
+      <p>For a count, enter what's on the shelf. The difference from what should be there is recorded, allowing for food already handed over.</p>
+      <form class="flow" method="post">
+        {% csrf_token %}
+        {% if form.errors %}<div class="alert flow" data-status="danger" role="alert" id="stock-error">{% include '_alert_status.html' with status='danger' %}{% for field in form %}{% for error in field.errors %}<p>{{ error }}</p>{% endfor %}{% endfor %}</div>{% endif %}
+        <div class="field">
+          <label class="label" for="stock-product">Item</label>
+          <select class="select" id="stock-product" name="product" required{% if form.product.errors %} aria-invalid="true" aria-describedby="stock-error"{% endif %}>
+            <option value="">Choose an item</option>
+            {% for product in products %}
+              <option value="{{ product.pk }}"{% if form.product.value|stringformat:'s' == product.pk|stringformat:'s' %} selected{% endif %}>{{ product.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <fieldset class="fieldset"{% if form.reason.errors %} aria-invalid="true" aria-describedby="stock-error"{% endif %}>
+            <legend class="legend">What happened</legend>
+            <div class="choice-group">
+              {% for value, label in form.fields.reason.choices %}
+                <label class="choice"><input class="choice__input" type="radio" name="reason" value="{{ value }}"{% if form.reason.value == value %} checked{% endif %} required> {{ label }}</label>
+              {% endfor %}
+            </div>
+          </fieldset>
+        </div>
+        <div class="field">
+          <label class="label" for="stock-quantity">How many</label>
+          <input class="input" type="number" id="stock-quantity" name="quantity" min="0" inputmode="numeric" required value="{{ form.quantity.value|default_if_none:'' }}"{% if form.quantity.errors %} aria-invalid="true" aria-describedby="stock-error"{% endif %}>
+        </div>
+        <button class="button" type="submit" data-variant="primary">Record</button>
+      </form>
+    </section>
   {% else %}
     <p>Nothing is on sale yet. A Manager adds items in the admin.</p>
   {% endif %}

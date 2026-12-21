@@ -376,3 +376,100 @@ class StockColumnTests(TestCase):
             record_movement(product, 'restock', 4, self.staff)
         with self.assertNumQueries(7):
             self.client.get(self.url)
+
+
+class StockFormTests(TestCase):
+    """Staff record a delivery, waste or a count from the Food and
+    drink page (journey 3, "Stock ledger"; 4.3)."""
+
+    def setUp(self):
+        self.beer = Product.objects.create(name='Craft beer',
+                                           price_pence=550, category='drink')
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+        self.url = reverse('concessions_staff:products')
+
+    def record(self, reason, quantity, product=None):
+        return self.client.post(self.url, {
+            'product': (product or self.beer).pk, 'reason': reason,
+            'quantity': quantity,
+        })
+
+    def page_text(self, response):
+        return unescape(text_of(response.content.decode()))
+
+    def test_the_page_offers_the_form(self):
+        Product.objects.create(name='Old crisps', price_pence=100,
+                               category='snack', is_active=False)
+        response = self.client.get(self.url)
+        for words in ('Record stock', 'Item', 'What happened',
+                      'A delivery', 'Waste', 'A count of the shelf',
+                      'How many', 'Record'):
+            with self.subTest(words=words):
+                self.assertContains(response, words)
+        self.assertNotContains(response, 'Old crisps')
+
+    def test_a_delivery_is_recorded_and_returns_to_the_item(self):
+        response = self.record('restock', 24)
+        self.assertRedirects(response, f'{self.url}#product-{self.beer.pk}',
+                             fetch_redirect_response=False)
+        self.assertEqual(self.beer.stock_movements.get().quantity, 24)
+        page = self.page_text(self.client.get(self.url))
+        self.assertIn('Craft beer: 24 delivered. 24 left to sell.', page)
+
+    def test_waste_is_recorded(self):
+        self.record('restock', 24)
+        self.record('waste', 2)
+        page = self.page_text(self.client.get(self.url))
+        self.assertIn('Craft beer: 2 wasted. 22 left to sell.', page)
+
+    def test_a_count_says_how_far_out_the_shelf_was(self):
+        self.record('restock', 24)
+        self.record('count', 21)
+        page = self.page_text(self.client.get(self.url))
+        self.assertIn('Craft beer: counted 21, 3 fewer than expected. 21 '
+                      'left to sell.', page)
+        self.record('count', 22)
+        page = self.page_text(self.client.get(self.url))
+        self.assertIn('Craft beer: counted 22, 1 more than expected.', page)
+
+    def test_a_count_that_matches_changes_nothing(self):
+        self.record('restock', 6)
+        self.record('count', 6)
+        self.assertEqual(self.beer.stock_movements.count(), 1)
+        page = self.page_text(self.client.get(self.url))
+        self.assertIn('Craft beer: counted 6, as expected, so nothing has '
+                      'changed.', page)
+
+    def test_anything_missing_or_wrong_is_explained_in_text(self):
+        retired = Product.objects.create(name='Old crisps', price_pence=100,
+                                         category='snack', is_active=False)
+        cases = [
+            ({'reason': 'restock', 'quantity': 3},
+             'Choose an item.'),
+            ({'product': retired.pk, 'reason': 'restock', 'quantity': 3},
+             'Choose an item.'),
+            ({'product': self.beer.pk, 'quantity': 3},
+             'Choose what happened.'),
+            ({'product': self.beer.pk, 'reason': 'restock', 'quantity': 0},
+             'Enter how many, 1 or more.'),
+            ({'product': self.beer.pk, 'reason': 'count', 'quantity': -1},
+             'Enter how many are on the shelf, 0 or more.'),
+            ({'product': self.beer.pk, 'reason': 'waste', 'quantity': 'two'},
+             'Enter how many as a whole number.'),
+        ]
+        for data, error in cases:
+            with self.subTest(error=error, data=data):
+                response = self.client.post(self.url, data)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(error, self.page_text(response))
+        self.assertFalse(StockMovement.objects.exists())
+
+    def test_a_refused_entry_keeps_what_was_typed(self):
+        response = self.record('restock', 0)
+        self.assertContains(response, 'value="0"')
+        self.assertContains(response, f'value="{self.beer.pk}" selected')
+        self.assertContains(response, 'value="restock" checked')
+        self.assertContains(response, 'aria-invalid="true"')
