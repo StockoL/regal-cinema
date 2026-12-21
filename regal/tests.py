@@ -692,6 +692,21 @@ class StylesheetTests(TestCase):
             r'grid-template-columns: minmax\(0, 1fr\);'
         ))
 
+    def test_row_letters_stay_in_view_when_the_seats_scroll(self):
+        """On a phone the room scrolls sideways, so each row's letter
+        pins to the frame's edge, and the frame keeps a focused seat
+        clear of it."""
+        css = read_css('block/seat-map.css')
+        self.assertRegex(css, (
+            r'\.seat-map__row \{[^}]*'
+            r'position: sticky;\s*inset-inline-start: 0;\s*z-index: 1;'
+        ))
+        self.assertRegex(css, (
+            r'\.seat-map-frame \{[^}]*'
+            r'scroll-padding-inline-start: '
+            r'calc\(var\(--seat-size\) \+ var\(--space-3xs\)\);'
+        ))
+
     def test_film_titles_are_never_hyphenated_by_the_browser(self):
         """A long title breaks between words, and a hyphen the title
         doesn't have would misspell it."""
