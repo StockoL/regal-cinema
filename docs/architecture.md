@@ -126,7 +126,7 @@ Staff work from a service list for each screening: seat deliveries in the order 
 
 Stock is a ledger, never a counter. A product's available quantity is worked out each time: its movements added up, less the quantities in paid bookings that aren't cancelled, less those in pending bookings that haven't expired. A tracked product shows as sold out at zero or below, which replaces the manual switch for it. A product with no movements isn't tracked, and keeps the manual sold-out switch. Staff get a stock screen with a low-stock flag and a restock form, and every movement writes an audit entry.
 
-The service list keeps itself current. It asks for its list every 20 seconds and the server answers "not modified" when nothing has changed, using an ETag built from one cheap query (the latest change and the count). Only the list itself is replaced, scroll position and focus are kept, it pauses while the tab is hidden, and a changed count is announced politely to screen readers. Without JavaScript, the page refreshes itself every 60 seconds instead.
+The service list keeps itself current. It asks for its list every 20 seconds and the server answers "not modified" when nothing has changed, using an ETag built from one cheap query (the latest change and the count). Only the list itself is replaced, scroll position and focus are kept, it pauses while the tab is hidden, and a changed count is announced politely to screen readers. A Pause updates button stops it, since WCAG 2.2.2 asks for a way to pause anything that updates itself, and pressing it again updates the list at once. Without JavaScript there's a Refresh the list link instead of a timed reload, which would fail WCAG 2.2.1 (failure F41).
 
 ## 4.4 `membership`
 
