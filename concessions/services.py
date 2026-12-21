@@ -202,13 +202,19 @@ def set_order_item_status(item, status, staff):
     """Move an item along the service list (4.3). Any status can be
     chosen, so a mistap can be put back, and each change is logged
     with the status reached as its reason (4.9). The same status again
-    is no change, so a double tap logs nothing."""
+    is no change, so a double tap logs nothing. The booking is locked
+    before the item, the same order as approving a cancellation, so a
+    change can't slip in while the booking is cancelled."""
     if status not in OrderItem.Status.values:
         raise OrderStatusRefused()
     with transaction.atomic():
+        booking = Booking.objects.select_for_update().get(
+            pk=item.booking_id
+        )
         item = (OrderItem.objects.select_for_update(of=('self',))
-                .select_related('booking', 'product').get(pk=item.pk))
-        if item.booking.status not in SERVED:
+                .select_related('product').get(pk=item.pk))
+        item.booking = booking
+        if booking.status not in SERVED:
             raise OrderStatusRefused()
         if item.status == status:
             return item

@@ -3,7 +3,9 @@ from html import unescape
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from bookings.models import Booking, SeatBooking
@@ -128,6 +130,17 @@ class OrderItemStatusTests(ServiceListSetUp):
         with self.assertRaises(OrderStatusRefused):
             set_order_item_status(self.item, 'eaten', self.staff)
         self.assertFalse(AuditLogEntry.objects.exists())
+
+    def test_the_booking_is_locked_first(self):
+        """So a status change can't slip in while the booking is being
+        cancelled, which checks for started food under the same lock
+        (4.3)."""
+        with CaptureQueriesContext(connection) as queries:
+            set_order_item_status(self.item, 'preparing', self.staff)
+        locks = [q['sql'] for q in queries.captured_queries
+                 if 'FOR UPDATE' in q['sql']]
+        self.assertIn('FROM "bookings_booking"', locks[0])
+        self.assertIn('FROM "concessions_orderitem"', locks[1])
 
     def test_food_on_a_booking_off_the_list_is_refused(self):
         """Only food on the service list can be served."""
