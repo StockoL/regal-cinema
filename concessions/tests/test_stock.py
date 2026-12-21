@@ -10,9 +10,12 @@ from django.utils import timezone
 from bookings.models import Booking, SeatHold
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product, StockMovement
-from concessions.services import (FoodOrderError, drop_unavailable_food,
-                                  menu, set_food_order, with_stock)
-from screenings.models import TicketType
+from concessions.services import (FoodOrderError, StockMovementRefused,
+                                  drop_unavailable_food, menu,
+                                  record_movement, set_food_order,
+                                  with_stock)
+from screenings.models import Screening, TicketType
+from staff.models import AuditLogEntry
 
 User = get_user_model()
 
@@ -213,3 +216,92 @@ class LastOneTests(TestCase):
         counted = next(i for i, q in enumerate(sql)
                        if 'concessions_stockmovement' in q)
         self.assertLess(lock, counted)
+
+
+class RecordMovementTests(TestCase):
+    """Staff record restocks, waste and counts, each with an audit
+    entry (journey 3, "Stock ledger"; 4.3, 4.9)."""
+
+    def setUp(self):
+        self.beer = Product.objects.create(name='Craft beer',
+                                           price_pence=550, category='drink')
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.screening, _ = make_screening()
+
+    def movements(self):
+        return list(self.beer.stock_movements.order_by('id')
+                    .values_list('quantity', 'reason'))
+
+    def serve(self, quantity, status=OrderItem.Status.ORDERED,
+              booking_status=Booking.Status.PAID):
+        booking = Booking.objects.create(screening=self.screening,
+                                         status=booking_status)
+        OrderItem.objects.create(booking=booking, product=self.beer,
+                                 quantity=quantity, unit_price_pence=550,
+                                 vat_rate_percent=20, status=status)
+
+    def test_a_restock_adds_and_is_logged(self):
+        record_movement(self.beer, 'restock', 24, self.staff)
+        self.assertEqual(self.movements(), [(24, 'restock')])
+        entry = AuditLogEntry.objects.get()
+        self.assertEqual(entry.action_type, AuditLogEntry.Action.STOCK_MOVED)
+        self.assertEqual(entry.actor, self.staff)
+        self.assertEqual(entry.reason, 'Craft beer +24, restock')
+
+    def test_waste_takes_away(self):
+        record_movement(self.beer, 'waste', 2, self.staff)
+        self.assertEqual(self.movements(), [(-2, 'waste')])
+
+    def test_nothing_or_less_is_refused(self):
+        for reason, quantity in [('restock', 0), ('waste', 0),
+                                 ('restock', -3), ('count', -1)]:
+            with self.assertRaises(StockMovementRefused):
+                record_movement(self.beer, reason, quantity, self.staff)
+        self.assertEqual(self.movements(), [])
+        self.assertFalse(AuditLogEntry.objects.exists())
+
+    def test_an_unknown_reason_is_refused(self):
+        with self.assertRaises(StockMovementRefused):
+            record_movement(self.beer, 'theft', 2, self.staff)
+
+    def test_a_count_records_the_difference_from_the_shelf(self):
+        """24 in, 3 delivered and 2 for a finished screening have left
+        the shelf; 4 paid but not yet served are still on it, and a
+        cancelled order never left. 19 expected, 17 counted."""
+        record_movement(self.beer, 'restock', 24, self.staff)
+        self.screening.date_time = timezone.now() - timedelta(hours=3)
+        self.screening.save()
+        self.serve(2)
+        finished = self.screening
+        self.screening = Screening.objects.create(
+            film=finished.film, screen=finished.screen,
+            layout=finished.layout, ticket_class=finished.ticket_class,
+            date_time=timezone.now() + timedelta(days=1),
+        )
+        self.serve(3, status=OrderItem.Status.DELIVERED)
+        self.serve(4)
+        self.serve(5, status=OrderItem.Status.DELIVERED,
+                   booking_status=Booking.Status.CANCELLED)
+        record_movement(self.beer, 'count', 17, self.staff)
+        self.assertEqual(self.movements(), [(24, 'restock'), (-2, 'count')])
+        self.assertEqual(AuditLogEntry.objects.first().reason,
+                         'Craft beer -2, count: 17 on the shelf, '
+                         '19 expected')
+
+    def test_a_count_that_matches_records_nothing(self):
+        record_movement(self.beer, 'restock', 6, self.staff)
+        self.assertIsNone(record_movement(self.beer, 'count', 6, self.staff))
+        self.assertEqual(self.movements(), [(6, 'restock')])
+        self.assertEqual(AuditLogEntry.objects.count(), 1)
+
+    def test_the_product_is_locked_before_the_shelf_is_worked_out(self):
+        """So two counts at once can't both correct the same gap."""
+        with CaptureQueriesContext(connection) as queries:
+            record_movement(self.beer, 'count', 5, self.staff)
+        sql = [query['sql'] for query in queries.captured_queries]
+        lock = next(i for i, q in enumerate(sql)
+                    if 'FOR UPDATE' in q and 'FROM "concessions_product"' in q)
+        shelf = next(i for i, q in enumerate(sql)
+                     if 'concessions_stockmovement' in q)
+        self.assertLess(lock, shelf)

@@ -26,6 +26,10 @@ class OrderStatusRefused(Exception):
     """An item that can't be moved to the status asked for."""
 
 
+class StockMovementRefused(Exception):
+    """A movement that would record nothing, or for no known reason."""
+
+
 class StartedFoodNeedsNote(Exception):
     """Food the venue has started on can't be cancelled without a
     note from someone allowed to (4.3)."""
@@ -291,3 +295,50 @@ def cancel_started_food(booking, staff, note):
     log_action(staff, AuditLogEntry.Action.ORDER_STATUS_CHANGED,
                f'Cancelled after it was started: {items}. {note}',
                booking=booking)
+
+
+def expected_on_shelf(product):
+    """What should be on the shelf: the movements added up, less food
+    that has left it, delivered or for a screening that has finished,
+    in bookings that aren't cancelled. Paid food not yet served is
+    still on the shelf, waiting."""
+    handed_over = OrderItem.objects.filter(
+        Q(status=OrderItem.Status.DELIVERED)
+        | Q(booking__screening__ends_at__lte=timezone.now()),
+        product=product, booking__status__in=SERVED,
+    )
+    return (
+        (product.stock_movements.aggregate(total=Sum('quantity'))['total']
+         or 0)
+        - (handed_over.aggregate(total=Sum('quantity'))['total'] or 0)
+    )
+
+
+def record_movement(product, reason, quantity, staff):
+    """Record a restock or waste of `quantity`, or a count of what's on
+    the shelf, which records the difference from what was expected
+    (4.3). Every movement is logged (4.9). A count that matches records
+    nothing and returns None, since a movement is never zero."""
+    Reason = StockMovement.Reason
+    # A shelf can be counted empty; a restock or waste needs at least one.
+    least = 0 if reason == Reason.COUNT else 1
+    if reason not in Reason.values or quantity < least:
+        raise StockMovementRefused()
+    with transaction.atomic():
+        product = Product.objects.select_for_update().get(pk=product.pk)
+        detail = ''
+        if reason == Reason.COUNT:
+            expected = expected_on_shelf(product)
+            detail = f': {quantity} on the shelf, {expected} expected'
+            quantity -= expected
+            if not quantity:
+                return None
+        elif reason == Reason.WASTE:
+            quantity = -quantity
+        movement = StockMovement.objects.create(
+            product=product, quantity=quantity, reason=reason,
+            created_by=staff,
+        )
+        log_action(staff, AuditLogEntry.Action.STOCK_MOVED,
+                   f'{movement}{detail}')
+    return movement

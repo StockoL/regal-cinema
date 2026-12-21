@@ -26,6 +26,7 @@ class AuditLogEntry(models.Model):
         PAYMENT_CONFIRMED = 'payment_confirmed', 'Payment confirmed'
         ACCOUNT_DEACTIVATED = 'account_deactivated', 'Account deactivated'
         ACCOUNT_REACTIVATED = 'account_reactivated', 'Account reactivated'
+        STOCK_MOVED = 'stock_moved', 'Stock movement'
 
     # Staff accounts are deactivated, never deleted, so the log always
     # names a real person, or the system user (4.21).
