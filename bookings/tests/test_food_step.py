@@ -75,6 +75,20 @@ class FoodStepTests(TestCase):
         self.assertRegex(html, r'<div class="quantity-stepper" '
                                r'data-quantity-stepper>\s*<input')
 
+    def test_each_item_has_its_name_apart_from_its_price_and_stepper(self):
+        """As on the wireframe: the name on the left, the price and
+        stepper together on the right, dropping beneath when there's no
+        room."""
+        Product.objects.create(name='Cola', price_pence=300,
+                               category='drink')
+        html = self.client.get(self.url).content.decode()
+        self.assertRegex(html, (
+            r'<li class="cluster" style="--cluster-justify: '
+            r'space-between;">\s*<label[^>]*>Cola</label>\s*'
+            r'<div class="cluster">\s*<strong>£3\.00</strong>\s*'
+            r'<div class="quantity-stepper"'
+        ))
+
     def test_nobody_else_can_see_the_step(self):
         self.client.logout()
         self.client.cookies.clear()
