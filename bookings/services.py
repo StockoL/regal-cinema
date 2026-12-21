@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import get_system_user
+from concessions.services import drop_unavailable_food
 from membership.models import Voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
@@ -534,6 +535,15 @@ class HoldsExpired(Exception):
     has to choose them again before paying."""
 
 
+class FoodChanged(Exception):
+    """Food was taken off the booking when Pay was pressed, so the
+    customer sees the new total before paying it. Holds the reasons."""
+
+    def __init__(self, reasons):
+        super().__init__(' '.join(reasons))
+        self.reasons = reasons
+
+
 # Stripe refuses a session that expires less than 30 minutes after it
 # receives the request, so the session asks for a minute more (4.13).
 CHECKOUT_SESSION_MINUTES = 31
@@ -545,10 +555,15 @@ def start_payment(booking, success_url, cancel_url):
     and extend the holds once to the session's expiry, so the seats
     can't go to anyone else while the customer pays (4.8 step 5). The
     idempotency key comes from the booking and its basket, so pressing
-    Pay twice gets the same session. Raises HoldsExpired."""
+    Pay twice gets the same session. Raises HoldsExpired, or
+    FoodChanged when food has sold out or orders have closed since it
+    was added."""
     holds = list(booking.holds.live().select_related('ticket_type'))
     if len(holds) != booking.seat_count:
         raise HoldsExpired()
+    dropped = drop_unavailable_food(booking)
+    if dropped:
+        raise FoodChanged(dropped)
     total = basket_total(booking, holds)
     provider = get_provider()
     previous = booking.stripe_checkout_session_id

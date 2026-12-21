@@ -8,6 +8,7 @@ from bookings.tests.test_holds import make_screening
 from concessions.models import Product
 from concessions.services import (
     FoodOrderError,
+    drop_unavailable_food,
     food_orders_closed,
     fulfilment_choices,
     menu,
@@ -154,3 +155,44 @@ class FulfilmentTests(TestCase):
         set_food_order(self.booking, {self.cola.pk: 0}, 'seat')
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.food_fulfilment, '')
+
+
+class DropUnavailableFoodTests(TestCase):
+    """Pressing Pay rechecks the food, as it may have sold out or orders
+    closed since it was added (journey 3, "Sold out" and "Order
+    cutoff")."""
+
+    def setUp(self):
+        self.screening = future_screening()
+        self.booking = Booking.objects.create(screening=self.screening,
+                                              seat_count=1)
+        self.cola = Product.objects.create(name='Cola', price_pence=300,
+                                           category='drink')
+        self.crisps = Product.objects.create(name='Crisps', price_pence=150,
+                                             category='snack')
+        set_food_order(self.booking, {self.cola.pk: 1, self.crisps.pk: 2},
+                       'seat')
+
+    def left(self):
+        return [i.product.name for i in self.booking.order_items.all()]
+
+    def test_a_sold_out_item_is_taken_off_and_named(self):
+        self.cola.is_available = False
+        self.cola.save()
+        self.assertEqual(drop_unavailable_food(self.booking), [
+            "Sorry, Cola has sold out, so we've taken it off your order."
+        ])
+        self.assertEqual(self.left(), ['Crisps'])
+
+    def test_once_orders_close_all_the_food_comes_off(self):
+        self.screening.date_time = timezone.now() + timedelta(minutes=60)
+        self.screening.save()
+        [reason] = drop_unavailable_food(self.booking)
+        self.assertIn("so we've taken the food off your order", reason)
+        self.assertEqual(self.left(), [])
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.food_fulfilment, '')
+
+    def test_food_still_available_is_left_alone(self):
+        self.assertEqual(drop_unavailable_food(self.booking), [])
+        self.assertEqual(sorted(self.left()), ['Cola', 'Crisps'])

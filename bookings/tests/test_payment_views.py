@@ -9,6 +9,7 @@ from bookings.models import Booking
 from bookings.services import confirm_booking
 from bookings.tests import test_views
 from bookings.tests.test_webhook import completed
+from concessions.models import Product
 from payments.fake import FakeProvider
 
 
@@ -123,6 +124,20 @@ class PayTests(TestCase):
             'data-variant="primary">Pay £15.50</button>',
             html=True,
         )
+
+    def test_food_that_sold_out_comes_off_before_paying(self):
+        """The customer sees the new total before they pay it."""
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        food = reverse('bookings:booking_food', args=[self.booking.reference])
+        self.client.post(food, {f'quantity_{cola.pk}': '1',
+                                'fulfilment': 'bar'})
+        Product.objects.update(is_available=False)
+        response = self.client.post(self.url, follow=True)
+        self.assertRedirects(response, self.checkout)
+        self.assertContains(response, 'Cola has sold out')
+        self.assertContains(response, 'Pay £15.50')
+        self.assertEqual(FakeProvider.sessions, {})
 
     def test_paying_goes_to_stripes_page(self):
         response = self.client.post(self.url)

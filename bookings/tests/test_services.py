@@ -299,7 +299,10 @@ class StartPaymentTests(TestCase):
         self.assertEqual(asked['description'], 'Nosferatu, 2 tickets')
 
     def test_food_is_paid_for_in_the_same_session(self):
-        """At the price it was ordered at (4.3, 4.13)."""
+        """At the price it was ordered at (4.3, 4.13). The screening
+        is tomorrow, before food orders close."""
+        self.screening.date_time = timezone.now() + timedelta(days=1)
+        self.screening.save()
         cola = Product.objects.create(name='Cola', price_pence=300,
                                       category='drink')
         OrderItem.objects.create(booking=self.booking, product=cola,

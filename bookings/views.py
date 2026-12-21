@@ -27,6 +27,7 @@ from .handover import remember_booking
 from .models import Booking, SeatBooking
 from .services import (
     CancellationNotAllowed,
+    FoodChanged,
     HoldTimeUsedUp,
     HoldsExpired,
     SeatsUnavailable,
@@ -344,6 +345,10 @@ def booking_pay(request, reference):
         messages.error(request, 'Your hold on these seats ran out. '
                                 'Please choose your seats again.')
         return redirect('bookings:screening_seats', pk=booking.screening.pk)
+    except FoodChanged as changed:
+        for reason in changed.reasons:
+            messages.warning(request, reason)
+        return redirect(checkout)
     except PaymentUnavailable:
         # Nothing was saved, so the seats are held as they were (4.32).
         messages.error(request, "We couldn't reach the payment provider. "

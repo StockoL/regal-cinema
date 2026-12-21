@@ -82,3 +82,31 @@ def set_food_order(booking, quantities, fulfilment):
         )
         booking.food_fulfilment = fulfilment if wanted else ''
         booking.save(update_fields=['food_fulfilment'])
+
+
+def drop_unavailable_food(booking):
+    """Take off a pending booking's food that can no longer be had:
+    all of it once orders have closed, or any item sold out or retired
+    since it was added (4.3). Nothing has been paid for it. Returns
+    what was taken off, as sentences to show the customer."""
+    items = list(booking.order_items.select_related('product'))
+    if not items:
+        return []
+    venue = get_settings()
+    if food_orders_closed(booking.screening, venue):
+        gone = items
+        reasons = [f'Food and drink orders close '
+                   f'{venue.food_order_cutoff_minutes} minutes before the '
+                   f"start, so we've taken the food off your order."]
+    else:
+        on_menu = set(menu().values_list('pk', flat=True))
+        gone = [item for item in items if item.product_id not in on_menu]
+        reasons = [f"Sorry, {item.product} has sold out, so we've taken "
+                   f'it off your order.' for item in gone]
+    if gone:
+        with transaction.atomic():
+            OrderItem.objects.filter(pk__in=[i.pk for i in gone]).delete()
+            if len(gone) == len(items):
+                booking.food_fulfilment = ''
+                booking.save(update_fields=['food_fulfilment'])
+    return reasons
