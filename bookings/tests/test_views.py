@@ -281,6 +281,12 @@ class ChooseSeatsTests(TestCase):
         self.assertEqual([s for s, _ in page.context['seats']],
                          [self.seats[0]])
 
+    def test_a_seat_that_only_looks_like_a_number_is_ignored(self):
+        """'²' counts as a digit but isn't a number int() can read."""
+        response = self.client.post(self.url,
+                                    {'seats': ['²', self.seats[0].pk]})
+        self.assertRedirects(response, self.tickets_url)
+
     def test_going_back_keeps_the_seats_ticked(self):
         """Journey 2, "Amend": going back loses nothing."""
         self.choose(self.seats[1])
@@ -405,6 +411,10 @@ class TicketTypesTests(TestCase):
                          {'seats': [seat.pk for seat in self.seats]})
         self.submit()
         self.assertEqual(Booking.objects.get().user, user)
+
+    def test_an_infant_count_that_only_looks_like_a_number_is_none(self):
+        self.submit(infants='²')
+        self.assertEqual(Booking.objects.get().infant_count, 0)
 
     def test_every_seat_needs_a_ticket_type(self):
         response = self.submit(second=None)

@@ -91,7 +91,7 @@ def screening_seats(request, pk):
     error = None
     if (request.method == 'POST' and not closed
             and not venue.online_sales_paused):
-        ids = [int(i) for i in request.POST.getlist('seats') if i.isdigit()]
+        ids = [int(i) for i in request.POST.getlist('seats') if i.isdecimal()]
         if ids:
             request.session[session_key_for(screening)] = ids
             return redirect('bookings:screening_tickets', pk=screening.pk)
@@ -142,7 +142,7 @@ def screening_tickets(request, pk):
         picked = {seat.pk: request.POST.get(f'type_{seat.pk}', '')
                   for seat in seats}
         infants = request.POST.get('infants', '0')
-        infants = int(infants) if infants.isdigit() else 0
+        infants = int(infants) if infants.isdecimal() else 0
     else:
         picked = {seat.pk: held_types.get(seat.pk, '') for seat in seats}
         infants = booking.infant_count if booking else 0
