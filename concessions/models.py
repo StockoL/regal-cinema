@@ -80,6 +80,12 @@ class OrderItem(models.Model):
                 name='order_item_has_a_quantity',
             ),
         ]
+        # Food the venue has started on, preparing or delivered, is
+        # only cancelled with a note from someone holding this (4.3).
+        permissions = [
+            ('cancel_started_food',
+             'Can cancel food already being prepared, with a note'),
+        ]
 
     def __str__(self):
         return f'{self.quantity} × {self.product}'
