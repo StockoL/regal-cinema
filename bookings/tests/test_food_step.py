@@ -43,7 +43,8 @@ class FoodStepTests(TestCase):
     def test_choosing_quantities_saves_them_and_goes_on(self):
         cola = Product.objects.create(name='Cola', price_pence=300,
                                       category='drink')
-        response = self.client.post(self.url, {f'quantity_{cola.pk}': '2'})
+        response = self.client.post(self.url, {f'quantity_{cola.pk}': '2',
+                                               'fulfilment': 'seat'})
         self.assertRedirects(response, reverse(
             'bookings:booking_checkout', args=[self.booking.reference]
         ))
@@ -53,13 +54,14 @@ class FoodStepTests(TestCase):
         self.assertContains(page, f'<label class="label" '
                                   f'for="quantity_{cola.pk}">Cola</label>')
         self.assertContains(page, 'value="2"')
+        self.assertContains(page, 'value="seat" checked')
 
     def test_a_refused_order_says_why_and_keeps_what_was_typed(self):
         cola = Product.objects.create(name='Cola', price_pence=300,
                                       category='drink')
         for typed, reason in (('11', 'up to 10'), ('two', '0 to 10')):
             response = self.client.post(
-                self.url, {f'quantity_{cola.pk}': typed}
+                self.url, {f'quantity_{cola.pk}': typed, 'fulfilment': 'bar'}
             )
             self.assertContains(response, reason)
             self.assertContains(response, f'value="{typed}"')
@@ -88,6 +90,19 @@ class FoodStepTests(TestCase):
             r'<div class="cluster">\s*<strong>£3\.00</strong>\s*'
             r'<div class="quantity-stepper"'
         ))
+
+    def test_seat_or_bar_is_asked_once_with_seat_first(self):
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('<legend class="legend">How would you like it?', html)
+        self.assertLess(html.index('value="seat" checked'),
+                        html.index('value="bar"'))
+
+    def test_only_the_bar_is_offered_when_seat_delivery_is_off(self):
+        self.booking.screening.table_service_enabled = False
+        self.booking.screening.save()
+        html = self.client.get(self.url).content.decode()
+        self.assertNotIn('value="seat"', html)
+        self.assertIn('value="bar" checked', html)
 
     def test_nobody_else_can_see_the_step(self):
         self.client.logout()

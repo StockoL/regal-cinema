@@ -3,6 +3,9 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
+from bookings.models import Booking
+from venue.models import get_settings
+
 from .models import OrderItem, Product
 
 # The most of one item a booking can take.
@@ -28,12 +31,30 @@ def food_orders_closed(screening, venue):
     return timezone.now() >= cutoff
 
 
-def set_food_order(booking, quantities):
+def fulfilment_choices(screening):
+    """How food can be handed over for this screening: brought to the
+    seats unless seat delivery is off for it, or collected from the
+    bar (4.3)."""
+    if screening.seat_delivery_on_under(get_settings()):
+        return [Booking.FoodFulfilment.SEAT, Booking.FoodFulfilment.BAR]
+    return [Booking.FoodFulfilment.BAR]
+
+
+def set_food_order(booking, quantities, fulfilment):
     """Replace the booking's food with these quantities, keyed by
-    product id. Each line copies the price and VAT rate of the moment,
-    so a later change never alters it (4.3). A zero leaves it out."""
+    product id, handed over as chosen once for the whole booking. Each
+    line copies the price and VAT rate of the moment, so a later change
+    never alters it (4.3). A zero leaves it out."""
     wanted = {pk: quantity for pk, quantity in quantities.items()
               if quantity}
+    offered = fulfilment_choices(booking.screening)
+    if wanted and fulfilment not in offered:
+        if fulfilment == Booking.FoodFulfilment.SEAT:
+            raise FoodOrderError("Food can't be brought to the seats for "
+                                 "this screening, so please collect it "
+                                 "from the bar.")
+        raise FoodOrderError('Choose whether to have it brought to your '
+                             'seats or collect it from the bar.')
     if any(not 0 < quantity <= MAX_EACH for quantity in wanted.values()):
         raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.')
     products = menu().in_bulk(wanted)
@@ -52,3 +73,5 @@ def set_food_order(booking, quantities):
                       vat_rate_percent=products[pk].vat_rate_percent)
             for pk, quantity in wanted.items()
         )
+        booking.food_fulfilment = fulfilment if wanted else ''
+        booking.save(update_fields=['food_fulfilment'])

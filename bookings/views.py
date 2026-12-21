@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from concessions.services import (
     MAX_EACH,
     FoodOrderError,
+    fulfilment_choices,
     menu,
     set_food_order,
 )
@@ -267,10 +268,14 @@ def booking_food(request, reference):
     booking = owned_pending_booking(request, reference)
     chosen = dict(booking.order_items.values_list('product_id',
                                                   'quantity'))
+    offered = fulfilment_choices(booking.screening)
+    fulfilment = booking.food_fulfilment
     error = None
     if request.method == 'POST':
+        fulfilment = request.POST.get('fulfilment', '')
         try:
-            set_food_order(booking, food_quantities(request.POST))
+            set_food_order(booking, food_quantities(request.POST),
+                           fulfilment)
         except FoodOrderError as refused:
             error = str(refused)
             chosen = {product.pk: request.POST.get(
@@ -282,6 +287,8 @@ def booking_food(request, reference):
         'booking': booking,
         'products': menu(),
         'chosen': chosen,
+        'fulfilment_options': [(choice, choice.label) for choice in offered],
+        'fulfilment': fulfilment if fulfilment in offered else offered[0],
         'max_each': MAX_EACH,
         'error': error,
     })

@@ -9,6 +9,7 @@ from concessions.models import Product
 from concessions.services import (
     FoodOrderError,
     food_orders_closed,
+    fulfilment_choices,
     menu,
     set_food_order,
 )
@@ -78,24 +79,62 @@ class SetFoodOrderTests(TestCase):
                 for i in self.booking.order_items.order_by('product__name')]
 
     def test_each_item_keeps_the_price_and_vat_of_the_moment(self):
-        set_food_order(self.booking, {self.cola.pk: 2, self.crisps.pk: 1})
+        set_food_order(self.booking, {self.cola.pk: 2, self.crisps.pk: 1},
+                       'bar')
         self.cola.price_pence = 350
         self.cola.save()
         self.assertEqual(self.order(), [('Cola', 2, 300, 20),
                                         ('Crisps', 1, 150, 0)])
 
     def test_choosing_again_replaces_the_order(self):
-        set_food_order(self.booking, {self.cola.pk: 2, self.crisps.pk: 1})
-        set_food_order(self.booking, {self.cola.pk: 3, self.crisps.pk: 0})
+        set_food_order(self.booking, {self.cola.pk: 2, self.crisps.pk: 1},
+                       'bar')
+        set_food_order(self.booking, {self.cola.pk: 3, self.crisps.pk: 0},
+                       'bar')
         self.assertEqual(self.order(), [('Cola', 3, 300, 20)])
 
     def test_more_than_ten_of_one_item_is_refused(self):
         with self.assertRaisesMessage(FoodOrderError, 'up to 10'):
-            set_food_order(self.booking, {self.cola.pk: 11})
+            set_food_order(self.booking, {self.cola.pk: 11}, 'bar')
         self.assertEqual(self.order(), [])
 
     def test_an_item_off_the_menu_is_refused(self):
         self.cola.is_available = False
         self.cola.save()
         with self.assertRaisesMessage(FoodOrderError, 'Cola'):
-            set_food_order(self.booking, {self.cola.pk: 1})
+            set_food_order(self.booking, {self.cola.pk: 1}, 'bar')
+
+
+class FulfilmentTests(TestCase):
+    """Brought to the seats or collected from the bar, chosen once for
+    the booking (journey 3, "Seat or bar" and "Seat delivery off")."""
+
+    def setUp(self):
+        self.screening, _ = make_screening()
+        self.booking = Booking.objects.create(screening=self.screening,
+                                              seat_count=1)
+        self.cola = Product.objects.create(name='Cola', price_pence=300,
+                                           category='drink')
+
+    def test_the_choice_is_kept_on_the_booking(self):
+        set_food_order(self.booking, {self.cola.pk: 1}, 'seat')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.food_fulfilment, 'seat')
+
+    def test_food_needs_a_choice(self):
+        with self.assertRaisesMessage(FoodOrderError, 'from the bar'):
+            set_food_order(self.booking, {self.cola.pk: 1}, '')
+        self.assertFalse(self.booking.order_items.exists())
+
+    def test_seat_delivery_isnt_offered_when_its_off(self):
+        self.screening.table_service_enabled = False
+        self.screening.save()
+        self.assertEqual(fulfilment_choices(self.screening), ['bar'])
+        with self.assertRaisesMessage(FoodOrderError, 'collect it'):
+            set_food_order(self.booking, {self.cola.pk: 1}, 'seat')
+
+    def test_no_food_leaves_the_choice_blank(self):
+        set_food_order(self.booking, {self.cola.pk: 1}, 'seat')
+        set_food_order(self.booking, {self.cola.pk: 0}, 'seat')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.food_fulfilment, '')
