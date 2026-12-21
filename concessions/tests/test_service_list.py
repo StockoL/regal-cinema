@@ -1,4 +1,7 @@
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.test import TestCase
+from django.urls import reverse
 
 from bookings.models import Booking, SeatBooking
 from bookings.tests.test_holds import make_screening
@@ -6,11 +9,11 @@ from concessions.models import OrderItem, Product
 from concessions.services import service_list
 from screenings.models import Seat, TicketType
 
+User = get_user_model()
 
-class ServiceListTests(TestCase):
-    """What staff work from at one screening (journey 3, "Service list";
-    architecture 4.3): seat deliveries in the order staff walk the room,
-    and bar collections by booking reference."""
+
+class ServiceListSetUp(TestCase):
+    """A screening, a product and a way to book a seat with food."""
 
     def setUp(self):
         self.screening, _ = make_screening()
@@ -42,6 +45,12 @@ class ServiceListTests(TestCase):
     def references(self, bookings):
         return [booking.reference for booking in bookings]
 
+
+class ServiceListTests(ServiceListSetUp):
+    """What staff work from at one screening (journey 3, "Service list";
+    architecture 4.3): seat deliveries in the order staff walk the room,
+    and bar collections by booking reference."""
+
     def test_seat_deliveries_go_stalls_front_to_back_then_circle(self):
         self.book('RGL-AAAAC', Seat.Area.CIRCLE, row=0)
         self.book('RGL-AAAAB', Seat.Area.STALLS, row=3)
@@ -69,3 +78,42 @@ class ServiceListTests(TestCase):
         self.book('RGL-AAAAE', Seat.Area.STALLS, row=4, food=False)
         seats, _ = service_list(self.screening)
         self.assertEqual(self.references(seats), ['RGL-AAAAA', 'RGL-AAAAB'])
+
+
+class ServiceListPageTests(ServiceListSetUp):
+    """The service list as staff see it, one screening at a time."""
+
+    def setUp(self):
+        super().setUp()
+        self.url = reverse('concessions_staff:service_list',
+                           args=[self.screening.pk])
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+
+    def test_the_address_is_under_staff_concessions(self):
+        self.assertEqual(self.url, f'/staff/concessions/screenings/'
+                                   f'{self.screening.pk}/service/')
+
+    def test_it_needs_serve_orders(self):
+        """Checked by permission, never by role (4.9)."""
+        self.staff.groups.clear()
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_each_list_shows_who_gets_what(self):
+        self.book('RGL-AAAAA', Seat.Area.STALLS, row=0)
+        self.book('RGL-BBBBB', Seat.Area.CIRCLE, row=0, fulfilment='bar')
+        response = self.client.get(self.url)
+        for words in ('Nosferatu', 'Brought to the seats', 'Stalls, row A',
+                      'RGL-AAAAA', 'Collect from the bar', 'RGL-BBBBB',
+                      '1 × Cola', 'Ordered'):
+            with self.subTest(words=words):
+                self.assertContains(response, words)
+        html = response.content.decode()
+        self.assertLess(html.index('RGL-AAAAA'), html.index('RGL-BBBBB'))
+
+    def test_an_empty_list_says_so(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Nothing to take to the seats.')
+        self.assertContains(response, 'Nothing to collect from the bar.')

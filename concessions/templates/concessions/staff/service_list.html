@@ -1,0 +1,49 @@
+{% extends 'staff_base.html' %}
+
+{% block title %}Service list: {{ screening.film.title }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1>Service list</h1>
+  <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, {{ screening.screen.name }}</p>
+
+  <h2 id="seat-deliveries">Brought to the seats</h2>
+  {% if seat_deliveries %}
+    <div class="table-wrapper" role="region" aria-labelledby="seat-deliveries" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">Seats</th><th scope="col">Reference</th><th scope="col">Food and drink</th></tr></thead>
+      <tbody>
+        {% for booking in seat_deliveries %}
+          <tr>
+            <td><ul role="list">{% for sold in booking.seats.all %}<li>{{ sold.seat.label }}</li>{% endfor %}</ul></td>
+            <td><span class="nowrap">{{ booking.reference }}</span></td>
+            <td>{% include 'concessions/staff/_service_items.html' %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% else %}
+    <p>Nothing to take to the seats.</p>
+  {% endif %}
+
+  <h2 id="bar-collections">Collect from the bar</h2>
+  {% if bar_collections %}
+    <div class="table-wrapper" role="region" aria-labelledby="bar-collections" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">Reference</th><th scope="col">Food and drink</th></tr></thead>
+      <tbody>
+        {% for booking in bar_collections %}
+          <tr>
+            <td><span class="nowrap">{{ booking.reference }}</span></td>
+            <td>{% include 'concessions/staff/_service_items.html' %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% else %}
+    <p>Nothing to collect from the bar.</p>
+  {% endif %}
+</div>
+{% endblock %}

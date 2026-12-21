@@ -1,0 +1,4 @@
+{% comment %}A booking's food on the service list, each item with its status.{% endcomment %}
+<ul role="list">
+  {% for item in booking.order_items.all %}<li>{{ item.quantity }} × {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}: {{ item.get_status_display }}</li>{% endfor %}
+</ul>
