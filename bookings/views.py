@@ -180,7 +180,7 @@ def screening_tickets(request, pk):
             else:
                 del request.session[session_key_for(screening)]
                 remember_booking(request, booking)
-                return redirect('bookings:booking_checkout',
+                return redirect('bookings:booking_food',
                                 reference=booking.reference)
 
     return render(request, 'bookings/screening_tickets.html', {
