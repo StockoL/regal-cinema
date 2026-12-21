@@ -23,6 +23,32 @@
   font-weight: var(--weight-medium);
 }
 
+:root:not([data-area="staff"]) .day-strip .button[data-variant="secondary"] {
+  background-image: var(--regal-control-fill);
+  box-shadow: var(--regal-panel-highlight);
+}
+
+@media (hover: hover) {
+  :root:not([data-area="staff"]) .day-strip .button[data-variant="secondary"]:hover {
+    background-image: none;
+  }
+}
+
+/* High-contrast mode paints every day alike, so the chosen one takes
+   the system's selection colours. */
+@media (forced-colors: active) {
+  :root:not([data-area="staff"]) .day-strip .button[data-variant="secondary"] {
+    background-image: none;
+  }
+
+  .day-strip .button[aria-current="date"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+}
+
 .day-strip__date {
   font-size: var(--text-small);
   font-weight: var(--weight-regular);

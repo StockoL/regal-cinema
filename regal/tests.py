@@ -9,7 +9,7 @@ from django.contrib.staticfiles import finders
 from django.core.cache import caches
 from django.db import connection
 from django.http import HttpResponse
-from django.template.loader import render_to_string
+from django.template.loader import get_template, render_to_string
 from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.views.defaults import server_error
@@ -333,6 +333,49 @@ class LoggingSettingsTests(TestCase):
         self.assertTrue(logger.isEnabledFor(logging.CRITICAL))
 
 
+class PageHeadingTests(TestCase):
+    """Every customer page opens with its heading and the brass rule,
+    as the approved designs do (docs/ux_design.md, Headings)."""
+
+    TEMPLATES = [
+        'bookings/screening_seats.html',
+        'bookings/screening_tickets.html',
+        'bookings/booking_checkout.html',
+        'bookings/booking_confirming.html',
+        'bookings/screening_cancelled.html',
+        'bookings/booking_list.html',
+        'bookings/cancellation_request.html',
+        'accounts/login.html',
+        'accounts/register.html',
+        'accounts/password_reset_form.html',
+        'accounts/password_reset_done.html',
+        'accounts/password_reset_confirm.html',
+        'accounts/password_reset_complete.html',
+        'accounts/verify_email_result.html',
+        'accounts/delete_account.html',
+        'privacy.html',
+        '404.html',
+        '429.html',
+        '500.html',
+    ]
+
+    def test_each_heading_has_the_rule(self):
+        heading = re.compile(
+            r'<div class="heading-rule">\s*<h1[^>]*>.*?</h1>\s*'
+            r'<span class="heading-rule__line" aria-hidden="true"></span>'
+            r'\s*</div>', re.S,
+        )
+        for name in self.TEMPLATES:
+            with self.subTest(template=name):
+                source = Path(get_template(name).origin.name).read_text(
+                    encoding='utf-8'
+                )
+                self.assertGreater(source.count('<h1'), 0)
+                self.assertEqual(
+                    len(heading.findall(source)), source.count('<h1')
+                )
+
+
 class StylesheetTests(TestCase):
     """LooseLeaf UI first, then this project's own styles in LooseLeaf's
     cascade layers, with colours that keep WCAG AA contrast
@@ -497,6 +540,216 @@ class StylesheetTests(TestCase):
                 self.assertGreaterEqual(contrast_ratio(
                     tokens.get('color.action-text'), stop
                 ), 4.5)
+
+    def test_text_stays_readable_on_every_stop_of_the_materials(self):
+        """The page, header and panel gradients (docs/ux_design.md,
+        Atmosphere) are only lighting, so text must pass on every colour
+        they pass through."""
+        css = read_css('global/material.css')
+        for fill in ('page-fill', 'page-fill-compact', 'masthead-fill',
+                     'panel-fill', 'control-fill', 'footer-fill'):
+            value = re.search(rf'--regal-{fill}:(.*?);', css, re.S)[1]
+            stops = re.findall('#[0-9a-f]{6}', value)
+            self.assertGreater(len(stops), 1)
+            for stop in stops:
+                for text in ('color.text', 'color.text-muted', 'color.link'):
+                    with self.subTest(fill=fill, stop=stop, text=text):
+                        self.assertGreaterEqual(
+                            contrast_ratio(tokens.get(text), stop), 4.5
+                        )
+
+    def test_a_phone_page_starts_closer_under_the_header(self):
+        """The wordmark header is short, so the full region space under
+        it left the heading adrift."""
+        self.assertRegex(read_css('composition/region.css'), (
+            r'@media \(width < 47\.5rem\) \{\s*'
+            r'main > \.region:first-child \{\s*'
+            r'padding-block-start: var\(--space-l\);'
+        ))
+
+    def test_public_pages_are_lit_and_staff_pages_stay_flat(self):
+        """Staff work in the pages for a whole shift, so they keep the
+        quieter, flat greens (docs/ux_design.md)."""
+        css = read_css('global/page.css')
+        for fill in ('page-fill', 'page-fill-compact'):
+            with self.subTest(fill=fill):
+                self.assertRegex(css, (
+                    r':root:not\(\[data-area="staff"\]\) body \{\s*'
+                    rf'background-image: var\(--regal-{fill}\);'
+                ))
+
+    def test_the_uplit_link_stays_readable_at_its_brightest(self):
+        """REGAL-17: the light peaks at 35% gold just above the line,
+        over its own dark backing, so it never depends on where the
+        masthead's light falls.
+
+        The backing fades out by 60% of the way to the light's edge, so
+        it has no edges of its own. Every point along the light is
+        checked over the masthead's lightest green."""
+        material = read_css('global/material.css')
+        backing = re.search(r'--regal-uplight-backing: (#[0-9a-f]{6})',
+                            material)[1]
+        masthead = re.search(r'--regal-masthead-fill:(.*?);', material,
+                             re.S)[1]
+        lightest = max(re.findall('#[0-9a-f]{6}', masthead),
+                       key=lambda c: contrast_ratio(c, '#000000'))
+        css = read_css('block/masthead.css')
+        self.assertIn('65% 86% at 50% 100%', css)
+        self.assertRegex(css, (
+            r'radial-gradient\(\s*39% 51\.6% at 50% 100%,\s*'
+            r'var\(--regal-uplight-backing\),\s*transparent\s*\)'
+        ))
+
+        gold = tokens.get('color.action')
+        hover = tokens.get('color.action-hover')
+
+        def mix(top, under, amount):
+            return [amount * a + (1 - amount) * b for a, b in zip(top, under)]
+
+        def rgb(colour):
+            return [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+
+        for step in range(101):
+            out = step / 100
+            if out <= 0.43:
+                strength = 0.35 - 0.2 * out / 0.43
+                light = mix(rgb(hover), rgb(gold), out / 0.43)
+            else:
+                strength = 0.15 * (1 - (out - 0.43) / 0.57)
+                light = rgb(hover)
+            under = mix(rgb(backing), rgb(lightest), max(0, 1 - out / 0.6))
+            pixel = '#' + ''.join(
+                f'{round(c):02x}' for c in mix(light, under, strength)
+            )
+            for text in ('color.link', 'color.focus'):
+                with self.subTest(out=out, text=text):
+                    self.assertGreaterEqual(
+                        contrast_ratio(tokens.get(text), pixel), 4.5
+                    )
+
+    def test_the_menu_wraps_beside_the_logo_not_under_it(self):
+        """More links later (membership, gift vouchers) wrap within the
+        menu, so the header grows by a line rather than the menu
+        dropping beneath the insignia."""
+        self.assertRegex(read_css('block/masthead.css'), (
+            r'@container navbar \(width >= 45rem\) \{\s*'
+            r'\.navbar__menu \{\s*flex: 1 1 \d+rem;\s*'
+            r'justify-content: flex-end;'
+        ))
+
+    def test_film_cards_and_dialogs_are_lit_panels(self):
+        """Frame B on the public pages gets the panel gradient, whose
+        stops are held to 4.5:1 above."""
+        self.assertIn('background-image: var(--regal-panel-fill)',
+                      read_css('block/frame-stepped.css'))
+
+    def test_a_heading_too_long_for_its_rule_puts_the_rule_beneath(self):
+        """The rule never narrows the heading: with less than 3rem to
+        spare it moves to its own line under the heading."""
+        css = read_css('block/heading-rule.css')
+        self.assertRegex(css, (
+            r'\.heading-rule \{\s*display: flex;\s*flex-wrap: wrap;'
+        ))
+        self.assertRegex(css, (
+            r'\.heading-rule__line \{[^}]*flex: 1 0 3rem;'
+        ))
+
+    def test_every_public_page_heading_is_champagne(self):
+        """One solid colour, as the approved designs set it, on every
+        customer page; staff headings stay ivory."""
+        self.assertRegex(read_css('global/type.css'), (
+            r':root:not\(\[data-area="staff"\]\) h1 \{\s*'
+            r'color: var\(--color-link\);'
+        ))
+        self.assertNotIn('.heading-rule h1',
+                         read_css('block/heading-rule.css'))
+
+    def test_a_heading_with_a_very_long_word_steps_down_on_a_phone(self):
+        self.assertRegex(read_css('global/type.css'), (
+            r'@media \(width < 47\.5rem\) \{\s*'
+            r'h1\[data-fit="long"\] \{\s*'
+            r'font-size: clamp\(1\.25rem, 6\.5vw, var\(--heading-1\)\);'
+        ))
+
+    def test_a_film_card_stacks_when_large_text_leaves_no_room(self):
+        """At 150% or 200% text the poster, sized in rem, grows with the
+        text and squeezed the details until words split. Measured in rem,
+        the card stacks then, but not at normal size on a 320px phone,
+        whose cards are 17rem."""
+        css = read_css('block/film-card.css')
+        self.assertIn('container: film-grid / inline-size;', css)
+        self.assertRegex(css, (
+            r'@container film-grid \(width < 16rem\) \{\s*'
+            r'\.film-card \{\s*flex-direction: column;'
+        ))
+
+    def test_the_film_page_stacks_its_poster_when_large_text_needs_it(self):
+        css = read_css('block/film-page.css')
+        self.assertIn('container: film-page / inline-size;', css)
+        self.assertRegex(css, (
+            r'@container film-page \(width < 16rem\) \{\s*'
+            r'\.film-page__intro \{\s*'
+            r'grid-template-columns: minmax\(0, 1fr\);'
+        ))
+
+    def test_row_letters_stay_in_view_when_the_seats_scroll(self):
+        """On a phone the room scrolls sideways, so each row's letter
+        pins to the frame's edge, and the frame keeps a focused seat
+        clear of it."""
+        css = read_css('block/seat-map.css')
+        self.assertRegex(css, (
+            r'\.seat-map__row \{[^}]*'
+            r'position: sticky;\s*inset-inline-start: 0;\s*z-index: 1;'
+        ))
+        self.assertRegex(css, (
+            r'\.seat-map-frame \{[^}]*'
+            r'scroll-padding-inline-start: '
+            r'calc\(var\(--seat-size\) \+ var\(--space-3xs\)\);'
+        ))
+
+    def test_film_titles_are_never_hyphenated_by_the_browser(self):
+        """A long title breaks between words, and a hyphen the title
+        doesn't have would misspell it."""
+        css = read_css('block/film-card.css')
+        self.assertNotIn('hyphens', css)
+        self.assertIn('overflow-wrap: break-word', css)
+
+    def test_a_focused_title_rings_its_whole_card(self):
+        """The card is the link, so focus rings the card in one clean
+        rectangle rather than tracing a title over several lines. A
+        browser without :has() keeps the ring on the title."""
+        self.assertRegex(read_css('block/film-card.css'), (
+            r'@supports selector\(:has\(a\)\) \{\s*'
+            r'\.film-card:has\(\.film-card__link:focus-visible\) \{\s*'
+            r'outline: 3px solid var\(--color-focus\);\s*'
+            r'outline-offset: 3px;\s*\}\s*'
+            r'\.film-card__link:focus-visible \{\s*outline: none;'
+        ))
+
+    def test_the_chosen_day_stands_out_in_high_contrast_mode(self):
+        """High-contrast mode paints every day alike, so the chosen one
+        takes the system's selection colours."""
+        self.assertRegex(read_css('block/day-strip.css'), (
+            r'@media \(forced-colors: active\) \{[^@]*'
+            r'\.day-strip \.button\[aria-current="date"\] \{\s*'
+            r'forced-color-adjust: none;\s*'
+            r'background-color: Highlight;\s*'
+            r'border-color: Highlight;\s*'
+            r'color: HighlightText;'
+        ))
+
+    def test_a_closed_time_is_set_apart_by_more_than_colour(self):
+        """A dashed edge marks a time that can't be booked online, as
+        well as its words (4.17)."""
+        css = read_css('block/showtime.css')
+        self.assertIn('border: 1px dashed var(--color-border-strong)', css)
+        self.assertIn('border-style: solid', css)
+
+    def test_a_closed_showing_on_the_film_page_is_dashed(self):
+        self.assertRegex(read_css('block/film-page.css'), (
+            r'\.showing\[data-state="closed"\] \{\s*'
+            r'border-style: dashed;'
+        ))
 
     def test_controls_are_outlined_in_the_stronger_border(self):
         """The quiet border is for dividing lines. On a panel it's under

@@ -12,7 +12,7 @@ from screenings.models import (
     SeatingLayout,
     TicketClass,
 )
-from screenings.templatetags.screenings_extras import runtime
+from screenings.templatetags.screenings_extras import has_long_word, runtime
 from venue.models import VenueSettings
 
 
@@ -58,10 +58,49 @@ class FilmPageTests(TestCase):
         ))
         self.assertLess(len(text), 200)
 
+    def test_a_title_with_a_very_long_word_is_marked_to_fit(self):
+        """Josefin capitals at full size can't fit a word of more than 12
+        letters across a phone, so the heading steps down rather than
+        split the word."""
+        film = Film.objects.create(
+            title='The Misadventures of Christopher Featherstonehaugh',
+            duration_minutes=95,
+        )
+        self.assertContains(self.get(film), '<h1 data-fit="long">')
+        self.assertContains(self.get(), '<h1>Nosferatu</h1>')
+
+    def test_long_words_are_those_over_12_letters(self):
+        self.assertFalse(has_long_word('Extraordinary'[:12]))
+        self.assertTrue(has_long_word('Extraordinary'))
+        self.assertTrue(has_long_word('Featherstonehaugh: A Life'))
+        self.assertFalse(has_long_word(''))
+
     def test_shows_the_rating_with_its_advice(self):
+        """The same certificate mark as on What's on, read out as
+        "Rated 15"."""
         response = self.get()
-        self.assertContains(response, 'Rated 15')
+        self.assertContains(
+            response,
+            '<span class="rating"><span class="visually-hidden">Rated '
+            '</span>15</span>',
+            html=True,
+        )
         self.assertContains(response, 'Strong bloody images.')
+
+    def test_the_title_has_the_brass_rule(self):
+        self.assertInHTML(
+            '<div class="heading-rule"><h1>Nosferatu</h1>'
+            '<span class="heading-rule__line" aria-hidden="true"></span>'
+            '</div>',
+            self.get().content.decode(),
+        )
+
+    def test_showtimes_has_the_section_rule(self):
+        self.assertContains(
+            self.get(),
+            '<div class="heading-rule" data-variant="section">'
+            '<h2 id="showtimes">Showtimes</h2>',
+        )
 
     def test_shows_the_poster_or_the_house_picture(self):
         self.assertContains(self.get(), 'poster-unavailable')
@@ -216,6 +255,15 @@ class FilmShowtimesTests(TestCase):
         response = self.get(tomorrow)
         self.assertContains(response, 'Sales closed')
         self.assertNotContains(response, 'Choose seats')
+        # Set apart as on What's on, by its edge as well as its words.
+        self.assertContains(
+            response, '<li class="card showing" data-state="closed">'
+        )
+
+    def test_a_bookable_showing_is_not_marked_closed(self):
+        self.schedule(self.film, self.today + timedelta(days=1), 20)
+        response = self.get(self.today + timedelta(days=1))
+        self.assertContains(response, '<li class="card showing">')
 
     def test_the_way_back_keeps_the_chosen_day(self):
         tomorrow = self.today + timedelta(days=1)

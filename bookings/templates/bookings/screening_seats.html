@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% load static %}
+{% load static screenings_extras %}
 
 {% block scripts %}<script src="{% static 'js/seat-map.js' %}" defer></script>{% endblock %}
 
@@ -9,7 +9,10 @@
 {% block content %}
 <div class="wrapper region flow">
   <p><a href="{% url 'screenings:film_detail' screening.film.slug %}?date={{ screening.date_time|date:'Y-m-d' }}"><span aria-hidden="true">← </span>Back to showtimes</a></p>
-  <h1>{{ screening.film.title }}</h1>
+  <div class="heading-rule">
+    <h1{% if screening.film.title|has_long_word %} data-fit="long"{% endif %}>{{ screening.film.title }}</h1>
+    <span class="heading-rule__line" aria-hidden="true"></span>
+  </div>
   <p>{{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, <span class="nowrap">{{ screening.screen }}</span></p>
 
   {% if venue.online_sales_paused %}

@@ -1,5 +1,6 @@
 /* The drawn logo in the header: the name alone on a phone and the
-   lockup where there's room (docs/ux_design.md). base.html swaps the drawings at the same widths.
+   lockup where there's room, or the full insignia on What's on
+   (docs/ux_design.md). base.html swaps the drawings at the same widths.
    Their shapes are set in the markup, so nothing moves as they load. */
 .site-logo {
   display: block;
@@ -15,5 +16,11 @@
 @media (min-width: 47.5rem) {
   .site-logo {
     inline-size: 15rem;
+  }
+
+  /* The insignia at 240px, under REGAL-15's 320px, with the padding
+     trimmed so the header stays near 170px. */
+  .navbar:has(.site-logo[data-variant="insignia"]) {
+    --navbar-padding: var(--space-2xs);
   }
 }

@@ -104,6 +104,22 @@ class MyBookingsTests(TestCase):
         self.assertLess(html.index(soon.reference), html.index('>Past<'))
         self.assertLess(html.index('>Past<'), html.index(before.reference))
 
+    def test_each_section_has_the_section_rule(self):
+        """As the days on What's on do."""
+        self.book(self.upcoming, number=1)
+        self.book(self.past, number=2)
+        response = self.client.get(self.url)
+        for heading in ('Upcoming', 'Past', 'Your account'):
+            with self.subTest(heading=heading):
+                self.assertContains(
+                    response,
+                    '<div class="heading-rule" data-variant="section">'
+                    f'<h2>{heading}</h2>'
+                    '<span class="heading-rule__line" aria-hidden="true">'
+                    '</span></div>',
+                    html=True,
+                )
+
     def test_a_cancelled_booking_still_shows_with_its_status(self):
         """Brief decision 6: shown as cancelled, not hidden."""
         booking = self.book(self.upcoming)

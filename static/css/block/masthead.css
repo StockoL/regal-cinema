@@ -5,35 +5,65 @@
   --navbar-bg: var(--color-masthead);
 }
 
+/* On the public pages: green at the top left going to ink, edged in
+   brass, with a brighter brass rule fading out at both ends. */
+:root:not([data-area="staff"]) .navbar {
+  --navbar-border: var(--regal-brass-edge);
+
+  background-image: var(--regal-masthead-fill);
+}
+
+:root:not([data-area="staff"]) .navbar::after {
+  content: "";
+  position: absolute;
+  inset-block-end: -1px;
+  inset-inline: 4%;
+  block-size: 1px;
+  background-image: var(--regal-brass-rule);
+  pointer-events: none;
+}
+
 .navbar__menu {
   column-gap: var(--space-2xs);
   row-gap: 0;
 }
 
 /* Both kinds of item keep room for an underline, so marking the current
-   page moves nothing. */
+   page moves nothing. Links are regular weight, and only the current
+   page is medium (REGAL-17), so where you are stands out. */
 .navbar__link {
   color: var(--color-text);
+  font-weight: var(--weight-regular);
   border-block-end: 2px solid transparent;
   border-radius: 0;
 }
 
 .navbar__menu .button {
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
 }
 
 /* Where you are: a gold line with light rising from it, like a wall
    lamp. The line and aria-current carry the meaning, so the light can go
-   without losing anything. It isn't used for hover or focus. */
+   without losing anything. It isn't used for hover or focus.
+   The dark backing (REGAL-17) sits only under the brightest part of the
+   light and fades into the masthead by 60% of the way to its edge, so
+   it has no edges of its own. regal/tests.py checks every point. */
 .navbar__link[aria-current="page"] {
   color: var(--color-link);
+  font-weight: var(--weight-medium);
   border-block-end-color: currentColor;
-  background-image: radial-gradient(
-    65% 86% at 50% 100%,
-    color-mix(in srgb, var(--color-action) 35%, transparent),
-    color-mix(in srgb, var(--color-action-hover) 15%, transparent) 43%,
-    transparent
-  );
+  background-image:
+    radial-gradient(
+      65% 86% at 50% 100%,
+      color-mix(in srgb, var(--color-action) 35%, transparent),
+      color-mix(in srgb, var(--color-action-hover) 15%, transparent) 43%,
+      transparent
+    ),
+    radial-gradient(
+      39% 51.6% at 50% 100%,
+      var(--regal-uplight-backing),
+      transparent
+    );
 }
 
 @media (hover: hover) {
@@ -60,6 +90,24 @@
   .navbar__link[aria-current="page"] {
     background-image: none;
     border-block-end-color: LinkText;
+  }
+
+  :root:not([data-area="staff"]) .navbar {
+    background-image: none;
+  }
+
+  :root:not([data-area="staff"]) .navbar::after {
+    content: none;
+  }
+}
+
+/* The menu takes the rest of the row and wraps its own links, so more
+   links push it to a second line beside the logo instead of beneath
+   it. */
+@container navbar (width >= 45rem) {
+  .navbar__menu {
+    flex: 1 1 18rem;
+    justify-content: flex-end;
   }
 }
 

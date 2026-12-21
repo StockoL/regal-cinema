@@ -1,0 +1,8 @@
+/* On a phone the header is the short wordmark, and a full region's
+   space under it left the page's heading adrift. The first region
+   starts a step closer there. */
+@media (width < 47.5rem) {
+  main > .region:first-child {
+    padding-block-start: var(--space-l);
+  }
+}
