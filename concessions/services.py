@@ -1,9 +1,11 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Prefetch
 from django.utils import timezone
 
-from bookings.models import Booking
+from bookings.models import Booking, SeatBooking
+from screenings.models import Seat
 from venue.models import get_settings
 
 from .models import OrderItem, Product
@@ -110,3 +112,48 @@ def drop_unavailable_food(booking):
                 booking.food_fulfilment = ''
                 booking.save(update_fields=['food_fulfilment'])
     return reasons
+
+
+# The bookings whose food is served: a request to cancel still stands
+# until staff decide (4.22), as on the guest list.
+SERVED = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]
+
+
+def walking_position(booking):
+    """Where staff reach a party: by its first seat, the stalls front
+    to back and then the circle. A party with no seat left goes last."""
+    return min(
+        ((0 if sold.seat.area == Seat.Area.STALLS else 1,
+          sold.seat.row_index, sold.seat.column_index)
+         for sold in booking.seats.all()),
+        default=(2, 0, 0),
+    )
+
+
+def service_list(screening):
+    """A screening's food for staff to serve (4.3): seat deliveries in
+    the order staff walk the room, and bar collections by booking
+    reference. Returns the two lists of bookings."""
+    bookings = list(
+        screening.bookings.filter(status__in=SERVED,
+                                  order_items__isnull=False)
+        .distinct()
+        .prefetch_related(
+            Prefetch('order_items',
+                     queryset=OrderItem.objects.select_related('product')),
+            Prefetch('seats',
+                     queryset=SeatBooking.objects.live()
+                     .select_related('seat')),
+        )
+    )
+    seats = sorted(
+        (b for b in bookings
+         if b.food_fulfilment == Booking.FoodFulfilment.SEAT),
+        key=walking_position,
+    )
+    bar = sorted(
+        (b for b in bookings
+         if b.food_fulfilment == Booking.FoodFulfilment.BAR),
+        key=lambda booking: booking.reference,
+    )
+    return seats, bar
