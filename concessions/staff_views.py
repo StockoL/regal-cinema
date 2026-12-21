@@ -7,9 +7,10 @@ from django.views.decorators.http import condition, require_POST
 from screenings.models import Screening
 from staff.views import staff_permission_required
 
-from .models import OrderItem
+from .models import OrderItem, Product
 from .services import (SERVED, OrderStatusRefused, service_list,
-                       service_list_version, set_order_item_status)
+                       service_list_version, set_order_item_status,
+                       set_sold_out)
 
 
 def lists_context(pk):
@@ -70,3 +71,30 @@ def set_item_status(request, pk, item_pk):
                                   f'{item.get_status_display()}.')
     url = reverse('concessions_staff:service_list', args=[pk])
     return redirect(f'{url}#item-{item.pk}')
+
+
+@staff_permission_required('concessions.serve_orders')
+def products(request):
+    """What's sold at the bar, each with a switch to mark it sold out
+    for today and put it back on sale (4.3)."""
+    return render(request, 'concessions/staff/products.html', {
+        'products': Product.objects.filter(is_active=True),
+    })
+
+
+@require_POST
+@staff_permission_required('concessions.serve_orders')
+def set_product_sold_out(request, pk):
+    """The form says which way to switch, so a double tap does no
+    harm."""
+    product = get_object_or_404(Product, pk=pk, is_active=True)
+    sold_out = request.POST.get('sold_out') == 'yes'
+    set_sold_out(product, sold_out)
+    if sold_out:
+        messages.success(request, f"{product} is sold out. It's off the "
+                                  f"online menu until you put it back on "
+                                  f"sale.")
+    else:
+        messages.success(request, f'{product} is back on the online menu.')
+    url = reverse('concessions_staff:products')
+    return redirect(f'{url}#product-{product.pk}')

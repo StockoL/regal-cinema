@@ -1,0 +1,39 @@
+{% extends 'staff_base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Food and drink{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1 id="products">Food and drink</h1>
+  <p>Mark an item sold out and it comes off the online menu until you put it back on sale. Food already paid for is still served.</p>
+  {% if products %}
+    <div class="table-wrapper" role="region" aria-labelledby="products" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">Item</th><th scope="col">Price</th><th scope="col">Online</th><th scope="col">Change</th></tr></thead>
+      <tbody>
+        {% for product in products %}
+          <tr id="product-{{ product.pk }}">
+            <th scope="row" id="product-{{ product.pk }}-name">{{ product.name }}</th>
+            <td>{{ product.price_pence|pounds }}</td>
+            <td>{% if product.is_available %}On sale{% else %}Sold out{% endif %}</td>
+            <td>
+              <form method="post" action="{% url 'concessions_staff:set_sold_out' product.pk %}">
+                {% csrf_token %}
+                {% if product.is_available %}
+                  <button class="button nowrap" type="submit" name="sold_out" value="yes" data-variant="secondary" aria-describedby="product-{{ product.pk }}-name">Mark sold out</button>
+                {% else %}
+                  <button class="button nowrap" type="submit" name="sold_out" value="no" data-variant="primary" aria-describedby="product-{{ product.pk }}-name">Put back on sale</button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% else %}
+    <p>Nothing is on sale yet. A Manager adds items in the admin.</p>
+  {% endif %}
+</div>
+{% endblock %}

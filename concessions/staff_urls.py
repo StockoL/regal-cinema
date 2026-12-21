@@ -12,4 +12,7 @@ urlpatterns = [
          name='service_lists'),
     path('screenings/<int:pk>/service/items/<int:item_pk>/',
          staff_views.set_item_status, name='set_item_status'),
+    path('products/', staff_views.products, name='products'),
+    path('products/<int:pk>/sold-out/', staff_views.set_product_sold_out,
+         name='set_sold_out'),
 ]

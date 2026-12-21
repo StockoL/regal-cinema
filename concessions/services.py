@@ -30,6 +30,15 @@ def menu():
     return Product.objects.filter(is_active=True, is_available=True)
 
 
+def set_sold_out(product, sold_out):
+    """Take an item off the online menu for today, or put it back
+    (4.3). Food already paid for is still served, and a basket with it
+    in loses it when Pay is pressed."""
+    product.is_available = not sold_out
+    product.save(update_fields=['is_available'])
+    return product
+
+
 def food_orders_closed(screening, venue):
     """Orders close the venue's cutoff before the listed start, 90
     minutes by default, so the bar has time to plan (4.3, 4.23)."""
