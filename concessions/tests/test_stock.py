@@ -1,15 +1,17 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from bookings.models import Booking, SeatHold
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product, StockMovement
-from concessions.services import (drop_unavailable_food, menu,
-                                  set_food_order, with_stock)
+from concessions.services import (FoodOrderError, drop_unavailable_food,
+                                  menu, set_food_order, with_stock)
 from screenings.models import TicketType
 
 User = get_user_model()
@@ -166,3 +168,48 @@ class AvailableStockTests(TestCase):
         self.assertEqual(drop_unavailable_food(basket), [])
         set_food_order(basket, {self.beer.pk: 2}, 'bar')
         self.assertEqual(basket.order_items.get().quantity, 2)
+
+
+class LastOneTests(TestCase):
+    """Two customers can't both buy the last one: the products are
+    locked while a basket takes them, and a quantity above what's left
+    is refused (journey 3, "Stock ledger"; 4.3)."""
+
+    def setUp(self):
+        self.beer = Product.objects.create(name='Craft beer',
+                                           price_pence=550, category='drink')
+        staff = User.objects.create_user('staff@example.com', 'a-long-pw-1',
+                                         is_staff=True)
+        StockMovement.objects.create(product=self.beer, quantity=3,
+                                     reason='restock', created_by=staff)
+        screening, _ = make_screening()
+        screening.date_time = timezone.now() + timedelta(days=7)
+        screening.save()
+        self.basket = Booking.objects.create(screening=screening,
+                                             status=Booking.Status.PENDING)
+
+    def test_more_than_is_left_is_refused(self):
+        with self.assertRaisesMessage(FoodOrderError,
+                                      'Only 3 Craft beer left.'):
+            set_food_order(self.basket, {self.beer.pk: 4}, 'bar')
+        self.assertFalse(self.basket.order_items.exists())
+
+    def test_all_that_is_left_can_be_had(self):
+        set_food_order(self.basket, {self.beer.pk: 3}, 'bar')
+        self.assertEqual(self.basket.order_items.get().quantity, 3)
+
+    def test_an_untracked_product_takes_any_quantity(self):
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        set_food_order(self.basket, {cola.pk: 10}, 'bar')
+        self.assertEqual(self.basket.order_items.get().quantity, 10)
+
+    def test_the_products_are_locked_before_stock_is_counted(self):
+        with CaptureQueriesContext(connection) as queries:
+            set_food_order(self.basket, {self.beer.pk: 1}, 'bar')
+        sql = [query['sql'] for query in queries.captured_queries]
+        lock = next(i for i, q in enumerate(sql)
+                    if 'FOR UPDATE' in q and 'FROM "concessions_product"' in q)
+        counted = next(i for i, q in enumerate(sql)
+                       if 'concessions_stockmovement' in q)
+        self.assertLess(lock, counted)

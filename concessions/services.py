@@ -123,14 +123,21 @@ def set_food_order(booking, quantities, fulfilment):
                              'seats or collect it from the bar.')
     if any(not 0 < quantity <= MAX_EACH for quantity in wanted.values()):
         raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.')
-    products = menu(booking).in_bulk(wanted)
-    for pk in wanted:
-        if pk not in products:
-            gone = Product.objects.filter(pk=pk).first()
-            raise FoodOrderError(
-                f"Sorry, {gone or 'that item'} isn't available now."
-            )
     with transaction.atomic():
+        # Locked in id order before the stock is counted, so a second
+        # basket after the last one waits and then sees it gone.
+        list(Product.objects.select_for_update().filter(pk__in=wanted)
+             .order_by('pk').values_list('pk'))
+        products = menu(booking).in_bulk(wanted)
+        for pk, quantity in wanted.items():
+            if pk not in products:
+                gone = Product.objects.filter(pk=pk).first()
+                raise FoodOrderError(
+                    f"Sorry, {gone or 'that item'} isn't available now."
+                )
+            if products[pk].tracked and quantity > products[pk].available:
+                raise FoodOrderError(f'Only {products[pk].available} '
+                                     f'{products[pk]} left.')
         booking.order_items.all().delete()
         OrderItem.objects.bulk_create(
             OrderItem(booking=booking, product=products[pk],
