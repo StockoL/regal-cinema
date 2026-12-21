@@ -6,6 +6,8 @@ from django.utils import timezone
 
 from bookings.models import Booking, SeatBooking
 from screenings.models import Seat
+from staff.audit import log_action
+from staff.models import AuditLogEntry
 from venue.models import get_settings
 
 from .models import OrderItem, Product
@@ -16,6 +18,10 @@ MAX_EACH = 10
 
 class FoodOrderError(Exception):
     """A food order that can't be taken, with the reason to show."""
+
+
+class OrderStatusRefused(Exception):
+    """An item that can't be moved to the status asked for."""
 
 
 def menu():
@@ -157,3 +163,25 @@ def service_list(screening):
         key=lambda booking: booking.reference,
     )
     return seats, bar
+
+
+def set_order_item_status(item, status, staff):
+    """Move an item along the service list (4.3). Any status can be
+    chosen, so a mistap can be put back, and each change is logged
+    with the status reached as its reason (4.9). The same status again
+    is no change, so a double tap logs nothing."""
+    if status not in OrderItem.Status.values:
+        raise OrderStatusRefused()
+    with transaction.atomic():
+        item = (OrderItem.objects.select_for_update(of=('self',))
+                .select_related('booking', 'product').get(pk=item.pk))
+        if item.booking.status not in SERVED:
+            raise OrderStatusRefused()
+        if item.status == status:
+            return item
+        item.status = status
+        item.save(update_fields=['status'])
+        log_action(staff, AuditLogEntry.Action.ORDER_STATUS_CHANGED,
+                   f'{item}: {item.get_status_display()}',
+                   booking=item.booking)
+    return item
