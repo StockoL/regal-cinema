@@ -59,6 +59,21 @@ class FoodStepTests(TestCase):
         self.assertContains(page, 'value="2"')
         self.assertContains(page, 'value="seat" checked')
 
+    def test_the_order_check_lists_the_food_and_counts_it(self):
+        """An Adult at £9.00, a Child at £6.50 and two colas."""
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        self.client.post(self.url, {f'quantity_{cola.pk}': '2',
+                                    'fulfilment': 'seat'})
+        html = self.client.get(reverse(
+            'bookings:booking_checkout', args=[self.booking.reference]
+        )).content.decode()
+        text = ' '.join(test_views.text_of(html).split())
+        self.assertIn('Food and drink, brought to your seats', text)
+        self.assertIn('2 × Cola £6.00', text)
+        self.assertIn('Total £21.50', text)
+        self.assertIn('<span aria-hidden="true">×</span>', html)
+
     def test_a_refused_order_says_why_and_keeps_what_was_typed(self):
         cola = Product.objects.create(name='Cola', price_pence=300,
                                       category='drink')

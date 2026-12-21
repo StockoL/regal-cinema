@@ -298,6 +298,18 @@ class StartPaymentTests(TestCase):
         self.assertEqual(asked['reference'], self.booking.reference)
         self.assertEqual(asked['description'], 'Nosferatu, 2 tickets')
 
+    def test_food_is_paid_for_in_the_same_session(self):
+        """At the price it was ordered at (4.3, 4.13)."""
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=self.booking, product=cola,
+                                 quantity=2, unit_price_pence=250,
+                                 vat_rate_percent=20)
+        asked = FakeProvider.sessions[self.pay().id]
+        self.assertEqual(asked['amount_pence'], 1700 + 500)
+        self.assertEqual(asked['description'],
+                         'Nosferatu, 2 tickets with food and drink')
+
     def test_the_session_is_stored_on_the_booking(self):
         session = self.pay()
         self.booking.refresh_from_db()

@@ -521,9 +521,12 @@ def basket_lines(booking, holds):
 
 
 def basket_total(booking, holds):
-    """What the customer pays for their held seats, in pence. Food,
-    discounts and vouchers join it as those features arrive (4.10)."""
-    return sum(price for _, price in basket_lines(booking, holds))
+    """What the customer pays for their held seats and any food, in
+    pence, the food at the price it was ordered at. Discounts and
+    vouchers join it as those features arrive (4.10)."""
+    seats = sum(price for _, price in basket_lines(booking, holds))
+    food = sum(item.line_total_pence for item in booking.order_items.all())
+    return seats + food
 
 
 class HoldsExpired(Exception):
@@ -564,10 +567,11 @@ def start_payment(booking, success_url, cancel_url):
         .encode()
     ).hexdigest()
     tickets = 'ticket' if len(holds) == 1 else 'tickets'
+    food = ' with food and drink' if booking.order_items.exists() else ''
     session = provider.create_checkout_session(
         reference=booking.reference, amount_pence=total,
         description=f'{booking.screening.film.title}, '
-                    f'{len(holds)} {tickets}',
+                    f'{len(holds)} {tickets}{food}',
         success_url=success_url, cancel_url=cancel_url,
         expires_at=timezone.now() + timedelta(
             minutes=CHECKOUT_SESSION_MINUTES
