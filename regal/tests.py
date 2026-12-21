@@ -708,6 +708,14 @@ class StylesheetTests(TestCase):
             r'calc\(var\(--seat-size\) \+ var\(--space-3xs\)\);'
         ))
 
+    def test_stepper_buttons_are_a_comfortable_target(self):
+        """Well over the 24 pixel minimum (WCAG 2.2), as they're
+        pressed again and again."""
+        self.assertRegex(read_css('block/quantity-stepper.css'), (
+            r'\.quantity-stepper__button \{[^}]*'
+            r'min-inline-size: 2\.75rem;\s*min-block-size: 2\.75rem;'
+        ))
+
     def test_film_titles_are_never_hyphenated_by_the_browser(self):
         """A long title breaks between words, and a hyphen the title
         doesn't have would misspell it."""

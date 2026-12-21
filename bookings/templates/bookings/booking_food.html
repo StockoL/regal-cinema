@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
-{% load screenings_extras %}
+{% load static screenings_extras %}
 
 {% block title %}Food and drink{% endblock %}
+
+{% block scripts %}<script src="{% static 'js/quantity-stepper.js' %}" defer></script>{% endblock %}
 
 {% block content %}
 <div class="wrapper region">
@@ -21,7 +23,9 @@
             <li class="field">
               <label class="label" for="quantity_{{ product.pk }}">{{ product.name }}</label>
               <strong>{{ product.price_pence|pounds }}</strong>
-              <input class="input" type="number" id="quantity_{{ product.pk }}" name="quantity_{{ product.pk }}" min="0" max="{{ max_each }}" value="{{ chosen|get_item:product.pk|default:0 }}" inputmode="numeric">
+              <div class="quantity-stepper" data-quantity-stepper>
+                <input class="input" type="number" id="quantity_{{ product.pk }}" name="quantity_{{ product.pk }}" min="0" max="{{ max_each }}" value="{{ chosen|get_item:product.pk|default:0 }}" inputmode="numeric">
+              </div>
             </li>
           {% endfor %}
         </ul>

@@ -65,6 +65,16 @@ class FoodStepTests(TestCase):
             self.assertContains(response, f'value="{typed}"')
         self.assertFalse(self.booking.order_items.exists())
 
+    def test_each_quantity_sits_in_a_stepper_the_script_finds(self):
+        """quantity-stepper.js adds the buttons. Without it each item
+        is still a number box. The buttons are checked in a browser."""
+        Product.objects.create(name='Cola', price_pence=300,
+                               category='drink')
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('src="/static/js/quantity-stepper.js" defer', html)
+        self.assertRegex(html, r'<div class="quantity-stepper" '
+                               r'data-quantity-stepper>\s*<input')
+
     def test_nobody_else_can_see_the_step(self):
         self.client.logout()
         self.client.cookies.clear()
