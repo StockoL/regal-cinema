@@ -478,9 +478,9 @@ The suite stands at 875 tests, all passing. What's still to do: applying the sam
 
 With What's on approved, I took the same finish to the other customer pages: the film page, seats, tickets, checkout, confirmation, My bookings, the cancellation request, the account pages, privacy and the error pages. What changed and why is in [Carrying it through the site](design_process.md#carrying-it-through-the-site).
 
-<img src="screenshots/new-look/film-phone.png" alt="The film page before: an ivory heading with no rule, a bordered Rated chip and filled showing panels" width="260"> <img src="screenshots/refinement/film-phone.png" alt="The film page now: a champagne heading with the brass rule, the certificate mark, and dashed closed showings" width="260"> <img src="screenshots/refinement/confirmed-phone.png" alt="The confirmation now: a champagne heading with the brass rule above the reference and the seats" width="260">
+<img src="screenshots/new-look/film-phone.png" alt="The film page before: an ivory heading with no rule, a bordered Rated PG chip, and a bookable showing with its Choose seats button" width="260"> <img src="screenshots/refinement/film-phone.png" alt="The film page now: a champagne heading with the brass rule, the certificate mark, and dashed closed showings" width="260"> <img src="screenshots/refinement/confirmed-phone.png" alt="The confirmation now: a champagne heading with the brass rule above the reference and the seats" width="260">
 
-Every customer heading is now champagne with the brass rule, and a test reads each of the 23 templates to check that every main heading has it. The film page has the programme's certificate mark, and its closed showings are dashed like the closed times on What's on.
+Every customer heading is now champagne with the brass rule, and a test reads each of the 19 templates to check that every main heading has it. The film page has the programme's certificate mark, and its closed showings are dashed like the closed times on What's on.
 
 <img src="screenshots/refinement/seats-desktop.png" alt="Choosing seats on a desktop: the film title in champagne with the brass rule, and the seat map in its lit panel">
 
