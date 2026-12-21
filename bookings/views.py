@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from concessions.models import OrderItem
 from concessions.services import (
     MAX_EACH,
     FoodOrderError,
@@ -314,7 +315,7 @@ def booking_checkout(request, reference):
     return render(request, 'bookings/booking_checkout.html', {
         'booking': booking,
         'lines': basket_lines(booking, holds),
-        'food': booking.order_items.select_related('product'),
+        'food': booking.order_items.exists(),
         'food_on_sale': menu().exists(),
         'held_until': min(expiries) if expiries else None,
         'total_pence': basket_total(booking, holds),
@@ -401,6 +402,9 @@ def booking_list(request):
             queryset=SeatBooking.objects.select_related('seat',
                                                         'ticket_type')
             .order_by('-seat__area', 'seat__row_index', 'seat__column_index'),
+        ), Prefetch(
+            'order_items',
+            queryset=OrderItem.objects.select_related('product'),
         ), 'vouchers_issued')
         .order_by('screening__date_time')
     )

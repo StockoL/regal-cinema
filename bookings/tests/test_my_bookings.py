@@ -8,6 +8,7 @@ from django.utils import timezone
 from bookings.models import Booking
 from bookings.services import confirm_booking, start_booking
 from bookings.tests.test_views import make_future_screening, text_of
+from concessions.models import OrderItem, Product
 from membership.models import Voucher
 from screenings.models import Screening, ScreeningPrice, Seat, TicketType
 
@@ -168,6 +169,17 @@ class MyBookingsTests(TestCase):
         self.assertContains(response, '£9.50')
         self.assertContains(response, 'valid until')
 
+    def test_a_booking_shows_its_food_and_how_its_handed_over(self):
+        booking = self.book(self.upcoming)
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=booking, product=cola, quantity=2,
+                                 unit_price_pence=300, vat_rate_percent=20)
+        Booking.objects.filter(pk=booking.pk).update(food_fulfilment='bar')
+        words = self.words()
+        self.assertIn('Food and drink, collect from the bar', words)
+        self.assertIn('2 × Cola £6.00', words)
+
     def test_an_unpaid_booking_isnt_listed(self):
         booking = self.book(self.upcoming, paid=False)
         self.assertNotContains(self.client.get(self.url), booking.reference)
@@ -184,12 +196,13 @@ class MyBookingsTests(TestCase):
         self.assertContains(response, "You haven't booked anything yet")
 
     def test_more_bookings_make_no_more_queries(self):
-        """A fixed number of queries, however many bookings (4.33)."""
+        """A fixed number of queries, however many bookings (4.33). The
+        food and its products take one between them."""
         self.book(self.upcoming, number=1)
         self.client.get(self.url)
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(7):
             self.client.get(self.url)
         self.book(self.upcoming, number=2)
         self.book(self.past, number=3)
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(7):
             self.client.get(self.url)

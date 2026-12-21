@@ -9,7 +9,7 @@ from bookings.models import Booking
 from bookings.services import confirm_booking
 from bookings.tests import test_views
 from bookings.tests.test_webhook import completed
-from concessions.models import Product
+from concessions.models import OrderItem, Product
 from payments.fake import FakeProvider
 
 
@@ -47,6 +47,21 @@ class ConfirmingPageTests(TestCase):
         self.assertContains(response, self.booking.reference)
         self.assertContains(response, 'Stalls, seat 1, Adult')
         self.assertContains(response, 'Stalls, seat 2, Child')
+
+    def test_a_paid_booking_shows_its_food(self):
+        """Journey 3, "Survives payment"."""
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=self.booking, product=cola,
+                                 quantity=1, unit_price_pence=300,
+                                 vat_rate_percent=20)
+        self.booking.food_fulfilment = 'seat'
+        self.booking.save()
+        confirm_booking(self.booking)
+        html = self.client.get(self.url).content.decode()
+        text = ' '.join(test_views.text_of(html).split())
+        self.assertIn('Food and drink, brought to your seats', text)
+        self.assertIn('1 × Cola £3.00', text)
 
     def test_a_paid_booking_shows_what_was_paid(self):
         """The prices are the ones they paid, even if they change."""

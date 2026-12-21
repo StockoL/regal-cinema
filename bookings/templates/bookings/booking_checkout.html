@@ -17,17 +17,6 @@
       <p>{{ booking.screening.date_time|date:"l j F" }} at {{ booking.screening.date_time|time:"H:i" }}, <span class="nowrap">{{ booking.screening.screen }}</span></p>
       <p>Booking reference <span class="nowrap">{{ booking.reference }}</span></p>
       {% include 'bookings/_booking_lines.html' %}
-      {% if food %}
-        <ul class="booking-lines" role="list">
-          <li><span>Food and drink, {{ booking.get_food_fulfilment_display|lower }}</span></li>
-          {% for item in food %}
-            <li>
-              <span>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}</span>
-              <span>{{ item.line_total_pence|pounds }}</span>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
       {% if food_on_sale %}<p><a href="{% url 'bookings:booking_food' booking.reference %}">{% if food %}Change{% else %}Add{% endif %} food and drink</a></p>{% endif %}
       <p class="booking-total"><span>Total</span> <strong>{{ total_pence|pounds }}</strong></p>
     </div>
