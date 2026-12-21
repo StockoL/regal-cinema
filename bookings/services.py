@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import get_system_user
-from concessions.services import drop_unavailable_food
+from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import Voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
@@ -418,16 +418,18 @@ def booking_value(booking):
     return sum(booking.seats.values_list('price_pence', flat=True))
 
 
-def approve_cancellation(cancellation, staff, note):
+def approve_cancellation(cancellation, staff, note, food_note=''):
     """Staff agree to a customer's request (4.22). The customer gets a
     voucher for the booking's value less the venue's cancellation fee,
     the seats go back on sale at once, the booking is cancelled, and the
     decision is logged with the voucher. The customer is emailed the
-    code."""
+    code. Its food goes too, and food already started needs a
+    Manager's note (4.3), or nothing changes."""
     with transaction.atomic():
         cancellation = decide(cancellation, staff, note,
                               Cancellation.Status.APPROVED)
         booking = cancellation.booking
+        cancel_started_food(booking, staff, food_note)
         fee = get_settings().cancellation_fee_pence
         value = max(booking_value(booking) - fee, 0)
         voucher = Voucher.objects.create(

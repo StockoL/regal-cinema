@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from concessions.models import OrderItem
+from concessions.services import StartedFoodNeedsNote
 from payments.base import PaymentUnavailable
 from screenings.models import Screening
 from screenings.templatetags.screenings_extras import pounds
@@ -95,8 +96,19 @@ def cancellation_approve(request, pk):
     cancellation = get_object_or_404(Cancellation, pk=pk)
     reference = cancellation.booking.reference
     try:
-        cancellation = approve_cancellation(cancellation, request.user,
-                                            request.POST.get('note', ''))
+        cancellation = approve_cancellation(
+            cancellation, request.user, request.POST.get('note', ''),
+            food_note=request.POST.get('food_note', ''),
+        )
+    except StartedFoodNeedsNote:
+        if request.user.has_perm('concessions.cancel_started_food'):
+            messages.error(request, f'Write a note about the food already '
+                                    f'started to approve {reference}.')
+        else:
+            messages.error(request, f'{reference} has food already being '
+                                    f'prepared or delivered, so it needs a '
+                                    f'Manager to approve it with a note '
+                                    f'about the food.')
     except ValueError:
         messages.error(request, f'Write a note to the customer to approve '
                                 f'{reference}.')

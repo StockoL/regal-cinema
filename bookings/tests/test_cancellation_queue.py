@@ -9,6 +9,7 @@ from django.utils import timezone
 from bookings.models import Booking, Cancellation
 from bookings.services import request_cancellation
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from membership.models import Voucher
 
 User = get_user_model()
@@ -76,6 +77,24 @@ class CancellationQueueTests(TestCase):
                               args=[self.request.pk])
         response = self.client.post(approve_url, {'note': ''}, follow=True)
         self.assertContains(response, 'Write a note to the customer')
+        self.assertFalse(Voucher.objects.exists())
+
+    def test_started_food_without_a_manager_says_who_can_approve(self):
+        OrderItem.objects.create(
+            booking=self.booking, quantity=1, unit_price_pence=300,
+            vat_rate_percent=20, status=OrderItem.Status.PREPARING,
+            product=Product.objects.create(name='Cola', price_pence=300,
+                                           category='drink'),
+        )
+        approve_url = reverse('bookings_staff:cancellation_approve',
+                              args=[self.request.pk])
+        response = self.client.post(approve_url,
+                                    {'note': 'Plenty of time to resell'},
+                                    follow=True)
+        self.assertContains(
+            response, 'food already being prepared or delivered, so it '
+                      'needs a Manager to approve it with a note about '
+                      'the food.')
         self.assertFalse(Voucher.objects.exists())
 
     def test_a_decided_request_moves_to_recent_decisions(self):

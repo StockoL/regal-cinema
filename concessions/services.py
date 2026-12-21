@@ -24,6 +24,11 @@ class OrderStatusRefused(Exception):
     """An item that can't be moved to the status asked for."""
 
 
+class StartedFoodNeedsNote(Exception):
+    """Food the venue has started on can't be cancelled without a
+    note from someone allowed to (4.3)."""
+
+
 def menu():
     """What can be ordered online now: products still sold and not
     sold out today, drinks first, then by name (4.3)."""
@@ -213,3 +218,26 @@ def set_order_item_status(item, status, staff):
                    f'{item}: {item.get_status_display()}',
                    booking=item.booking)
     return item
+
+
+# Food the venue has started on.
+STARTED = [OrderItem.Status.PREPARING, OrderItem.Status.DELIVERED]
+
+
+def cancel_started_food(booking, staff, note):
+    """Before a booking's food is cancelled with its seats: items still
+    at Ordered just go, but any the venue has started on, preparing or
+    delivered, need cancel_started_food and a note, which is logged on
+    its own, since the note to the customer is emailed (4.3, 4.22)."""
+    started = list(booking.order_items.filter(status__in=STARTED)
+                   .select_related('product'))
+    if not started:
+        return
+    note = (note or '').strip()
+    if not note or not staff.has_perm('concessions.cancel_started_food'):
+        raise StartedFoodNeedsNote()
+    items = '; '.join(f'{item}: {item.get_status_display()}'
+                      for item in started)
+    log_action(staff, AuditLogEntry.Action.ORDER_STATUS_CHANGED,
+               f'Cancelled after it was started: {items}. {note}',
+               booking=booking)
