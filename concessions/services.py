@@ -1,16 +1,18 @@
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, Max, Prefetch, Q, Sum
+from django.db.models import (Count, Exists, IntegerField, Max, OuterRef,
+                              Prefetch, Q, Subquery, Sum)
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from bookings.models import Booking, SeatBooking
+from bookings.models import Booking, SeatBooking, SeatHold
 from screenings.models import Seat
 from staff.audit import log_action
 from staff.models import AuditLogEntry
 from venue.models import get_settings
 
-from .models import OrderItem, Product
+from .models import OrderItem, Product, StockMovement
 
 # The most of one item a booking can take.
 MAX_EACH = 10
@@ -29,10 +31,45 @@ class StartedFoodNeedsNote(Exception):
     note from someone allowed to (4.3)."""
 
 
-def menu():
+def total(queryset):
+    """The sum of `quantity` over a queryset of one product's rows, as a
+    subquery, or 0 when there are none."""
+    summed = (queryset.order_by().values('product')
+              .annotate(total=Sum('quantity')).values('total'))
+    return Coalesce(Subquery(summed, output_field=IntegerField()), 0)
+
+
+def with_stock(products, basket=None):
+    """Each product with `tracked`, whether it has any stock movements,
+    and `available`: the movements added up, less food in paid bookings
+    that aren't cancelled, less food in pending bookings whose holds
+    haven't expired (4.3), other than `basket`, whose own food is still
+    there for it. Worked out in the same query, never stored."""
+    mine = {'product': OuterRef('pk')}
+    live_hold = SeatHold.objects.filter(booking=OuterRef('booking'),
+                                        expires_at__gt=timezone.now())
+    return products.annotate(
+        tracked=Exists(StockMovement.objects.filter(**mine)),
+        available=(
+            total(StockMovement.objects.filter(**mine))
+            - total(OrderItem.objects.filter(booking__status__in=SERVED,
+                                             **mine))
+            - total(OrderItem.objects.filter(
+                Exists(live_hold), booking__status=Booking.Status.PENDING,
+                **mine,
+            ).exclude(booking=basket))
+        ),
+    )
+
+
+def menu(basket=None):
     """What can be ordered online now: products still sold and not
-    sold out today, drinks first, then by name (4.3)."""
-    return Product.objects.filter(is_active=True, is_available=True)
+    sold out today, drinks first, then by name (4.3). A product with
+    stock movements is sold out when none are left, counting what's in
+    `basket`, the pending booking it's shown for, as still there."""
+    return with_stock(
+        Product.objects.filter(is_active=True, is_available=True), basket
+    ).filter(Q(tracked=False) | Q(available__gt=0))
 
 
 def set_sold_out(product, sold_out):
@@ -86,7 +123,7 @@ def set_food_order(booking, quantities, fulfilment):
                              'seats or collect it from the bar.')
     if any(not 0 < quantity <= MAX_EACH for quantity in wanted.values()):
         raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.')
-    products = menu().in_bulk(wanted)
+    products = menu(booking).in_bulk(wanted)
     for pk in wanted:
         if pk not in products:
             gone = Product.objects.filter(pk=pk).first()
@@ -121,7 +158,7 @@ def drop_unavailable_food(booking):
                    f'{venue.food_order_cutoff_minutes} minutes before the '
                    f"start, so we've taken the food off your order."]
     else:
-        on_menu = set(menu().values_list('pk', flat=True))
+        on_menu = set(menu(booking).values_list('pk', flat=True))
         gone = [item for item in items if item.product_id not in on_menu]
         reasons = [f"Sorry, {item.product} has sold out, so we've taken "
                    f'it off your order.' for item in gone]

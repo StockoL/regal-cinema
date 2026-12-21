@@ -1,8 +1,16 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.utils import timezone
 
-from concessions.models import Product, StockMovement
+from bookings.models import Booking, SeatHold
+from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product, StockMovement
+from concessions.services import (drop_unavailable_food, menu,
+                                  set_food_order, with_stock)
+from screenings.models import TicketType
 
 User = get_user_model()
 
@@ -57,3 +65,104 @@ class StockMovementTests(TestCase):
         self.assertEqual(str(self.move(24)), 'Craft beer +24, restock')
         self.assertEqual(str(self.move(-2, StockMovement.Reason.WASTE)),
                          'Craft beer -2, waste')
+
+
+class AvailableStockTests(TestCase):
+    """What's available is worked out each time: the movements added up,
+    less food in paid bookings that aren't cancelled, less food in
+    pending bookings that haven't expired (journey 3, "Stock ledger";
+    4.3)."""
+
+    def setUp(self):
+        self.beer = Product.objects.create(name='Craft beer',
+                                           price_pence=550, category='drink')
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.screening, self.seats = make_screening()
+
+    def restock(self, quantity):
+        StockMovement.objects.create(product=self.beer, quantity=quantity,
+                                     reason='restock', created_by=self.staff)
+
+    def order(self, quantity, status=Booking.Status.PAID, hold=None):
+        """A booking with the beer on it, and for a pending one a seat
+        hold ending in `hold` minutes."""
+        booking = Booking.objects.create(screening=self.screening,
+                                         status=status)
+        OrderItem.objects.create(booking=booking, product=self.beer,
+                                 quantity=quantity, unit_price_pence=550,
+                                 vat_rate_percent=20)
+        if hold is not None:
+            SeatHold.objects.create(
+                screening=self.screening, seat=self.seats[booking.pk % 2],
+                ticket_type=TicketType.objects.get(name='Adult'),
+                session_key=f'session-{booking.pk}', booking=booking,
+                expires_at=timezone.now() + timedelta(minutes=hold),
+            )
+        return booking
+
+    def available(self):
+        return with_stock(Product.objects.filter(pk=self.beer.pk)).get()
+
+    def test_a_product_with_no_movements_isnt_tracked(self):
+        """It keeps the manual sold-out switch."""
+        self.order(3)
+        beer = self.available()
+        self.assertFalse(beer.tracked)
+        self.assertIn(self.beer, menu())
+
+    def test_paid_food_comes_off_the_movements(self):
+        self.restock(24)
+        StockMovement.objects.create(product=self.beer, quantity=-4,
+                                     reason='waste', created_by=self.staff)
+        self.order(3)
+        self.order(2, status=Booking.Status.CANCELLATION_REQUESTED)
+        beer = self.available()
+        self.assertTrue(beer.tracked)
+        self.assertEqual(beer.available, 15)
+
+    def test_cancelled_and_refunded_food_is_back_in_stock(self):
+        self.restock(10)
+        self.order(3, status=Booking.Status.CANCELLED)
+        self.order(2, status=Booking.Status.REFUNDED)
+        self.assertEqual(self.available().available, 10)
+
+    def test_a_basket_counts_only_while_its_hold_lasts(self):
+        self.restock(10)
+        self.order(3, status=Booking.Status.PENDING, hold=10)
+        self.order(2, status=Booking.Status.PENDING, hold=-1)
+        self.order(4, status=Booking.Status.PENDING)
+        self.assertEqual(self.available().available, 7)
+
+    def test_none_left_takes_it_off_the_menu(self):
+        self.restock(3)
+        self.order(3)
+        self.assertEqual(self.available().available, 0)
+        self.assertNotIn(self.beer, menu())
+
+    def test_some_left_keeps_it_on_the_menu(self):
+        self.restock(3)
+        self.order(2)
+        self.assertIn(self.beer, menu())
+
+    def test_the_menu_takes_one_query(self):
+        """However many products and orders."""
+        self.restock(3)
+        self.order(1)
+        Product.objects.create(name='Cola', price_pence=300,
+                               category='drink')
+        with self.assertNumQueries(1):
+            list(menu())
+
+    def test_a_basket_keeps_its_own_food_on_its_menu(self):
+        """The last one, in this customer's basket, is still theirs to
+        keep, so their food page and checkout don't take it away."""
+        self.screening.date_time = timezone.now() + timedelta(days=7)
+        self.screening.save()
+        self.restock(3)
+        basket = self.order(3, status=Booking.Status.PENDING, hold=10)
+        self.assertNotIn(self.beer, menu())
+        self.assertIn(self.beer, menu(basket))
+        self.assertEqual(drop_unavailable_food(basket), [])
+        set_food_order(basket, {self.beer.pk: 2}, 'bar')
+        self.assertEqual(basket.order_items.get().quantity, 2)
