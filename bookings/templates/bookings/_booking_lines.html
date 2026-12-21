@@ -1,6 +1,7 @@
 {% load screenings_extras %}{% comment %}What's in a booking: each seat with its ticket type and price, then any
-under 2s. Needs lines, as pairs of a held or sold seat and its price in
-pence, and booking in the context.{% endcomment %}
+under 2s, then any food with how it's handed over, at the price it was
+ordered at. Needs lines, as pairs of a held or sold seat and its price
+in pence, and booking in the context.{% endcomment %}
 <ul class="booking-lines" role="list">
   {% for line, price in lines %}
     <li>
@@ -14,4 +15,13 @@ pence, and booking in the context.{% endcomment %}
       <span>Free</span>
     </li>
   {% endif %}
+  {% with food=booking.order_items.all %}{% if food %}
+    <li><span>Food and drink, {{ booking.get_food_fulfilment_display|lower }}</span></li>
+    {% for item in food %}
+      <li>
+        <span>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</span>
+        <span>{{ item.line_total_pence|pounds }}</span>
+      </li>
+    {% endfor %}
+  {% endif %}{% endwith %}
 </ul>

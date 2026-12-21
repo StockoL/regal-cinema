@@ -28,6 +28,7 @@ from bookings.reconcile import (
 )
 from bookings.services import start_booking, start_payment
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from payments.base import PaymentFee
 from payments.fake import FakeProvider
 from screenings.models import Screening, ScreeningPrice, TicketType
@@ -142,6 +143,16 @@ class TidyUpTests(TestCase):
         self.assertEqual(tidy_up(), {'holds': 0, 'bookings': 1})
         self.assertFalse(Booking.objects.exists())
         self.assertFalse(SeatHold.objects.exists())
+
+    def test_an_abandoned_booking_goes_with_its_food(self):
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=self.booking, product=cola,
+                                 quantity=1, unit_price_pence=300,
+                                 vat_rate_percent=20)
+        self.created(self.booking, days=8)
+        self.assertEqual(tidy_up(), {'holds': 0, 'bookings': 1})
+        self.assertFalse(OrderItem.objects.exists())
 
     def test_a_pending_booking_under_a_week_old_is_kept(self):
         self.created(self.booking, days=6)

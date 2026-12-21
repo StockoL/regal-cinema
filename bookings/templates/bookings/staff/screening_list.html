@@ -13,7 +13,7 @@
   {% if screenings %}
     <div class="table-wrapper" role="region" aria-labelledby="screenings" tabindex="0">
     <table class="table">
-      <thead><tr><th scope="col">Time</th><th scope="col">Film</th><th scope="col">Screen</th><th scope="col">Bookings</th><th scope="col">Guest list</th></tr></thead>
+      <thead><tr><th scope="col">Time</th><th scope="col">Film</th><th scope="col">Screen</th><th scope="col">Bookings</th><th scope="col">Guest list</th>{% if perms.concessions.serve_orders %}<th scope="col">Service list</th>{% endif %}</tr></thead>
       <tbody>
         {% for screening in screenings %}
           <tr>
@@ -22,6 +22,7 @@
             <td>{{ screening.screen.name }}</td>
             <td>{{ screening.booking_count }} booking{{ screening.booking_count|pluralize }}</td>
             <td><a href="{% url 'bookings_staff:guest_list' screening.pk %}">Guest list</a></td>
+            {% if perms.concessions.serve_orders %}<td><a href="{% url 'concessions_staff:service_list' screening.pk %}">Service list</a></td>{% endif %}
           </tr>
         {% endfor %}
       </tbody>

@@ -1,0 +1,35 @@
+/* The quantity stepper on the food step. A Regal block: LooseLeaf has
+   none. Without JavaScript it is just the number box. */
+.quantity-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3xs);
+}
+
+/* Wide enough for the digits beside the browser's own arrows, which
+   are the only way to step with a mouse without JavaScript. */
+.quantity-stepper .input {
+  inline-size: 6rem;
+  text-align: center;
+}
+
+/* Once the script has added its buttons, they do the stepping, so the
+   browser's arrows go and the box narrows. */
+.quantity-stepper[data-ready] .input {
+  inline-size: 4rem;
+  appearance: textfield;
+}
+
+.quantity-stepper[data-ready] .input::-webkit-inner-spin-button,
+.quantity-stepper[data-ready] .input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.quantity-stepper__button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  justify-content: center;
+  font-size: var(--text-lead);
+}

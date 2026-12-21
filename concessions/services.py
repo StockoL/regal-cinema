@@ -1,0 +1,249 @@
+from datetime import timedelta
+
+from django.db import transaction
+from django.db.models import Count, Max, Prefetch, Q, Sum
+from django.utils import timezone
+
+from bookings.models import Booking, SeatBooking
+from screenings.models import Seat
+from staff.audit import log_action
+from staff.models import AuditLogEntry
+from venue.models import get_settings
+
+from .models import OrderItem, Product
+
+# The most of one item a booking can take.
+MAX_EACH = 10
+
+
+class FoodOrderError(Exception):
+    """A food order that can't be taken, with the reason to show."""
+
+
+class OrderStatusRefused(Exception):
+    """An item that can't be moved to the status asked for."""
+
+
+class StartedFoodNeedsNote(Exception):
+    """Food the venue has started on can't be cancelled without a
+    note from someone allowed to (4.3)."""
+
+
+def menu():
+    """What can be ordered online now: products still sold and not
+    sold out today, drinks first, then by name (4.3)."""
+    return Product.objects.filter(is_active=True, is_available=True)
+
+
+def set_sold_out(product, sold_out):
+    """Take an item off the online menu for today, or put it back
+    (4.3). Food already paid for is still served, and a basket with it
+    in loses it when Pay is pressed."""
+    product.is_available = not sold_out
+    product.save(update_fields=['is_available'])
+    return product
+
+
+def food_orders_closed(screening, venue):
+    """Orders close the venue's cutoff before the listed start, 90
+    minutes by default, so the bar has time to plan (4.3, 4.23)."""
+    cutoff = screening.date_time - timedelta(
+        minutes=venue.food_order_cutoff_minutes
+    )
+    return timezone.now() >= cutoff
+
+
+def fulfilment_choices(screening):
+    """How food can be handed over for this screening: brought to the
+    seats unless seat delivery is off for it, or collected from the
+    bar (4.3)."""
+    if screening.seat_delivery_on_under(get_settings()):
+        return [Booking.FoodFulfilment.SEAT, Booking.FoodFulfilment.BAR]
+    return [Booking.FoodFulfilment.BAR]
+
+
+def set_food_order(booking, quantities, fulfilment):
+    """Replace the booking's food with these quantities, keyed by
+    product id, handed over as chosen once for the whole booking. Each
+    line copies the price and VAT rate of the moment, so a later change
+    never alters it (4.3). A zero leaves it out."""
+    wanted = {pk: quantity for pk, quantity in quantities.items()
+              if quantity}
+    venue = get_settings()
+    if wanted and food_orders_closed(booking.screening, venue):
+        raise FoodOrderError(
+            f'Food and drink orders close '
+            f'{venue.food_order_cutoff_minutes} minutes before the start, '
+            f"so they've closed for this screening."
+        )
+    offered = fulfilment_choices(booking.screening)
+    if wanted and fulfilment not in offered:
+        if fulfilment == Booking.FoodFulfilment.SEAT:
+            raise FoodOrderError("Food can't be brought to the seats for "
+                                 "this screening, so please collect it "
+                                 "from the bar.")
+        raise FoodOrderError('Choose whether to have it brought to your '
+                             'seats or collect it from the bar.')
+    if any(not 0 < quantity <= MAX_EACH for quantity in wanted.values()):
+        raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.')
+    products = menu().in_bulk(wanted)
+    for pk in wanted:
+        if pk not in products:
+            gone = Product.objects.filter(pk=pk).first()
+            raise FoodOrderError(
+                f"Sorry, {gone or 'that item'} isn't available now."
+            )
+    with transaction.atomic():
+        booking.order_items.all().delete()
+        OrderItem.objects.bulk_create(
+            OrderItem(booking=booking, product=products[pk],
+                      quantity=quantity,
+                      unit_price_pence=products[pk].price_pence,
+                      vat_rate_percent=products[pk].vat_rate_percent)
+            for pk, quantity in wanted.items()
+        )
+        booking.food_fulfilment = fulfilment if wanted else ''
+        booking.save(update_fields=['food_fulfilment'])
+
+
+def drop_unavailable_food(booking):
+    """Take off a pending booking's food that can no longer be had:
+    all of it once orders have closed, or any item sold out or retired
+    since it was added (4.3). Nothing has been paid for it. Returns
+    what was taken off, as sentences to show the customer."""
+    items = list(booking.order_items.select_related('product'))
+    if not items:
+        return []
+    venue = get_settings()
+    if food_orders_closed(booking.screening, venue):
+        gone = items
+        reasons = [f'Food and drink orders close '
+                   f'{venue.food_order_cutoff_minutes} minutes before the '
+                   f"start, so we've taken the food off your order."]
+    else:
+        on_menu = set(menu().values_list('pk', flat=True))
+        gone = [item for item in items if item.product_id not in on_menu]
+        reasons = [f"Sorry, {item.product} has sold out, so we've taken "
+                   f'it off your order.' for item in gone]
+    if gone:
+        with transaction.atomic():
+            OrderItem.objects.filter(pk__in=[i.pk for i in gone]).delete()
+            if len(gone) == len(items):
+                booking.food_fulfilment = ''
+                booking.save(update_fields=['food_fulfilment'])
+    return reasons
+
+
+# The bookings whose food is served: a request to cancel still stands
+# until staff decide (4.22), as on the guest list.
+SERVED = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]
+
+
+def walking_position(booking):
+    """Where staff reach a party: by its first seat, the stalls front
+    to back and then the circle. A party with no seat left goes last."""
+    return min(
+        ((0 if sold.seat.area == Seat.Area.STALLS else 1,
+          sold.seat.row_index, sold.seat.column_index)
+         for sold in booking.seats.all()),
+        default=(2, 0, 0),
+    )
+
+
+def service_list(screening):
+    """A screening's food for staff to serve (4.3): seat deliveries in
+    the order staff walk the room, and bar collections by booking
+    reference. Returns the two lists of bookings."""
+    bookings = list(
+        screening.bookings.filter(status__in=SERVED,
+                                  order_items__isnull=False)
+        .distinct()
+        .prefetch_related(
+            Prefetch('order_items',
+                     queryset=OrderItem.objects.select_related('product')),
+            Prefetch('seats',
+                     queryset=SeatBooking.objects.live()
+                     .select_related('seat')),
+        )
+    )
+    seats = sorted(
+        (b for b in bookings
+         if b.food_fulfilment == Booking.FoodFulfilment.SEAT),
+        key=walking_position,
+    )
+    bar = sorted(
+        (b for b in bookings
+         if b.food_fulfilment == Booking.FoodFulfilment.BAR),
+        key=lambda booking: booking.reference,
+    )
+    return seats, bar
+
+
+def service_list_version(screening_id):
+    """A short string that changes whenever a screening's service list
+    would, for its ETag (4.3), from one query: how many items are on
+    it, the sum of their ids, which moves whenever one joins or leaves,
+    and the latest status change logged against them."""
+    entries = 'booking__audit_entries'
+    found = OrderItem.objects.filter(
+        booking__screening_id=screening_id, booking__status__in=SERVED,
+    ).aggregate(
+        count=Count('id', distinct=True),
+        ids=Sum('id', distinct=True),
+        latest=Max(f'{entries}__id', filter=Q(**{
+            f'{entries}__action_type':
+                AuditLogEntry.Action.ORDER_STATUS_CHANGED,
+        })),
+    )
+    return f"{found['count']}-{found['ids'] or 0}-{found['latest'] or 0}"
+
+
+def set_order_item_status(item, status, staff):
+    """Move an item along the service list (4.3). Any status can be
+    chosen, so a mistap can be put back, and each change is logged
+    with the status reached as its reason (4.9). The same status again
+    is no change, so a double tap logs nothing. The booking is locked
+    before the item, the same order as approving a cancellation, so a
+    change can't slip in while the booking is cancelled."""
+    if status not in OrderItem.Status.values:
+        raise OrderStatusRefused()
+    with transaction.atomic():
+        booking = Booking.objects.select_for_update().get(
+            pk=item.booking_id
+        )
+        item = (OrderItem.objects.select_for_update(of=('self',))
+                .select_related('product').get(pk=item.pk))
+        item.booking = booking
+        if booking.status not in SERVED:
+            raise OrderStatusRefused()
+        if item.status == status:
+            return item
+        item.status = status
+        item.save(update_fields=['status'])
+        log_action(staff, AuditLogEntry.Action.ORDER_STATUS_CHANGED,
+                   f'{item}: {item.get_status_display()}',
+                   booking=item.booking)
+    return item
+
+
+# Food the venue has started on.
+STARTED = [OrderItem.Status.PREPARING, OrderItem.Status.DELIVERED]
+
+
+def cancel_started_food(booking, staff, note):
+    """Before a booking's food is cancelled with its seats: items still
+    at Ordered just go, but any the venue has started on, preparing or
+    delivered, need cancel_started_food and a note, which is logged on
+    its own, since the note to the customer is emailed (4.3, 4.22)."""
+    started = list(booking.order_items.filter(status__in=STARTED)
+                   .select_related('product'))
+    if not started:
+        return
+    note = (note or '').strip()
+    if not note or not staff.has_perm('concessions.cancel_started_food'):
+        raise StartedFoodNeedsNote()
+    items = '; '.join(f'{item}: {item.get_status_display()}'
+                      for item in started)
+    log_action(staff, AuditLogEntry.Action.ORDER_STATUS_CHANGED,
+               f'Cancelled after it was started: {items}. {note}',
+               booking=booking)

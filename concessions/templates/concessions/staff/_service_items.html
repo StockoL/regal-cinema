@@ -1,0 +1,17 @@
+{% comment %}A booking's food on the service list. Each item shows its status in words
+and has a button for each status, the current one pressed (4.3).{% endcomment %}
+<ul class="flow" role="list" style="--flow-space: var(--space-s);">
+  {% for item in booking.order_items.all %}
+    <li id="item-{{ item.pk }}">
+      <div class="flow" style="--flow-space: var(--space-3xs);">
+        <p id="item-{{ item.pk }}-name">{{ item.quantity }} × {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}: {{ item.get_status_display }}</p>
+        <form method="post" action="{% url 'concessions_staff:set_item_status' screening.pk item.pk %}">
+          {% csrf_token %}
+          <div class="cluster" role="group" aria-labelledby="item-{{ item.pk }}-name">
+            {% for value, label in statuses %}<button class="button" type="submit" name="status" value="{{ value }}" aria-pressed="{% if item.status == value %}true{% else %}false{% endif %}" data-variant="{% if item.status == value %}primary{% else %}secondary{% endif %}">{{ label }}</button>{% endfor %}
+          </div>
+        </form>
+      </div>
+    </li>
+  {% endfor %}
+</ul>

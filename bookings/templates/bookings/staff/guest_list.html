@@ -12,7 +12,7 @@
     <div class="table-wrapper" role="region" aria-labelledby="guest-list" tabindex="0">
     <table class="table">
       <thead>
-        <tr><th scope="col">Reference</th><th scope="col">Customer</th><th scope="col">Seats and tickets</th><th scope="col">Checked in</th></tr>
+        <tr><th scope="col">Reference</th><th scope="col">Customer</th><th scope="col">Seats and tickets</th><th scope="col">Food and drink</th><th scope="col">Checked in</th></tr>
       </thead>
       <tbody>
         {% for booking in bookings %}
@@ -24,6 +24,14 @@
                 {% for sold in booking.seats.all %}<li>{{ sold.seat.label }}, {{ sold.ticket_type.name }}{% if sold.ticket_type.proof_reminder %}. {{ sold.ticket_type.proof_reminder }}{% endif %}</li>{% endfor %}
                 {% if booking.infant_count %}<li>{{ booking.infant_count }} under 2{{ booking.infant_count|pluralize }}, on a lap</li>{% endif %}
               </ul>
+            </td>
+            <td>
+              {% with food=booking.order_items.all %}{% if food %}
+                <p>{{ booking.get_food_fulfilment_display }}</p>
+                <ul role="list">
+                  {% for item in food %}<li>{{ item.quantity }} × {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</li>{% endfor %}
+                </ul>
+              {% else %}None{% endif %}{% endwith %}
             </td>
             <td>{% if booking.checked_in_at %}Checked in at {{ booking.checked_in_at|time:"H:i" }}{% else %}Not yet{% endif %}</td>
           </tr>

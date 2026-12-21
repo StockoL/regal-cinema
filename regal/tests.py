@@ -340,6 +340,7 @@ class PageHeadingTests(TestCase):
     TEMPLATES = [
         'bookings/screening_seats.html',
         'bookings/screening_tickets.html',
+        'bookings/booking_food.html',
         'bookings/booking_checkout.html',
         'bookings/booking_confirming.html',
         'bookings/screening_cancelled.html',
@@ -705,6 +706,29 @@ class StylesheetTests(TestCase):
             r'\.seat-map-frame \{[^}]*'
             r'scroll-padding-inline-start: '
             r'calc\(var\(--seat-size\) \+ var\(--space-3xs\)\);'
+        ))
+
+    def test_stepper_buttons_are_a_comfortable_target(self):
+        """Well over the 24 pixel minimum (WCAG 2.2), as they're
+        pressed again and again."""
+        self.assertRegex(read_css('block/quantity-stepper.css'), (
+            r'\.quantity-stepper__button \{[^}]*'
+            r'min-inline-size: 2\.75rem;\s*min-block-size: 2\.75rem;'
+        ))
+
+    def test_the_steppers_box_drops_the_browsers_arrows_once_ready(self):
+        """The browser's own arrows took the room the digit needed.
+        Once the script adds its buttons they go. Without it they stay,
+        as the only way to step with a mouse."""
+        css = read_css('block/quantity-stepper.css')
+        self.assertRegex(css, (
+            r'\.quantity-stepper\[data-ready\] \.input \{[^}]*'
+            r'appearance: textfield;'
+        ))
+        self.assertRegex(css, (
+            r'\.quantity-stepper\[data-ready\] '
+            r'\.input::-webkit-inner-spin-button[^{]*\{\s*'
+            r'appearance: none;'
         ))
 
     def test_film_titles_are_never_hyphenated_by_the_browser(self):

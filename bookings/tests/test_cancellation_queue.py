@@ -9,6 +9,7 @@ from django.utils import timezone
 from bookings.models import Booking, Cancellation
 from bookings.services import request_cancellation
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from membership.models import Voucher
 
 User = get_user_model()
@@ -78,6 +79,24 @@ class CancellationQueueTests(TestCase):
         self.assertContains(response, 'Write a note to the customer')
         self.assertFalse(Voucher.objects.exists())
 
+    def test_started_food_without_a_manager_says_who_can_approve(self):
+        OrderItem.objects.create(
+            booking=self.booking, quantity=1, unit_price_pence=300,
+            vat_rate_percent=20, status=OrderItem.Status.PREPARING,
+            product=Product.objects.create(name='Cola', price_pence=300,
+                                           category='drink'),
+        )
+        approve_url = reverse('bookings_staff:cancellation_approve',
+                              args=[self.request.pk])
+        response = self.client.post(approve_url,
+                                    {'note': 'Plenty of time to resell'},
+                                    follow=True)
+        self.assertContains(
+            response, 'food already being prepared or delivered, so it '
+                      'needs a Manager to approve it with a note about '
+                      'the food.')
+        self.assertFalse(Voucher.objects.exists())
+
     def test_a_decided_request_moves_to_recent_decisions(self):
         self.client.post(self.decline_url, {'note': 'Nearly sold out'})
         response = self.client.get(self.url)
@@ -121,17 +140,54 @@ class CancellationQueueTests(TestCase):
                             self.url)
 
     def test_more_requests_make_no_more_queries(self):
-        """Nine: the session, the user, their own and their group's
-        permissions, the waiting requests, their seats, the venue
-        settings, the recent decisions and the menu's count of things
-        needing attention."""
+        """Ten: the session, the user, their own and their group's
+        permissions, the waiting requests, their seats, their food, the
+        venue settings, the recent decisions and the menu's count of
+        things needing attention."""
         self.client.get(self.url)
-        with self.assertNumQueries(9):
+        with self.assertNumQueries(10):
             self.client.get(self.url)
         other = Booking.objects.create(
             screening=self.booking.screening, user=self.booking.user,
             status=Booking.Status.PAID,
         )
         request_cancellation(other)
-        with self.assertNumQueries(9):
+        with self.assertNumQueries(10):
             self.client.get(self.url)
+
+    def add_food(self, status):
+        OrderItem.objects.create(
+            booking=self.booking, quantity=2, unit_price_pence=300,
+            vat_rate_percent=20, status=status,
+            product=Product.objects.create(name='Cola', price_pence=300,
+                                           category='drink'),
+        )
+
+    def test_a_requests_food_is_shown_with_its_status(self):
+        self.add_food(OrderItem.Status.ORDERED)
+        response = self.client.get(self.url)
+        self.assertContains(response, '2 × Cola: Ordered')
+        self.assertContains(response, 'Approve, issue voucher')
+        self.assertNotContains(response, 'name="food_note"')
+
+    def test_started_food_tells_front_of_house_a_manager_is_needed(self):
+        self.add_food(OrderItem.Status.PREPARING)
+        response = self.client.get(self.url)
+        self.assertContains(response, '2 × Cola: Preparing')
+        self.assertContains(response, 'The venue has started on the food, '
+                                      'so only a Manager can approve this.')
+        self.assertNotContains(response, 'Approve, issue voucher')
+        self.assertContains(response, 'Decline')
+
+    def test_started_food_gives_a_manager_the_food_note(self):
+        self.staff.groups.set([Group.objects.get(name='Manager')])
+        self.add_food(OrderItem.Status.DELIVERED)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Note about the food (for staff '
+                                      'only, needed to approve)')
+        self.assertContains(response, 'name="food_note"')
+        approve_url = reverse('bookings_staff:cancellation_approve',
+                              args=[self.request.pk])
+        self.client.post(approve_url, {'note': 'Plenty of time to resell',
+                                       'food_note': 'Drunk already'})
+        self.assertTrue(Voucher.objects.exists())

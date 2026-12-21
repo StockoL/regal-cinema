@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import get_system_user
+from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import Voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
@@ -417,16 +418,18 @@ def booking_value(booking):
     return sum(booking.seats.values_list('price_pence', flat=True))
 
 
-def approve_cancellation(cancellation, staff, note):
+def approve_cancellation(cancellation, staff, note, food_note=''):
     """Staff agree to a customer's request (4.22). The customer gets a
     voucher for the booking's value less the venue's cancellation fee,
     the seats go back on sale at once, the booking is cancelled, and the
     decision is logged with the voucher. The customer is emailed the
-    code."""
+    code. Its food goes too, and food already started needs a
+    Manager's note (4.3), or nothing changes."""
     with transaction.atomic():
         cancellation = decide(cancellation, staff, note,
                               Cancellation.Status.APPROVED)
         booking = cancellation.booking
+        cancel_started_food(booking, staff, food_note)
         fee = get_settings().cancellation_fee_pence
         value = max(booking_value(booking) - fee, 0)
         voucher = Voucher.objects.create(
@@ -521,14 +524,26 @@ def basket_lines(booking, holds):
 
 
 def basket_total(booking, holds):
-    """What the customer pays for their held seats, in pence. Food,
-    discounts and vouchers join it as those features arrive (4.10)."""
-    return sum(price for _, price in basket_lines(booking, holds))
+    """What the customer pays for their held seats and any food, in
+    pence, the food at the price it was ordered at. Discounts and
+    vouchers join it as those features arrive (4.10)."""
+    seats = sum(price for _, price in basket_lines(booking, holds))
+    food = sum(item.line_total_pence for item in booking.order_items.all())
+    return seats + food
 
 
 class HoldsExpired(Exception):
     """Some of the booking's seats are no longer held, so the customer
     has to choose them again before paying."""
+
+
+class FoodChanged(Exception):
+    """Food was taken off the booking when Pay was pressed, so the
+    customer sees the new total before paying it. Holds the reasons."""
+
+    def __init__(self, reasons):
+        super().__init__(' '.join(reasons))
+        self.reasons = reasons
 
 
 # Stripe refuses a session that expires less than 30 minutes after it
@@ -542,10 +557,15 @@ def start_payment(booking, success_url, cancel_url):
     and extend the holds once to the session's expiry, so the seats
     can't go to anyone else while the customer pays (4.8 step 5). The
     idempotency key comes from the booking and its basket, so pressing
-    Pay twice gets the same session. Raises HoldsExpired."""
+    Pay twice gets the same session. Raises HoldsExpired, or
+    FoodChanged when food has sold out or orders have closed since it
+    was added."""
     holds = list(booking.holds.live().select_related('ticket_type'))
     if len(holds) != booking.seat_count:
         raise HoldsExpired()
+    dropped = drop_unavailable_food(booking)
+    if dropped:
+        raise FoodChanged(dropped)
     total = basket_total(booking, holds)
     provider = get_provider()
     previous = booking.stripe_checkout_session_id
@@ -564,10 +584,11 @@ def start_payment(booking, success_url, cancel_url):
         .encode()
     ).hexdigest()
     tickets = 'ticket' if len(holds) == 1 else 'tickets'
+    food = ' with food and drink' if booking.order_items.exists() else ''
     session = provider.create_checkout_session(
         reference=booking.reference, amount_pence=total,
         description=f'{booking.screening.film.title}, '
-                    f'{len(holds)} {tickets}',
+                    f'{len(holds)} {tickets}{food}',
         success_url=success_url, cancel_url=cancel_url,
         expires_at=timezone.now() + timedelta(
             minutes=CHECKOUT_SESSION_MINUTES
@@ -684,7 +705,10 @@ def amend_booking(booking, choices, infants, session_key, user=None):
 def cancel_pending_booking(booking):
     """Let a pending booking's seats go at once rather than waiting for
     the holds to run out. Nothing was charged, so the booking is deleted
-    and its holds with it (4.2, 4.8 step 6)."""
+    and its holds and food with it. The food protects its booking, so
+    it goes first (4.2, 4.8 step 6, 4.21)."""
     if booking.status != booking.Status.PENDING:
         raise ValueError('Only a pending booking can be let go like this.')
-    booking.delete()
+    with transaction.atomic():
+        booking.order_items.all().delete()
+        booking.delete()

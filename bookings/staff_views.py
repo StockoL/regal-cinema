@@ -9,6 +9,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from concessions.models import OrderItem
+from concessions.services import STARTED, StartedFoodNeedsNote
 from payments.base import PaymentUnavailable
 from screenings.models import Screening
 from screenings.templatetags.screenings_extras import pounds
@@ -63,6 +65,9 @@ def cancellation_list(request):
             'booking__seats',
             queryset=SeatBooking.objects.select_related('seat',
                                                         'ticket_type'),
+        ), Prefetch(
+            'booking__order_items',
+            queryset=OrderItem.objects.select_related('product'),
         ))
         .order_by('requested_at')
     )
@@ -72,6 +77,11 @@ def cancellation_list(request):
         charged = cancellation.booking.amount_charged_pence
         cancellation.voucher_pence = (
             None if charged is None else max(charged - fee, 0)
+        )
+        # Food the venue has started on needs a Manager's note (4.3).
+        cancellation.food_started = any(
+            item.status in STARTED
+            for item in cancellation.booking.order_items.all()
         )
     recent = (
         AuditLogEntry.objects.filter(action_type__in=DECISIONS)
@@ -94,8 +104,19 @@ def cancellation_approve(request, pk):
     cancellation = get_object_or_404(Cancellation, pk=pk)
     reference = cancellation.booking.reference
     try:
-        cancellation = approve_cancellation(cancellation, request.user,
-                                            request.POST.get('note', ''))
+        cancellation = approve_cancellation(
+            cancellation, request.user, request.POST.get('note', ''),
+            food_note=request.POST.get('food_note', ''),
+        )
+    except StartedFoodNeedsNote:
+        if request.user.has_perm('concessions.cancel_started_food'):
+            messages.error(request, f'Write a note about the food already '
+                                    f'started to approve {reference}.')
+        else:
+            messages.error(request, f'{reference} has food already being '
+                                    f'prepared or delivered, so it needs a '
+                                    f'Manager to approve it with a note '
+                                    f'about the food.')
     except ValueError:
         messages.error(request, f'Write a note to the customer to approve '
                                 f'{reference}.')
@@ -277,9 +298,26 @@ def guests(screening):
             'seats', queryset=SeatBooking.objects.live()
             .select_related('seat', 'ticket_type')
             .order_by('-seat__area', 'seat__row_index', 'seat__column_index'),
+        ), Prefetch(
+            'order_items',
+            queryset=OrderItem.objects.select_related('product'),
         ))
         .order_by('reference')
     )
+
+
+def food_summary(booking):
+    """A booking's food on one line, for the guest list's file."""
+    items = booking.order_items.all()
+    if not items:
+        return ''
+    return (f'{booking.get_food_fulfilment_display()}: '
+            + '; '.join(
+                f'{item.quantity} × {item.product.name}'
+                + (f'. {item.product.id_note}' if item.product.id_note
+                   else '')
+                for item in items
+            ))
 
 
 @staff_permission_required('bookings.view_bookings')
@@ -309,8 +347,8 @@ def guest_list_download(request, pk):
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="{name}"'
     writer = csv.writer(response)
-    writer.writerow(['Reference', 'Customer', 'Seats', 'Under 2s', 'Status',
-                     'Checked in'])
+    writer.writerow(['Reference', 'Customer', 'Seats', 'Under 2s',
+                     'Food and drink', 'Status', 'Checked in'])
     for booking in guests(screening):
         seats = '; '.join(
             f'{sold.seat.label}, {sold.ticket_type.name}'
@@ -325,7 +363,8 @@ def guest_list_download(request, pk):
         writer.writerow([
             booking.reference,
             booking.user.email if booking.user else 'At the venue',
-            seats, booking.infant_count, booking.get_status_display(),
+            seats, booking.infant_count, food_summary(booking),
+            booking.get_status_display(),
             checked_in,
         ])
     return response

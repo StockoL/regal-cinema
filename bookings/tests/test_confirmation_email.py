@@ -9,6 +9,7 @@ from django.test import TestCase
 from bookings.models import Booking, OutboundEmail
 from bookings.services import confirm_booking, start_booking
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from screenings.models import ScreeningPrice, TicketType
 
 
@@ -49,6 +50,41 @@ class ConfirmationEmailTests(TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, sent.body)
                 self.assertIn(words, sent.alternatives[0][0])
+
+    def test_the_email_lists_the_food_and_how_its_handed_over(self):
+        """Journey 3, "Survives payment"."""
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=self.booking, product=cola,
+                                 quantity=2, unit_price_pence=300,
+                                 vat_rate_percent=20)
+        self.booking.food_fulfilment = 'seat'
+        self.booking.save()
+        self.confirm()
+        sent, = mail.outbox
+        for words in ('Food and drink, brought to your seats', '2 × Cola'):
+            with self.subTest(words=words):
+                self.assertIn(words, sent.body)
+                self.assertIn(words, sent.alternatives[0][0])
+
+    def test_an_age_restricted_item_says_id_is_checked(self):
+        """Journey 3, "Age-restricted"."""
+        beer = Product.objects.create(name='Craft beer', price_pence=550,
+                                      category='drink', min_age=18)
+        OrderItem.objects.create(booking=self.booking, product=beer,
+                                 quantity=1, unit_price_pence=550,
+                                 vat_rate_percent=20)
+        self.booking.food_fulfilment = 'bar'
+        self.booking.save()
+        self.confirm()
+        words = '1 × Craft beer. 18+, ID checked on delivery or collection'
+        sent, = mail.outbox
+        self.assertIn(words, sent.body)
+        self.assertIn(words, sent.alternatives[0][0])
+
+    def test_an_email_without_food_says_nothing_about_it(self):
+        self.confirm()
+        self.assertNotIn('Food and drink', mail.outbox[0].body)
 
     def test_it_goes_through_the_outbox(self):
         self.confirm()

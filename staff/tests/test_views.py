@@ -3,6 +3,8 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 
+from bookings.tests.test_holds import make_screening
+
 User = get_user_model()
 
 
@@ -95,6 +97,36 @@ class StaffAreaTests(TestCase):
         menu = self.menu('bookings_staff:check_in')
         self.assertIn(f'<a href="{url}" aria-current="page">', menu)
         self.assertEqual(menu.count('aria-current'), 1)
+
+    def test_food_and_drink_is_offered_to_those_who_serve_it(self):
+        """serve_orders, never a role (4.9)."""
+        user = self.staff('FrontOfHouse')
+        self.client.force_login(user)
+        url = reverse('concessions_staff:products')
+        self.assertIn(url, self.menu())
+        self.assertContains(self.client.get(self.url), url)
+        user.groups.clear()
+        self.assertNotIn(url, self.menu())
+        self.assertNotContains(self.client.get(self.url), url)
+
+    def test_the_menu_marks_food_and_drink_when_open(self):
+        self.client.force_login(self.staff('FrontOfHouse'))
+        url = reverse('concessions_staff:products')
+        menu = self.menu('concessions_staff:products')
+        self.assertIn(f'<a href="{url}" aria-current="page">', menu)
+
+    def test_a_screenings_lists_sit_under_guest_lists_in_the_menu(self):
+        """Both are reached from the screenings list."""
+        self.client.force_login(self.staff('FrontOfHouse'))
+        screening, _ = make_screening()
+        url = reverse('bookings_staff:screening_list')
+        for name in ('bookings_staff:guest_list',
+                     'concessions_staff:service_list'):
+            with self.subTest(page=name):
+                html = self.client.get(
+                    reverse(name, args=[screening.pk])
+                ).content.decode()
+                self.assertIn(f'<a href="{url}" aria-current="true">', html)
 
     def test_the_customer_menu_is_left_out(self):
         self.client.force_login(self.staff())

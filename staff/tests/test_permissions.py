@@ -8,7 +8,7 @@ STAFF_PERMISSIONS = {
     'create_in_venue_booking', 'view_bookings', 'view_attention',
     'manage_screenings', 'cancel_screening', 'manage_films',
     'manage_venue_settings', 'pause_online_sales', 'view_sales_dashboard',
-    'deactivate_account',
+    'deactivate_account', 'serve_orders', 'cancel_started_food',
 }
 
 
@@ -30,6 +30,7 @@ class StaffPermissionTests(TestCase):
         self.assertEqual(codenames('FrontOfHouse'), {
             'cancel_booking', 'check_in_booking', 'create_in_venue_booking',
             'view_bookings', 'view_attention', 'pause_online_sales',
+            'serve_orders',
         })
 
     def test_manager_holds_every_staff_permission(self):
@@ -39,6 +40,12 @@ class StaffPermissionTests(TestCase):
         """Added by the membership app for venues whose groups already
         existed, and from the start for new ones."""
         self.assertLessEqual({'view_voucher', 'change_voucher'},
+                             codenames('Manager'))
+
+    def test_manager_can_look_after_the_menu(self):
+        """Adding, editing and retiring products is a Manager's job
+        (4.3)."""
+        self.assertLessEqual({'add_product', 'change_product'},
                              codenames('Manager'))
 
     def test_a_venues_changes_to_a_group_are_kept(self):

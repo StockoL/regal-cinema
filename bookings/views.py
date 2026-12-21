@@ -8,6 +8,15 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from concessions.models import OrderItem
+from concessions.services import (
+    MAX_EACH,
+    FoodOrderError,
+    food_orders_closed,
+    fulfilment_choices,
+    menu,
+    set_food_order,
+)
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
@@ -19,6 +28,7 @@ from .handover import remember_booking
 from .models import Booking, SeatBooking
 from .services import (
     CancellationNotAllowed,
+    FoodChanged,
     HoldTimeUsedUp,
     HoldsExpired,
     SeatsUnavailable,
@@ -85,7 +95,7 @@ def screening_seats(request, pk):
     error = None
     if (request.method == 'POST' and not closed
             and not venue.online_sales_paused):
-        ids = [int(i) for i in request.POST.getlist('seats') if i.isdigit()]
+        ids = [int(i) for i in request.POST.getlist('seats') if i.isdecimal()]
         if ids:
             request.session[session_key_for(screening)] = ids
             return redirect('bookings:screening_tickets', pk=screening.pk)
@@ -136,7 +146,7 @@ def screening_tickets(request, pk):
         picked = {seat.pk: request.POST.get(f'type_{seat.pk}', '')
                   for seat in seats}
         infants = request.POST.get('infants', '0')
-        infants = int(infants) if infants.isdigit() else 0
+        infants = int(infants) if infants.isdecimal() else 0
     else:
         picked = {seat.pk: held_types.get(seat.pk, '') for seat in seats}
         infants = booking.infant_count if booking else 0
@@ -179,8 +189,11 @@ def screening_tickets(request, pk):
             else:
                 del request.session[session_key_for(screening)]
                 remember_booking(request, booking)
-                return redirect('bookings:booking_checkout',
-                                reference=booking.reference)
+                # With nothing on sale the food step has nothing to
+                # offer, so it goes straight to the order check.
+                next_step = ('bookings:booking_food' if menu().exists()
+                             else 'bookings:booking_checkout')
+                return redirect(next_step, reference=booking.reference)
 
     return render(request, 'bookings/screening_tickets.html', {
         'screening': screening,
@@ -234,6 +247,63 @@ def owned_pending_booking(request, reference):
     return booking
 
 
+def food_quantities(data):
+    """The quantity typed for each product, read from every quantity_
+    field sent, so an item that sold out meanwhile is named."""
+    quantities = {}
+    for name, value in data.items():
+        pk = name.removeprefix('quantity_')
+        if pk == name or not pk.isdecimal():
+            continue
+        value = value.strip() or '0'
+        if not value.isdecimal():
+            raise FoodOrderError(
+                f'Choose a number from 0 to {MAX_EACH} for each item.'
+            )
+        quantities[int(pk)] = int(value)
+    return quantities
+
+
+def booking_food(request, reference):
+    """The optional food and drink step, between the tickets and the
+    order check (journey 3; 4.3). A plain form, so it works without
+    JavaScript."""
+    booking = owned_pending_booking(request, reference)
+    venue = get_settings()
+    if food_orders_closed(booking.screening, venue):
+        return render(request, 'bookings/booking_food.html', {
+            'booking': booking,
+            'closed': True,
+            'cutoff_minutes': venue.food_order_cutoff_minutes,
+        })
+    chosen = dict(booking.order_items.values_list('product_id',
+                                                  'quantity'))
+    offered = fulfilment_choices(booking.screening)
+    fulfilment = booking.food_fulfilment
+    error = None
+    if request.method == 'POST':
+        fulfilment = request.POST.get('fulfilment', '')
+        try:
+            set_food_order(booking, food_quantities(request.POST),
+                           fulfilment)
+        except FoodOrderError as refused:
+            error = str(refused)
+            chosen = {product.pk: request.POST.get(
+                f'quantity_{product.pk}', '') for product in menu()}
+        else:
+            return redirect('bookings:booking_checkout',
+                            reference=booking.reference)
+    return render(request, 'bookings/booking_food.html', {
+        'booking': booking,
+        'products': menu(),
+        'chosen': chosen,
+        'fulfilment_options': [(choice, choice.label) for choice in offered],
+        'fulfilment': fulfilment if fulfilment in offered else offered[0],
+        'max_each': MAX_EACH,
+        'error': error,
+    })
+
+
 def booking_checkout(request, reference):
     """Where a pending booking goes next. Payment comes with Stripe
     (4.13)."""
@@ -245,6 +315,8 @@ def booking_checkout(request, reference):
     return render(request, 'bookings/booking_checkout.html', {
         'booking': booking,
         'lines': basket_lines(booking, holds),
+        'food': booking.order_items.exists(),
+        'food_on_sale': menu().exists(),
         'held_until': min(expiries) if expiries else None,
         'total_pence': basket_total(booking, holds),
         # Stripe's cancel link brings the customer back here (4.13 step 6).
@@ -274,6 +346,10 @@ def booking_pay(request, reference):
         messages.error(request, 'Your hold on these seats ran out. '
                                 'Please choose your seats again.')
         return redirect('bookings:screening_seats', pk=booking.screening.pk)
+    except FoodChanged as changed:
+        for reason in changed.reasons:
+            messages.warning(request, reason)
+        return redirect(checkout)
     except PaymentUnavailable:
         # Nothing was saved, so the seats are held as they were (4.32).
         messages.error(request, "We couldn't reach the payment provider. "
@@ -326,6 +402,9 @@ def booking_list(request):
             queryset=SeatBooking.objects.select_related('seat',
                                                         'ticket_type')
             .order_by('-seat__area', 'seat__row_index', 'seat__column_index'),
+        ), Prefetch(
+            'order_items',
+            queryset=OrderItem.objects.select_related('product'),
         ), 'vouchers_issued')
         .order_by('screening__date_time')
     )

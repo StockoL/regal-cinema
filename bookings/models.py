@@ -91,6 +91,10 @@ class Booking(models.Model):
         CARD_ONLINE = 'card_online', 'Card online'
         CARD_IN_PERSON = 'card_in_person', 'Card in person'
 
+    class FoodFulfilment(models.TextChoices):
+        SEAT = 'seat', 'Brought to your seats'
+        BAR = 'bar', 'Collect from the bar'
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
         related_name='bookings', null=True, blank=True,
@@ -149,6 +153,11 @@ class Booking(models.Model):
     # How many seats the customer chose, so confirming can tell if a
     # hold ran out and its seat went to someone else (4.32).
     seat_count = models.PositiveSmallIntegerField(default=0)
+    # How any food and drink is handed over, chosen once for the whole
+    # booking. Blank when there's no food (4.3).
+    food_fulfilment = models.CharField(
+        max_length=4, choices=FoodFulfilment.choices, blank=True,
+    )
     # Set once, when payment is confirmed. Indexed for the reports,
     # which go by payment date (4.28, 4.33).
     paid_at = models.DateTimeField(null=True, blank=True, db_index=True)

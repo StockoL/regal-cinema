@@ -343,6 +343,48 @@ What none of this has had yet is a real payment from start to finish ([row M24](
 
 Planned scope: food and drink first, as the headline feature (4.3): the `concessions` app (`Product`, `OrderItem`) in checkout, ordering ahead with seat delivery or bar collection, the order cutoff, the sold-out switch and the staff service list; then the `membership` app (`MembershipTier`, `MembershipPurchase`, `Voucher`), including buying a gift voucher (4.26); and the discount and voucher order (4.10). This comes after payment works because there's no sensible way to test whether a discount applies correctly until a charge can already succeed without one.
 
+### 21 December 2026: food and drink
+
+Food and drink is ordered with the tickets and paid in the same Checkout (4.3). After choosing tickets the customer gets a food step, which is optional and has a Skip link. If nothing is on sale the step is left out altogether, since a page with nothing to order is only in the way. They choose once whether it's brought to their seats during the adverts or collected from the bar, and seat delivery can be switched off for a screening. Orders close 90 minutes before the start unless the venue sets another time. Anything age-restricted says that ID is checked on delivery or collection, here and everywhere the order appears.
+
+<img src="screenshots/food-and-drink/food-step-phone.png" alt="The food step on a phone: brought to your seats or collect from the bar, then cola, craft beer with its ID note, and popcorn, each with minus and plus buttons around its number, Continue and Skip, no food" width="300"> <img src="screenshots/food-and-drink/order-check-phone.png" alt="The order check on a phone: one seat, then food and drink brought to your seats, two colas and a craft beer with its ID note, a link to change the food, and Pay £20.50" width="300">
+
+<img src="screenshots/food-and-drink/food-step-desktop.png" alt="The food step on a desktop, each item on one row with its price and quantity buttons">
+
+The quantity stepper is one of the Regal blocks, as LooseLeaf has nothing like it. Without JavaScript each item is a plain number box. With it, there's a button either side, each 44 pixels square, and a screen reader hears the new count. On a desktop the browser's own spinner arrows took up the box and cut off the digit, which my phone check had missed because phones don't draw them. The script now marks the stepper ready and hides the arrows, and without it the box is wider. While writing the form I also found that Python's `isdigit` accepts characters such as "²", which then crashed the conversion to a number, so the new code and two older places use `isdecimal`.
+
+I measured the unselected radio buttons against the page, since a dark theme makes their edge easy to lose. The edge comes out at 4.26:1 at 390 pixels, 3.83:1 at 768, 4.21:1 at 1280 and 4.26:1 at 1920, all above the 3:1 that WCAG asks of controls (1.4.11). That was in Chromium only. Firefox and Safari draw radios their own way, so they need checking separately.
+
+Pressing Pay checks the food again. If an item has sold out or orders have closed since the basket was made, it's taken off, the customer is told why, and they're back on the order check with the new total, so nobody pays for food that won't come. The booking's food then shows in My bookings, in the confirmation email and on the guest list and its spreadsheet.
+
+<img src="screenshots/food-and-drink/my-booking-food-phone.png" alt="A booking in My bookings: four seats, one under 2, then food and drink brought to your seats with two colas and a craft beer, and the total paid" width="300"> <img src="screenshots/food-and-drink/confirmation-email-phone.png" alt="The confirmation email: the reference, the screening, the seats, then food and drink brought to your seats, with the craft beer's ID note, and the amount paid" width="300">
+
+<img src="screenshots/food-and-drink/guest-list-food.png" alt="The guest list with a food and drink column: brought to your seats, two colas and a craft beer with its ID note">
+
+Staff work from a service list for each screening, reached from the list of the day's screenings. Seat deliveries come in the order staff walk the room, the stalls front to back and then the circle, and bar collections by reference. Each item has Ordered, Preparing and Delivered buttons. Any of them can be pressed, not only the next one, so a wrong tap can be put back, and pressing the one already chosen does nothing. Every change writes an audit entry whose reason is the status reached, so nobody types anything mid-service.
+
+<img src="screenshots/food-and-drink/service-list-seats.png" alt="The service list for a screening: two colas marked Preparing and a craft beer marked Ordered for a party in stalls seats 21 to 24, each with Ordered, Preparing and Delivered buttons, and nothing to collect from the bar">
+
+<img src="screenshots/food-and-drink/service-list-bar.png" alt="The service list for another screening: nothing to take to the seats, and one popcorn to collect from the bar">
+
+The list keeps itself current. Every 20 seconds the page asks for it again, and the server answers "not modified" unless something has changed, using an ETag built from one query. A quiet check costs five queries. Only the list is replaced, and focus and the scroll position stay where they were. Section 4.3 said the page should reload itself every 60 seconds without JavaScript, but a timed reload fails WCAG 2.2.1 (failure F41), and anything that updates itself needs a way to pause it (2.2.2). So there's a Pause updates button, and without JavaScript a Refresh the list link instead, and I changed 4.3 to match. I tested it with two staff sessions open: a change made in one appeared in the other within 20 seconds without a reload, focus stayed on the same button, nothing was asked for while paused, and a booking leaving the list was announced to screen readers.
+
+<img src="screenshots/food-and-drink/service-list-paused.png" alt="The service list's controls while paused: Refresh the list, Pause updates, and the words Updates are paused">
+
+Staff can mark an item sold out for the day, which takes it off the online menu until they put it back on sale. Food already paid for is still served. I didn't make it reset itself at midnight, because 4.3 says it stays off until it's switched back on. I also left it out of the audit log, since it only changes the online menu and moves no money.
+
+<img src="screenshots/food-and-drink/sold-out.png" alt="The food and drink staff page: craft beer marked sold out with a Put back on sale button, and the others on sale with Mark sold out buttons">
+
+Cancelling a booking cancels its food, and the voucher covers the whole total. Section 4.3 said food already being prepared needed a Manager's note, but code here checks a permission, never a role, so I added `cancel_started_food`, which Managers hold. I made it cover delivered food as well as food being prepared, since the venue has done the work either way. The note is logged on its own, apart from the note to the customer, which is emailed. Anyone without the permission sees that a Manager is needed and can still decline. There was a gap where a member of staff could mark an item Preparing at the same moment as someone approved the cancellation, and the approval would miss it. A status change now locks the booking before the item, the same order as approval, so one waits for the other.
+
+<img src="screenshots/food-and-drink/cancellation-front-of-house.png" alt="A cancellation request as Front of House sees it: two colas Preparing and a craft beer Ordered, a line saying only a Manager can approve this, a note box and Decline" width="400"> <img src="screenshots/food-and-drink/cancellation-manager.png" alt="The same request as a Manager sees it, with a second box for a note about the food and both Approve, issue voucher and Decline" width="400">
+
+Retaking the screenshots found a fault the tests hadn't. A booking's food had no set order, and PostgreSQL tends to return a row it has just updated later, so moving an item on could swap it with the next one, on the service list and anywhere else food was listed. Items now come back in the order they were ordered in. The first version of the test passed even without the fix, because the small test database happened to keep the order, so the test also checks that the query asks for one.
+
+Fixed query counts now cover the service list: eleven for the page, nine for the list when something changed and five when nothing has. My bookings, the guest list and the cancellation queue each take one more query than before, for the food. The food step, the order check, the guest list, the service list, the sold-out page and the cancellation queue had no axe violations and no sideways scrolling at 390 and 1280 pixels. My bookings and the email were checked by eye in the screenshots only.
+
+Still not checked, and not claimed: a real Stripe test payment with food in it, which waits for the other end-to-end payment checks, the radio contrast in Firefox and Safari, a real tablet at the bar, and the live site on Render. The stock ledger, which replaces the sold-out switch for products it tracks, is next. The suite stands at 1013 tests, all passing.
+
 ### To be completed during development
 
 </details>

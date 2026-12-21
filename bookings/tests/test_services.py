@@ -20,6 +20,7 @@ from bookings.services import (
     start_payment,
 )
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from payments.fake import FakeProvider
 from screenings.models import (
     ScreeningClosedArea,
@@ -297,6 +298,21 @@ class StartPaymentTests(TestCase):
         self.assertEqual(asked['reference'], self.booking.reference)
         self.assertEqual(asked['description'], 'Nosferatu, 2 tickets')
 
+    def test_food_is_paid_for_in_the_same_session(self):
+        """At the price it was ordered at (4.3, 4.13). The screening
+        is tomorrow, before food orders close."""
+        self.screening.date_time = timezone.now() + timedelta(days=1)
+        self.screening.save()
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=self.booking, product=cola,
+                                 quantity=2, unit_price_pence=250,
+                                 vat_rate_percent=20)
+        asked = FakeProvider.sessions[self.pay().id]
+        self.assertEqual(asked['amount_pence'], 1700 + 500)
+        self.assertEqual(asked['description'],
+                         'Nosferatu, 2 tickets with food and drink')
+
     def test_the_session_is_stored_on_the_booking(self):
         session = self.pay()
         self.booking.refresh_from_db()
@@ -401,6 +417,19 @@ class CancelPendingBookingTests(TestCase):
         with self.assertRaises(ValueError):
             cancel_pending_booking(booking)
         self.assertTrue(Booking.objects.exists())
+
+    def test_a_pending_booking_with_food_goes_with_its_food(self):
+        """Nothing was paid, so the food goes too. Items protect their
+        booking, so they have to go first (4.21)."""
+        screening, _ = make_screening()
+        booking = Booking.objects.create(screening=screening)
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=booking, product=cola, quantity=1,
+                                 unit_price_pence=300, vat_rate_percent=20)
+        cancel_pending_booking(booking)
+        self.assertFalse(Booking.objects.exists())
+        self.assertFalse(OrderItem.objects.exists())
 
 
 class AmendBookingTests(TestCase):

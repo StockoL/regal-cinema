@@ -2,6 +2,7 @@ import re
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core import mail
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -22,6 +23,8 @@ from bookings.services import (
     request_cancellation,
 )
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
+from concessions.services import StartedFoodNeedsNote
 from membership.models import Voucher
 from screenings.models import TicketType
 from staff.models import AuditLogEntry
@@ -378,3 +381,75 @@ class ApproveCancellationTests(TestCase):
         with self.assertRaises(CancellationNotAllowed):
             self.approve()
         self.assertEqual(Voucher.objects.count(), 1)
+
+
+class ApproveWithFoodTests(ApproveCancellationTests):
+    """Food goes with the seats, but food the venue has started on,
+    preparing or delivered, needs a Manager's note (4.3, 4.22)."""
+
+    def setUp(self):
+        super().setUp()
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        self.item = OrderItem.objects.create(
+            booking=self.booking, product=cola, quantity=2,
+            unit_price_pence=300, vat_rate_percent=20,
+        )
+
+    def start(self, status=OrderItem.Status.PREPARING):
+        OrderItem.objects.filter(pk=self.item.pk).update(status=status)
+
+    def make_manager(self):
+        self.staff.groups.add(Group.objects.get(name='Manager'))
+        self.staff = get_user_model().objects.get(pk=self.staff.pk)
+
+    def approve_with_food(self, food_note):
+        with self.captureOnCommitCallbacks(execute=True):
+            return approve_cancellation(self.request, self.staff,
+                                        'Plenty of time to resell',
+                                        food_note=food_note)
+
+    def assert_nothing_changed(self):
+        self.assertFalse(Voucher.objects.exists())
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, Cancellation.Status.REQUESTED)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status,
+                         Booking.Status.CANCELLATION_REQUESTED)
+
+    def test_food_not_yet_started_goes_with_the_seats(self):
+        self.approve()
+        self.assertTrue(Voucher.objects.exists())
+
+    def test_started_food_is_refused_without_the_permission(self):
+        for status in (OrderItem.Status.PREPARING,
+                       OrderItem.Status.DELIVERED):
+            with self.subTest(status=status):
+                self.start(status)
+                with self.assertRaises(StartedFoodNeedsNote):
+                    self.approve_with_food('Made already, written off')
+                self.assert_nothing_changed()
+
+    def test_started_food_needs_the_note_as_well(self):
+        self.make_manager()
+        self.start()
+        with self.assertRaises(StartedFoodNeedsNote):
+            self.approve_with_food('  ')
+        self.assert_nothing_changed()
+
+    def test_a_manager_with_a_note_approves_and_the_note_is_logged(self):
+        """Kept apart from the note to the customer, which is emailed."""
+        self.make_manager()
+        self.start()
+        self.approve_with_food('Made already, written off')
+        self.assertTrue(Voucher.objects.exists())
+        entry = AuditLogEntry.objects.get(
+            action_type=AuditLogEntry.Action.ORDER_STATUS_CHANGED
+        )
+        self.assertEqual(
+            (entry.actor, entry.related_booking, entry.reason),
+            (self.staff, self.booking,
+             'Cancelled after it was started: 2 × Cola: Preparing. '
+             'Made already, written off'),
+        )
+        self.assertNotIn('written off', mail.outbox[0].body)

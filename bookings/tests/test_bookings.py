@@ -2,6 +2,7 @@ import re
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -37,6 +38,16 @@ class BookingTests(TestCase):
         booking = self.book()
         self.assertIsNone(booking.stripe_fee_pence)
         self.assertIsNone(booking.stripe_net_pence)
+
+    def test_a_booking_has_no_food_handover_until_food_is_ordered(self):
+        """Seat or bar is chosen once, for the whole order (4.3)."""
+        booking = self.book()
+        self.assertEqual(booking.food_fulfilment, '')
+        booking.food_fulfilment = Booking.FoodFulfilment.BAR
+        booking.full_clean()
+        booking.food_fulfilment = 'table'
+        with self.assertRaises(ValidationError):
+            booking.full_clean()
 
     def test_a_new_booking_isnt_checked_in(self):
         booking = self.book()
