@@ -33,6 +33,13 @@ class FoodStepTests(TestCase):
                            args=[self.booking.reference])
         self.assertContains(self.client.get(self.url), f'href="{checkout}"')
 
+    def test_the_step_links_back_to_change_seats_or_tickets(self):
+        seats = reverse('bookings:screening_seats',
+                        args=[self.booking.screening.pk])
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Change seats or tickets')
+        self.assertContains(response, f'href="{seats}"')
+
     def test_nobody_else_can_see_the_step(self):
         self.client.logout()
         self.client.cookies.clear()
