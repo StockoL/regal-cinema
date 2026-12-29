@@ -245,6 +245,28 @@ class VoucherTotalTests(TestCase):
         self.assertIn('£15.20 off', self.text())
         self.assertEqual(self.charged(), 30)
 
+    def test_the_order_check_drops_a_voucher_used_up_meanwhile(self):
+        voucher = self.use(500)
+        voucher.remaining_value_pence = 0
+        voucher.save()
+        response = self.client.get(self.checkout)
+        self.assertIn('That voucher has nothing left on it.',
+                      text_of(response.content.decode()))
+        self.assertContains(response, 'aria-invalid="true"')
+        self.assertContains(response, 'Pay £15.50')
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.voucher_used)
+
+    def test_the_order_check_drops_a_voucher_that_expired_meanwhile(self):
+        voucher = self.use(500)
+        voucher.expires_at = timezone.now() - timedelta(minutes=1)
+        voucher.save()
+        when = timezone.localtime(voucher.expires_at)
+        self.assertIn(f'That voucher expired on {when.day} {when:%B %Y}.',
+                      self.text())
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.voucher_used)
+
     def test_a_voucher_used_up_since_it_was_entered_comes_off(self):
         voucher = self.use(500)
         voucher.remaining_value_pence = 0

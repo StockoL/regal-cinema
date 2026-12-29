@@ -649,6 +649,21 @@ def voucher_takes(booking, total):
     return takes
 
 
+def drop_unusable_voucher(booking):
+    """Take the booking's voucher off if it has expired or been used up
+    since it was entered, and return why. Returns None when there's no
+    voucher or it can still be spent."""
+    if booking.voucher_used_id is None:
+        return None
+    try:
+        booking.voucher_used = find_voucher(booking.voucher_used.code)
+    except VoucherRefused as refused:
+        booking.voucher_used = None
+        booking.save(update_fields=['voucher_used'])
+        return str(refused)
+    return None
+
+
 class HoldsExpired(Exception):
     """Some of the booking's seats are no longer held, so the customer
     has to choose them again before paying."""
@@ -692,13 +707,9 @@ def start_payment(booking, success_url, cancel_url):
     dropped = drop_unavailable_food(booking)
     if dropped:
         raise FoodChanged(dropped)
-    if booking.voucher_used_id:
-        try:
-            booking.voucher_used = find_voucher(booking.voucher_used.code)
-        except VoucherRefused as refused:
-            booking.voucher_used = None
-            booking.save(update_fields=['voucher_used'])
-            raise VoucherChanged(str(refused)) from None
+    reason = drop_unusable_voucher(booking)
+    if reason:
+        raise VoucherChanged(reason)
     apply_membership(booking)
     total = basket_total(booking, holds)
     total -= voucher_takes(booking, total)

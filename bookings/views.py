@@ -42,6 +42,7 @@ from .services import (
     basket_total,
     cancel_pending_booking,
     cancellation_state,
+    drop_unusable_voucher,
     request_cancellation,
     seat_plan,
     start_booking,
@@ -322,7 +323,10 @@ def booking_checkout(request, reference):
     """Where a pending booking goes next. Payment comes with Stripe
     (4.13)."""
     booking = apply_membership(owned_pending_booking(request, reference))
-    return render_checkout(request, booking)
+    # A voucher that stopped being usable since it was entered comes off
+    # now, with the reason, rather than showing as taking nothing.
+    return render_checkout(request, booking,
+                           voucher_error=drop_unusable_voucher(booking))
 
 
 def render_checkout(request, booking, **extra):
