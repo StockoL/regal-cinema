@@ -388,3 +388,60 @@ class ZeroTotalTests(TestCase):
         self.assertEqual(self.booking.status, Booking.Status.PENDING)
         self.assertIsNone(self.booking.amount_charged_pence)
         self.assertEqual(self.voucher.remaining_value_pence, 2000)
+
+
+class VoucherShownAfterTests(TestCase):
+    """A paid booking shows what came off a voucher and what the card
+    paid, from what was stored, never worked out again (architecture
+    4.2, "Snapshots")."""
+
+    def setUp(self):
+        test = test_views.TicketTypesTests('setUp')
+        test.client = self.client
+        test.setUp()
+        test.submit()  # An Adult at £9.00 and a Child at £6.50.
+        self.booking = Booking.objects.get()
+        user = get_user_model().objects.create_user(
+            'customer@example.com', 'a-long-pw-1')
+        self.booking.user = user
+        self.booking.voucher_used = make_voucher(
+            initial_value_pence=500, remaining_value_pence=500)
+        self.booking.save()
+        self.client.force_login(user)
+        settle_payment(self.booking, 'pi_1', 1050)
+        self.pages = [
+            reverse('bookings:booking_confirming',
+                    args=[self.booking.reference]),
+            reverse('bookings:booking_list'),
+        ]
+
+    def text(self, url):
+        return text_of(self.client.get(url).content.decode())
+
+    def test_both_pages_show_the_voucher_and_the_card(self):
+        for url in self.pages:
+            with self.subTest(url):
+                page = self.text(url)
+                self.assertIn('Paid by voucher £5.00', page)
+                self.assertIn('Paid by card £10.50', page)
+                self.assertIn('Total paid £15.50', page)
+
+    def test_a_voucher_that_paid_it_all_has_no_card_line(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            voucher_applied_pence=1550, amount_charged_pence=0)
+        for url in self.pages:
+            with self.subTest(url):
+                page = self.text(url)
+                self.assertIn('Paid by voucher £15.50', page)
+                self.assertNotIn('Paid by card', page)
+                self.assertIn('Total paid £15.50', page)
+
+    def test_a_booking_without_a_voucher_is_as_before(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            voucher_applied_pence=0, amount_charged_pence=1550)
+        for url in self.pages:
+            with self.subTest(url):
+                page = self.text(url)
+                self.assertNotIn('voucher', page.lower().replace(
+                    'vouchers', ''))
+                self.assertIn('Total paid £15.50', page)

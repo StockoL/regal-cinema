@@ -213,6 +213,12 @@ class Booking(models.Model):
         return [(sold, sold.price_pence) for sold in self.seats.all()]
 
     @property
+    def total_paid_pence(self):
+        """What the booking was paid with, card and voucher together, as
+        stored when it was confirmed."""
+        return (self.amount_charged_pence or 0) + self.voucher_applied_pence
+
+    @property
     def dispute_open(self):
         return self.disputed_at is not None and self.dispute_closed_at is None
 
