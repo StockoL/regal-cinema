@@ -158,3 +158,18 @@ def _refund_purchase(purchase, payment_intent_id, amount_pence, reason):
     queue_refund(None, payment_intent_id, amount_pence, reason,
                  membership_purchase=purchase)
     return purchase
+
+
+def can_book(user, screening, now=None):
+    """Whether this customer can book this screening now (4.18). The
+    public can from public_onsale_at, and a current member that many of
+    their tier's priority hours sooner, to the second. A screening with
+    no on-sale time is for members only, for good."""
+    now = now or timezone.now()
+    tier = user.profile.current_tier(now) if user.is_authenticated else None
+    opens = screening.public_onsale_at
+    if opens is None:
+        return tier is not None
+    if tier is not None:
+        opens -= timedelta(hours=tier.priority_booking_hours)
+    return now >= opens
