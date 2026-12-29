@@ -2,6 +2,8 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator
 from django.db import models
 
+from bookings.pricing import apply_discount
+
 
 class Product(models.Model):
     """Something sold at the bar that can be ordered with a booking
@@ -97,6 +99,14 @@ class OrderItem(models.Model):
     @property
     def line_total_pence(self):
         return self.quantity * self.unit_price_pence
+
+    @property
+    def charged_pence(self):
+        """What the line costs after the booking's food and drink
+        discount, taken off each item and rounded half up (4.10). It
+        reads the booking's snapshot, never the member's tier today."""
+        return self.quantity * apply_discount(
+            self.unit_price_pence, self.booking.food_drink_discount_percent)
 
 
 class StockMovement(models.Model):

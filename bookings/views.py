@@ -35,6 +35,7 @@ from .services import (
     HoldsExpired,
     SeatsUnavailable,
     amend_booking,
+    apply_membership,
     basket_lines,
     basket_total,
     cancel_pending_booking,
@@ -315,7 +316,7 @@ def booking_food(request, reference):
 def booking_checkout(request, reference):
     """Where a pending booking goes next. Payment comes with Stripe
     (4.13)."""
-    booking = owned_pending_booking(request, reference)
+    booking = apply_membership(owned_pending_booking(request, reference))
     holds = booking.holds.select_related('seat', 'ticket_type').order_by(
         '-seat__area', 'seat__row_index', 'seat__column_index'
     )
