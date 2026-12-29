@@ -3,6 +3,8 @@ from datetime import date, timedelta
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 
+from membership.services import mark_not_yet_open
+
 from .models import Film, Screening
 
 # How many days the date strip offers, starting today.
@@ -27,7 +29,8 @@ def chosen_day(request, days):
 
 def screening_list(request):
     """The home page: one day's public screenings, grouped by film, in
-    the order each film first shows that day (journey 1)."""
+    the order each film first shows that day (journey 1). One not yet
+    open to this customer says when it will be (journey 9)."""
     days = offered_days()
     day = chosen_day(request, days)
     screenings = (
@@ -35,7 +38,7 @@ def screening_list(request):
         .select_related('film').order_by('date_time')
     )
     films = {}
-    for screening in screenings:
+    for screening in mark_not_yet_open(request.user, screenings):
         films.setdefault(screening.film, []).append(screening)
     return render(request, 'screenings/screening_list.html', {
         'day': day,
@@ -57,5 +60,5 @@ def film_detail(request, slug):
         'film': film,
         'day': day,
         'days': days,
-        'screenings': screenings,
+        'screenings': mark_not_yet_open(request.user, list(screenings)),
     })

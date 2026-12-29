@@ -4,6 +4,7 @@ from html import unescape
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import SeatHold
@@ -140,3 +141,71 @@ class PriorityBookingPageTests(TestCase):
         response = self.page.submit()
         self.assertRedirects(response, self.page.seats_url)
         self.assertFalse(SeatHold.objects.exists())
+
+
+class PriorityListingTests(TestCase):
+    """A screening not yet open to someone stays listed, greyed, with a
+    label saying when it opens that links to membership (journey 9,
+    "Not eligible", "Friends only"; architecture 4.18)."""
+
+    def setUp(self):
+        start = (timezone.localtime() + timedelta(days=5)).replace(
+            hour=19, minute=30, second=0, microsecond=0)
+        self.onsale = start - timedelta(days=1)
+        self.screening = make_future_screening(
+            date_time=start, public_onsale_at=self.onsale)
+        self.friends = self.onsale - timedelta(hours=24)
+        self.friend = MembershipTier.objects.create(
+            name='Friend', annual_fee_pence=3000, priority_booking_hours=24)
+        self.list_url = (reverse('screenings:screening_list')
+                         + f'?date={start.date().isoformat()}')
+        self.film_url = (reverse('screenings:film_detail',
+                                 args=[self.screening.film.slug])
+                         + f'?date={start.date().isoformat()}')
+        self.seats_url = reverse('bookings:screening_seats',
+                                 args=[self.screening.pk])
+
+    def text(self, url):
+        return unescape(text_of(self.client.get(url).content.decode()))
+
+    def test_whats_on_says_when_friends_can_book(self):
+        page = self.client.get(self.list_url).content.decode()
+        self.assertIn(f'Friends from {self.friends:%a} {self.friends.day} '
+                      f'{self.friends:%b} {self.friends:%H:%M}',
+                      self.text(self.list_url))
+        self.assertIn('data-state="priority"', page)
+        self.assertIn('href="/membership/"', page)
+        self.assertNotIn(f'href="{self.seats_url}"', page)
+
+    def test_once_friends_can_book_the_label_gives_the_public_date(self):
+        self.friend.priority_booking_hours = 24 * 30
+        self.friend.save()
+        self.assertIn(f'Open to all {self.onsale:%a} {self.onsale.day} '
+                      f'{self.onsale:%b} {self.onsale:%H:%M}',
+                      self.text(self.list_url))
+
+    def test_a_friends_only_screening_is_labelled_so(self):
+        self.screening.public_onsale_at = None
+        self.screening.save()
+        self.assertIn('Friends only', self.text(self.list_url))
+
+    def test_a_member_in_their_window_gets_the_usual_link(self):
+        user = User.objects.create_user('jo@example.com', 'a-long-pw-1')
+        profile = user.profile
+        profile.membership_tier = self.friend
+        profile.membership_expires_at = timezone.now() + timedelta(days=99)
+        profile.save()
+        self.friend.priority_booking_hours = 24 * 30
+        self.friend.save()
+        self.client.force_login(user)
+        page = self.client.get(self.list_url).content.decode()
+        self.assertIn(f'href="{self.seats_url}"', page)
+        self.assertNotIn('data-state="priority"', page)
+
+    def test_the_film_page_gives_the_label_in_place_of_the_button(self):
+        page = self.client.get(self.film_url).content.decode()
+        self.assertIn(f'Friends from {self.friends:%a} {self.friends.day} '
+                      f'{self.friends:%b} {self.friends:%H:%M}',
+                      self.text(self.film_url))
+        self.assertIn('href="/membership/"', page)
+        self.assertNotIn(f'href="{self.seats_url}"', page)

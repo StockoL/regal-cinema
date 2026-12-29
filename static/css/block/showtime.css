@@ -48,6 +48,24 @@ a.showtime {
   }
 }
 
+/* Not yet open to this customer: greyed like one that can't be booked,
+   but a link, to the membership that would let them book it (4.18). */
+:root:not([data-area="staff"]) a.showtime[data-state="priority"] {
+  border-style: dashed;
+  border-color: var(--color-border-strong);
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--color-text-muted);
+}
+
+@media (hover: hover) {
+  :root:not([data-area="staff"]) a.showtime[data-state="priority"]:hover {
+    border-color: var(--color-link);
+    color: var(--color-link);
+  }
+}
+
 @media (forced-colors: active) {
   a.showtime,
   a.showtime:hover {

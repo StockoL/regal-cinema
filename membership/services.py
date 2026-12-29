@@ -175,16 +175,41 @@ def can_book(user, screening, now=None):
     return now >= opens
 
 
-def friends_open_at(screening):
+def shortest_priority():
+    """The fewest priority hours any tier on sale gives, or None."""
+    return (MembershipTier.objects.filter(is_active=True,
+                                          priority_booking_hours__gt=0)
+            .order_by('priority_booking_hours')
+            .values_list('priority_booking_hours', flat=True).first())
+
+
+def friends_open_at(screening, hours=None):
     """When every current member can book a screening not yet on general
     sale: the on-sale time less the shortest priority any tier on sale
     gives. None when no tier gives priority, or it's Friends only."""
-    if screening.public_onsale_at is None:
+    hours = hours or shortest_priority()
+    if screening.public_onsale_at is None or hours is None:
         return None
-    tier = (MembershipTier.objects.filter(is_active=True,
-                                          priority_booking_hours__gt=0)
-            .order_by('priority_booking_hours').first())
-    if tier is None:
-        return None
-    return screening.public_onsale_at - timedelta(
-        hours=tier.priority_booking_hours)
+    return screening.public_onsale_at - timedelta(hours=hours)
+
+
+def mark_not_yet_open(user, screenings, now=None):
+    """Give each screening this customer can't book yet a not_yet_open
+    for its listing label (4.18): Friends only, Friends from a time, or
+    open to all from a time once Friends can book. None on the rest.
+    The tiers are looked up once, however many screenings."""
+    now = now or timezone.now()
+    hours = shortest_priority()
+    for screening in screenings:
+        screening.not_yet_open = None
+        if can_book(user, screening, now):
+            continue
+        friends = friends_open_at(screening, hours) if hours else None
+        if screening.public_onsale_at is None:
+            screening.not_yet_open = {'kind': 'friends_only'}
+        elif friends and now < friends:
+            screening.not_yet_open = {'kind': 'friends_from', 'at': friends}
+        else:
+            screening.not_yet_open = {'kind': 'open_from',
+                                      'at': screening.public_onsale_at}
+    return screenings
