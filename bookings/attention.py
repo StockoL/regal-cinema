@@ -73,15 +73,16 @@ def open_disputes():
 
 
 def duplicate_payments():
-    """Second payments for a booking already paid, from the last week.
-    Each was refunded automatically, but staff should know in case the
-    customer gets in touch (4.32)."""
+    """Second payments for a booking or membership already paid, from
+    the last week. Each was refunded automatically, but staff should
+    know in case the customer gets in touch (4.32)."""
     return (
         Refund.objects.filter(
             reason=Refund.DUPLICATE_PAYMENT,
             created_at__gte=timezone.now() - DUPLICATES_SHOWN_FOR,
         )
-        .select_related('booking__user')
+        .select_related('booking__user', 'membership_purchase__tier',
+                        'membership_purchase__user')
         .order_by('-created_at')
     )
 

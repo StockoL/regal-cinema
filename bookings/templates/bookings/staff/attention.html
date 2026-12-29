@@ -114,15 +114,15 @@
   {% endif %}
   {% if duplicate_payments %}
     <h2 id="duplicate-payments">Second payments refunded ({{ duplicate_payments|length }})</h2>
-    <p>These customers paid twice for one booking, and the second payment was refunded automatically. They stay here for a week in case the customer gets in touch.</p>
+    <p>These customers paid twice for one booking or membership, and the second payment was refunded automatically. They stay here for a week in case the customer gets in touch.</p>
     <div class="table-wrapper" role="region" aria-labelledby="duplicate-payments" tabindex="0">
     <table class="table">
-      <thead><tr><th scope="col">Booking</th><th scope="col">Customer</th><th scope="col">Refunded</th><th scope="col">When</th><th scope="col">Refund</th><th scope="col">Action</th></tr></thead>
+      <thead><tr><th scope="col">For</th><th scope="col">Customer</th><th scope="col">Refunded</th><th scope="col">When</th><th scope="col">Refund</th><th scope="col">Action</th></tr></thead>
       <tbody>
         {% for refund in duplicate_payments %}
           <tr>
-            <td class="nowrap">{{ refund.booking.reference }}</td>
-            <td>{{ refund.booking.user.email|default:"No account" }}</td>
+            <td class="nowrap">{{ refund.paid_for }}</td>
+            <td>{{ refund.customer.email|default:"No account" }}</td>
             <td>{{ refund.amount_pence|pounds }}</td>
             <td>{{ refund.created_at|date:"D j M, H:i" }}</td>
             <td>{{ refund.get_status_display }}</td>

@@ -2,10 +2,12 @@ import json
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import StripeEvent
+from bookings.models import Refund, StripeEvent
 from membership.models import (MEMBERSHIP_LENGTH, MembershipPurchase,
                                MembershipTier)
 from membership.services import confirm_membership
@@ -132,3 +134,59 @@ class MembershipWebhookTests(ConfirmSetUp):
     def test_a_session_for_nothing_we_know_is_recorded_and_ignored(self):
         self.assertEqual(self.send(completed('cs_unknown')).status_code, 200)
         self.assertIsNone(self.profile().current_tier())
+
+
+class SecondPaymentTests(ConfirmSetUp):
+    """A membership paid for while the customer already holds another
+    tier, as from two tabs, or a purchase paid twice, is refunded and
+    changes nothing (4.32, "Paying twice")."""
+
+    def setUp(self):
+        super().setUp()
+        FakeProvider.reset()
+        self.premium = MembershipTier.objects.create(name='Premium Friend',
+                                                     annual_fee_pence=6000)
+        self.other_tab = MembershipPurchase.objects.create(
+            user=self.user, tier=self.premium, amount_paid_pence=6000,
+            stripe_checkout_session_id='cs_fake_10',
+        )
+
+    def test_a_second_tier_paid_in_another_tab_is_refunded(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            confirm_membership(self.purchase, 'pi_1', 3000)
+        expires = self.profile().membership_expires_at
+        with self.captureOnCommitCallbacks(execute=True):
+            confirm_membership(self.other_tab, 'pi_2', 6000)
+        self.other_tab.refresh_from_db()
+        self.assertEqual(self.other_tab.status,
+                         MembershipPurchase.Status.REFUNDED)
+        refund = Refund.objects.get()
+        self.assertEqual(refund.membership_purchase, self.other_tab)
+        self.assertEqual(refund.stripe_payment_intent_id, 'pi_2')
+        self.assertEqual(refund.amount_pence, 6000)
+        self.assertEqual(refund.status, Refund.Status.SUCCEEDED)
+        self.assertEqual(refund.reason, Refund.DUPLICATE_PAYMENT)
+        profile = self.profile()
+        self.assertEqual(profile.current_tier(), self.friend)
+        self.assertEqual(profile.membership_expires_at, expires)
+
+    def test_a_purchase_paid_again_has_the_second_payment_refunded(self):
+        confirm_membership(self.purchase, 'pi_1', 3000)
+        expires = self.profile().membership_expires_at
+        confirm_membership(self.purchase, 'pi_2', 3000)
+        confirm_membership(self.purchase, 'pi_1', 3000)
+        refund = Refund.objects.get()
+        self.assertEqual(refund.stripe_payment_intent_id, 'pi_2')
+        self.assertEqual(self.profile().membership_expires_at, expires)
+
+    def test_staff_see_it_with_the_other_second_payments(self):
+        confirm_membership(self.purchase, 'pi_1', 3000)
+        confirm_membership(self.other_tab, 'pi_2', 6000)
+        staff = User.objects.create_user('staff@example.com', 'a-long-pw-1',
+                                         is_staff=True)
+        staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(staff)
+        page = self.client.get(reverse('bookings_staff:attention'))
+        self.assertContains(page, 'Second payments refunded (1)')
+        self.assertContains(page, 'Premium Friend membership')
+        self.assertContains(page, 'jo@example.com')

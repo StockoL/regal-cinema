@@ -7,7 +7,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import Profile
-from bookings.services import CHECKOUT_SESSION_MINUTES
+from bookings.models import Refund
+from bookings.services import CHECKOUT_SESSION_MINUTES, queue_refund
 from payments import get_provider
 
 from .models import MEMBERSHIP_LENGTH, MembershipPurchase
@@ -84,17 +85,30 @@ def confirm_membership(purchase, payment_intent_id, amount_pence):
     purchase is marked paid and the profile gets its tier for a year,
     in one step. A renewal of a membership still running carries on
     from when it ends, so renewing early loses nothing. The purchase is
-    locked first, so a payment reported twice adds one year."""
+    locked first, so a payment reported twice adds one year.
+
+    A second payment is refunded and changes nothing (4.32, "Paying
+    twice"): one for a purchase already settled, or one for a different
+    tier from a customer who became a member in another tab meanwhile.
+    """
     with transaction.atomic():
         purchase = MembershipPurchase.objects.select_for_update().get(
             pk=purchase.pk)
         if purchase.status != MembershipPurchase.Status.PENDING:
+            if payment_intent_id != purchase.stripe_payment_intent_id:
+                queue_refund(None, payment_intent_id, amount_pence,
+                             Refund.DUPLICATE_PAYMENT,
+                             membership_purchase=purchase)
             return purchase
         profile = Profile.objects.select_for_update().get(
             user_id=purchase.user_id)
         now = timezone.now()
+        current = profile.current_tier(now)
+        if current is not None and current != purchase.tier:
+            return _refund_second_tier(purchase, payment_intent_id,
+                                       amount_pence, now)
         start = now
-        if profile.current_tier(now) == purchase.tier:
+        if current == purchase.tier:
             start = profile.membership_expires_at
         purchase.status = MembershipPurchase.Status.PAID
         purchase.stripe_payment_intent_id = payment_intent_id
@@ -109,4 +123,21 @@ def confirm_membership(purchase, payment_intent_id, amount_pence):
         profile.membership_expires_at = purchase.expires_at
         profile.save(update_fields=['membership_tier',
                                     'membership_expires_at'])
+    return purchase
+
+
+def _refund_second_tier(purchase, payment_intent_id, amount_pence, now):
+    """Settle a purchase for another tier as refunded. Its dates are
+    both now, so it never counts as a year of membership."""
+    purchase.status = MembershipPurchase.Status.REFUNDED
+    purchase.stripe_payment_intent_id = payment_intent_id
+    purchase.amount_paid_pence = amount_pence
+    purchase.purchased_at = now
+    purchase.expires_at = now
+    purchase.save(update_fields=[
+        'status', 'stripe_payment_intent_id', 'amount_paid_pence',
+        'purchased_at', 'expires_at',
+    ])
+    queue_refund(None, payment_intent_id, amount_pence,
+                 Refund.DUPLICATE_PAYMENT, membership_purchase=purchase)
     return purchase

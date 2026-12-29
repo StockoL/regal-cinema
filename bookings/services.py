@@ -274,11 +274,14 @@ def recheck_payment(booking, actor, reason):
     return True
 
 
-def queue_refund(booking, payment_intent_id, amount_pence, reason):
+def queue_refund(booking, payment_intent_id, amount_pence, reason,
+                 membership_purchase=None):
     """Record a pending refund, named to the system user, and send it to
-    the provider once the transaction has committed (4.13)."""
+    the provider once the transaction has committed (4.13). It's for a
+    booking or, with no booking, for a membership purchase."""
     refund = Refund.objects.create(
-        booking=booking, stripe_payment_intent_id=payment_intent_id,
+        booking=booking, membership_purchase=membership_purchase,
+        stripe_payment_intent_id=payment_intent_id,
         amount_pence=amount_pence, reason=reason,
         created_by=get_system_user(),
     )
