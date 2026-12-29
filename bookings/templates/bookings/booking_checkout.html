@@ -19,10 +19,16 @@
       {% include 'bookings/_booking_lines.html' %}
       {% if food_on_sale %}<p><a href="{% url 'bookings:booking_food' booking.reference %}">{% if food %}Change{% else %}Add{% endif %} food and drink</a></p>{% endif %}
       {% if booking.voucher_used %}
-        <form class="booking-voucher" method="post" action="{% url 'bookings:booking_voucher' booking.reference %}">
+        <ul class="booking-lines" role="list">
+          <li><span>Total</span> <span>{{ total_pence|pounds }}</span></li>
+        </ul>
+        <form class="flow" method="post" action="{% url 'bookings:booking_voucher' booking.reference %}">
           {% csrf_token %}
-          <p>Voucher <span class="nowrap">{{ booking.voucher_used.code }}</span></p>
-          <button class="button" type="submit" name="remove" value="yes" data-variant="ghost">Remove voucher</button>
+          <ul class="booking-lines" role="list">
+            <li><span>Voucher <span class="nowrap">{{ booking.voucher_used.code }}</span></span> <span class="nowrap">{{ voucher_pence|pounds }} off</span></li>
+          </ul>
+          <p>{% if voucher_left_pence %}{{ voucher_left_pence|pounds }} left on it{% else %}Nothing left on it{% endif %} after this booking.</p>
+          <button class="button" type="submit" name="remove" value="yes" data-variant="secondary">Remove voucher</button>
         </form>
       {% else %}
         <form class="flow" method="post" action="{% url 'bookings:booking_voucher' booking.reference %}">
@@ -35,14 +41,18 @@
           <button class="button" type="submit" data-variant="secondary">Use voucher</button>
         </form>
       {% endif %}
-      <p class="booking-total"><span>Total</span> <strong>{{ total_pence|pounds }}</strong></p>
+      {% if booking.voucher_used %}
+        <p class="booking-total"><span>To pay by card</span> <strong>{{ to_pay_pence|pounds }}</strong></p>
+      {% else %}
+        <p class="booking-total"><span>Total</span> <strong>{{ total_pence|pounds }}</strong></p>
+      {% endif %}
     </div>
     {% if held_until %}<p>We'll keep these seats for you until {{ held_until|time:"H:i" }}</p>{% endif %}
     <div class="alert flow" data-status="warning">{% include '_alert_status.html' with status='warning' %}<p>Regal Cinema is a course project, and payments are in Stripe's test mode. Never enter a real card: use Stripe's test card 4242 4242 4242 4242, with any future expiry date and any three-digit security code.</p></div>
     {% if user.is_authenticated %}
       <form method="post" action="{% url 'bookings:booking_pay' booking.reference %}">
         {% csrf_token %}
-        <button class="button booking-next" type="submit" data-variant="primary">Pay {{ total_pence|pounds }}</button>
+        <button class="button booking-next" type="submit" data-variant="primary">Pay {{ to_pay_pence|pounds }}</button>
       </form>
     {% else %}
       {% url 'bookings:booking_checkout' booking.reference as checkout %}

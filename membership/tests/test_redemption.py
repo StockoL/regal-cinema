@@ -1,6 +1,7 @@
 from datetime import timedelta
 from html import unescape
 
+from django.contrib.auth import get_user_model
 from django.core.cache import caches
 from django.test import TestCase
 from django.urls import reverse
@@ -12,6 +13,7 @@ from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
 from membership.models import Voucher
 from membership.vouchers import VoucherRefused, find_voucher
+from payments.fake import FakeProvider
 
 
 def make_voucher(**fields):
@@ -167,3 +169,87 @@ class VoucherEntryTests(TestCase):
                  for _ in range(11)]
         self.assertNotIn(429, codes[:10])
         self.assertEqual(codes[10], 429)
+
+
+class VoucherTotalTests(TestCase):
+    """The voucher comes off what's left after any discounts, and only
+    the rest is charged to the card (journey 5, "Partial cover";
+    architecture 4.10 steps 3 and 4)."""
+
+    def setUp(self):
+        caches['ratelimit'].clear()
+        FakeProvider.reset()
+        test = test_views.TicketTypesTests('setUp')
+        test.client = self.client
+        test.setUp()
+        test.submit()  # An Adult at £9.00 and a Child at £6.50.
+        self.booking = Booking.objects.get()
+        user = get_user_model().objects.create_user(
+            'customer@example.com', 'a-long-pw-1')
+        self.booking.user = user
+        self.booking.save()
+        self.client.force_login(user)
+        self.checkout = reverse('bookings:booking_checkout',
+                                args=[self.booking.reference])
+        self.pay = reverse('bookings:booking_pay',
+                           args=[self.booking.reference])
+
+    def use(self, pence):
+        voucher = make_voucher(initial_value_pence=max(pence, 1),
+                               remaining_value_pence=pence)
+        self.booking.voucher_used = voucher
+        self.booking.save()
+        return voucher
+
+    def text(self):
+        return text_of(self.client.get(self.checkout).content.decode())
+
+    def charged(self):
+        self.client.post(self.pay)
+        (session,) = FakeProvider.sessions.values()
+        return session['session'].amount_pence
+
+    def test_the_order_check_shows_what_it_takes_and_leaves(self):
+        voucher = self.use(500)
+        page = self.text()
+        self.assertIn(f'Voucher {voucher.code} £5.00 off', page)
+        self.assertIn('Nothing left on it after this booking.', page)
+        self.assertIn('Total £15.50', page)
+        self.assertIn('To pay by card £10.50', page)
+        self.assertIn('Pay £10.50', page)
+
+    def test_a_voucher_worth_more_takes_only_the_total(self):
+        self.use(2000)
+        page = self.text()
+        self.assertIn('£15.50 off', page)
+        self.assertIn('£4.50 left on it after this booking.', page)
+
+    def test_only_the_rest_is_charged_to_the_card(self):
+        self.use(500)
+        self.assertEqual(self.charged(), 1050)
+
+    def test_the_balance_isnt_touched_by_paying(self):
+        """4.13: it comes off only once payment is confirmed."""
+        voucher = self.use(500)
+        self.charged()
+        voucher.refresh_from_db()
+        self.assertEqual(voucher.remaining_value_pence, 500)
+
+    def test_the_card_is_never_asked_for_less_than_30p(self):
+        """Stripe won't take less, so the voucher takes a little less
+        and keeps it."""
+        self.use(1540)
+        self.assertIn('£15.20 off', self.text())
+        self.assertEqual(self.charged(), 30)
+
+    def test_a_voucher_used_up_since_it_was_entered_comes_off(self):
+        voucher = self.use(500)
+        voucher.remaining_value_pence = 0
+        voucher.save()
+        response = self.client.post(self.pay, follow=True)
+        self.assertRedirects(response, self.checkout)
+        self.assertContains(response, 'That voucher has nothing left on it.')
+        self.assertContains(response, 'Pay £15.50')
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.voucher_used)
+        self.assertEqual(FakeProvider.sessions, {})

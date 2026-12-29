@@ -35,6 +35,7 @@ from .services import (
     HoldTimeUsedUp,
     HoldsExpired,
     SeatsUnavailable,
+    VoucherChanged,
     amend_booking,
     apply_membership,
     basket_lines,
@@ -45,6 +46,7 @@ from .services import (
     seat_plan,
     start_booking,
     start_payment,
+    voucher_takes,
 )
 
 
@@ -328,13 +330,20 @@ def render_checkout(request, booking, **extra):
         '-seat__area', 'seat__row_index', 'seat__column_index'
     )
     expiries = [hold.expires_at for hold in holds]
+    total = basket_total(booking, holds)
+    voucher_pence = voucher_takes(booking, total)
     return render(request, 'bookings/booking_checkout.html', {
         'booking': booking,
         'lines': basket_lines(booking, holds),
         'food': booking.order_items.exists(),
         'food_on_sale': menu(booking).exists(),
         'held_until': min(expiries) if expiries else None,
-        'total_pence': basket_total(booking, holds),
+        'total_pence': total,
+        'voucher_pence': voucher_pence,
+        'to_pay_pence': total - voucher_pence,
+        'voucher_left_pence': (booking.voucher_used.remaining_value_pence
+                               - voucher_pence
+                               if booking.voucher_used else 0),
         # Stripe's cancel link brings the customer back here (4.13 step 6).
         'not_completed': request.GET.get('payment') == 'not-completed',
         **extra,
@@ -387,6 +396,9 @@ def booking_pay(request, reference):
     except FoodChanged as changed:
         for reason in changed.reasons:
             messages.warning(request, reason)
+        return redirect(checkout)
+    except VoucherChanged as changed:
+        messages.warning(request, str(changed))
         return redirect(checkout)
     except PaymentUnavailable:
         # Nothing was saved, so the seats are held as they were (4.32).

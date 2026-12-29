@@ -8,6 +8,7 @@ from django.utils import timezone
 from accounts.models import get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
+from membership.vouchers import VoucherRefused, find_voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
 from screenings.models import Seat
@@ -601,15 +602,38 @@ def basket_lines(booking, holds):
 def basket_total(booking, holds):
     """What the customer pays for their held seats and any food, in
     pence, the food at the price it was ordered at, each after the
-    booking's membership discount. Vouchers join it later (4.10)."""
+    booking's membership discount, before any voucher (4.10)."""
     seats = sum(price for _, price in basket_lines(booking, holds))
     food = sum(item.charged_pence for item in booking.order_items.all())
     return seats + food
 
 
+# Stripe won't take a card payment smaller than this in pounds.
+MINIMUM_CARD_PENCE = 30
+
+
+def voucher_takes(booking, total):
+    """How much of the booking's voucher comes off this total (4.10
+    step 3): its balance, up to the total. It never leaves less than
+    Stripe's minimum to pay by card, so in that case the voucher takes
+    a little less and keeps the difference."""
+    voucher = booking.voucher_used
+    if voucher is None or not voucher.is_usable:
+        return 0
+    takes = min(voucher.remaining_value_pence, total)
+    if 0 < total - takes < MINIMUM_CARD_PENCE:
+        takes = max(total - MINIMUM_CARD_PENCE, 0)
+    return takes
+
+
 class HoldsExpired(Exception):
     """Some of the booking's seats are no longer held, so the customer
     has to choose them again before paying."""
+
+
+class VoucherChanged(Exception):
+    """The booking's voucher can't be spent any more, so it was taken
+    off when Pay was pressed. Its message says why."""
 
 
 class FoodChanged(Exception):
@@ -634,15 +658,25 @@ def start_payment(booking, success_url, cancel_url):
     idempotency key comes from the booking and its basket, so pressing
     Pay twice gets the same session. Raises HoldsExpired, or
     FoodChanged when food has sold out or orders have closed since it
-    was added."""
+    was added, or VoucherChanged when the voucher has expired or been
+    used up since it was entered. Only what the voucher doesn't cover
+    is charged (4.10 step 4)."""
     holds = list(booking.holds.live().select_related('ticket_type'))
     if len(holds) != booking.seat_count:
         raise HoldsExpired()
     dropped = drop_unavailable_food(booking)
     if dropped:
         raise FoodChanged(dropped)
+    if booking.voucher_used_id:
+        try:
+            booking.voucher_used = find_voucher(booking.voucher_used.code)
+        except VoucherRefused as refused:
+            booking.voucher_used = None
+            booking.save(update_fields=['voucher_used'])
+            raise VoucherChanged(str(refused)) from None
     apply_membership(booking)
     total = basket_total(booking, holds)
+    total -= voucher_takes(booking, total)
     provider = get_provider()
     previous = booking.stripe_checkout_session_id
     if previous:
