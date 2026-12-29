@@ -46,6 +46,40 @@
       {% else %}
         <p>A manager can deactivate or reactivate this account.</p>
       {% endif %}
+      <h3 id="customer-memberships">Memberships ({{ memberships|length }})</h3>
+      {% if memberships %}
+        <div class="table-wrapper" role="region" aria-labelledby="customer-memberships" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Tier</th><th scope="col">Paid</th><th scope="col">Bought</th><th scope="col">Runs until</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            {% for purchase in memberships %}
+              <tr>
+                <td>{{ purchase.tier }}</td>
+                <td>{{ purchase.amount_paid_pence|pounds }}</td>
+                <td>{{ purchase.purchased_at|date:"j M Y" }}</td>
+                <td>{{ purchase.expires_at|date:"j M Y" }}</td>
+                <td>{{ purchase.get_status_display }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% if perms.membership.refund_membership %}
+          {% for purchase in memberships %}{% if purchase.status == 'paid' %}
+            <form class="flow" method="post" action="{% url 'accounts_staff:refund_membership' purchase.pk %}">
+              {% csrf_token %}
+              <div class="field">
+                <label for="refund-reason-{{ purchase.pk }}">Why refund the {{ purchase.tier }} membership bought {{ purchase.purchased_at|date:"j M Y" }} (kept in the audit log)</label>
+                <textarea class="textarea" id="refund-reason-{{ purchase.pk }}" name="reason" rows="2"></textarea>
+              </div>
+              <p>A membership can be refunded in full within {{ venue.withdrawal_days }} days if no booking has used it. The tier comes off the account.</p>
+              <button class="button" type="submit" data-variant="danger">Refund {{ purchase.amount_paid_pence|pounds }} to the card</button>
+            </form>
+          {% endif %}{% endfor %}
+        {% endif %}
+      {% else %}
+        <p>No memberships under this address.</p>
+      {% endif %}
       <h3 id="customer-bookings">Bookings ({{ bookings|length }})</h3>
       {% if bookings %}
         <div class="table-wrapper" role="region" aria-labelledby="customer-bookings" tabindex="0">

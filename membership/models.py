@@ -98,6 +98,10 @@ class MembershipPurchase(models.Model):
                 name='membership_paid_has_its_dates',
             ),
         ]
+        # Refunding one in full is a sensitive staff action (4.9, 4.22).
+        permissions = [
+            ('refund_membership', 'Can refund a membership to the card'),
+        ]
 
     def __str__(self):
         who = self.user or 'a deleted account'

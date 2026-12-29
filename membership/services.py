@@ -226,7 +226,7 @@ class WithdrawalRefused(Exception):
 def booking_that_used(purchase):
     """A live booking that used this membership, if any: one paid in
     its year, since it was bought, that took its discount, a free
-    ticket or a seat before general sale (4.13)."""
+    ticket or a seat before general sale (4.22)."""
     starts = max(purchase.purchased_at,
                  purchase.expires_at - MEMBERSHIP_LENGTH)
     return Booking.objects.filter(
@@ -245,7 +245,7 @@ def booking_that_used(purchase):
 def withdraw_membership(purchase, staff, reason):
     """Refund a membership in full within the withdrawal period, if no
     booking has used it, and give the profile back the year before it,
-    or none (4.13). It's a staff action with a required reason, logged.
+    or none (4.22). It's a staff action with a required reason, logged.
     Raises WithdrawalRefused, saving nothing, when it can't be done."""
     if not reason or not reason.strip():
         raise ValueError('A refund needs a reason.')

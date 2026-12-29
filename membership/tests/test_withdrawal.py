@@ -19,7 +19,7 @@ User = get_user_model()
 class WithdrawalTests(TestCase):
     """Staff can refund a membership in full within the withdrawal
     period if no booking has used it, and the profile goes back to what
-    it was (journey 8, "Withdrawal"; architecture 4.13)."""
+    it was (journey 8, "Withdrawal"; architecture 4.22)."""
 
     def setUp(self):
         FakeProvider.reset()
