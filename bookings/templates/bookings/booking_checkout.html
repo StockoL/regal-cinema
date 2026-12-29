@@ -18,6 +18,23 @@
       <p>Booking reference <span class="nowrap">{{ booking.reference }}</span></p>
       {% include 'bookings/_booking_lines.html' %}
       {% if food_on_sale %}<p><a href="{% url 'bookings:booking_food' booking.reference %}">{% if food %}Change{% else %}Add{% endif %} food and drink</a></p>{% endif %}
+      {% if booking.voucher_used %}
+        <form class="booking-voucher" method="post" action="{% url 'bookings:booking_voucher' booking.reference %}">
+          {% csrf_token %}
+          <p>Voucher <span class="nowrap">{{ booking.voucher_used.code }}</span></p>
+          <button class="button" type="submit" name="remove" value="yes" data-variant="ghost">Remove voucher</button>
+        </form>
+      {% else %}
+        <form class="flow" method="post" action="{% url 'bookings:booking_voucher' booking.reference %}">
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="voucher">Voucher code</label>
+            <input class="input" type="text" id="voucher" name="code" value="{{ voucher_code }}" autocomplete="off" autocapitalize="characters" spellcheck="false"{% if voucher_error %} aria-invalid="true" aria-describedby="voucher-error"{% endif %}>
+            {% if voucher_error %}<p class="field__error" id="voucher-error">{{ voucher_error }}</p>{% endif %}
+          </div>
+          <button class="button" type="submit" data-variant="secondary">Use voucher</button>
+        </form>
+      {% endif %}
       <p class="booking-total"><span>Total</span> <strong>{{ total_pence|pounds }}</strong></p>
     </div>
     {% if held_until %}<p>We'll keep these seats for you until {{ held_until|time:"H:i" }}</p>{% endif %}
@@ -28,7 +45,8 @@
         <button class="button booking-next" type="submit" data-variant="primary">Pay {{ total_pence|pounds }}</button>
       </form>
     {% else %}
-      <p>To pay, <a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}">log in</a> or <a href="{% url 'accounts:register' %}?next={{ request.path|urlencode }}">create an account</a>. Your seats stay held while you do.</p>
+      {% url 'bookings:booking_checkout' booking.reference as checkout %}
+      <p>To pay, <a href="{% url 'accounts:login' %}?next={{ checkout|urlencode }}">log in</a> or <a href="{% url 'accounts:register' %}?next={{ checkout|urlencode }}">create an account</a>. Your seats stay held while you do.</p>
     {% endif %}
     <form method="post" action="{% url 'bookings:booking_cancel' booking.reference %}">
       {% csrf_token %}

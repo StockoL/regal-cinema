@@ -19,6 +19,7 @@ from concessions.services import (
     set_food_order,
 )
 from membership.services import can_book, friends_open_at, priority_hours
+from membership.vouchers import VoucherRefused, find_voucher
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
@@ -249,7 +250,8 @@ def owned_pending_booking(request, reference):
     booking = (
         Booking.objects.filter(owner_filter(request), reference=reference,
                                status=Booking.Status.PENDING)
-        .select_related('screening__film', 'screening__screen')
+        .select_related('screening__film', 'screening__screen',
+                        'voucher_used')
         .distinct().first()
     )
     if booking is None:
@@ -318,6 +320,10 @@ def booking_checkout(request, reference):
     """Where a pending booking goes next. Payment comes with Stripe
     (4.13)."""
     booking = apply_membership(owned_pending_booking(request, reference))
+    return render_checkout(request, booking)
+
+
+def render_checkout(request, booking, **extra):
     holds = booking.holds.select_related('seat', 'ticket_type').order_by(
         '-seat__area', 'seat__row_index', 'seat__column_index'
     )
@@ -331,7 +337,29 @@ def booking_checkout(request, reference):
         'total_pence': basket_total(booking, holds),
         # Stripe's cancel link brings the customer back here (4.13 step 6).
         'not_completed': request.GET.get('payment') == 'not-completed',
+        **extra,
     })
+
+
+@require_POST
+@rate_limit('voucher-code', limit=10, window=10 * 60)
+def booking_voucher(request, reference):
+    """Enter a voucher code on the order check, or take it off (journey
+    5). It's kept on the pending booking, and nothing comes off its
+    balance until payment is confirmed (4.13)."""
+    booking = owned_pending_booking(request, reference)
+    if request.POST.get('remove'):
+        booking.voucher_used = None
+    else:
+        code = request.POST.get('code', '')
+        try:
+            booking.voucher_used = find_voucher(code)
+        except VoucherRefused as refused:
+            return render_checkout(request, apply_membership(booking),
+                                   voucher_error=str(refused),
+                                   voucher_code=code)
+    booking.save(update_fields=['voucher_used'])
+    return redirect('bookings:booking_checkout', reference=reference)
 
 
 @require_POST
