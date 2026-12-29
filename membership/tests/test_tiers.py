@@ -52,3 +52,15 @@ class MembershipTierTests(TestCase):
                 with transaction.atomic():
                     MembershipTier.objects.create(
                         name=field, annual_fee_pence=3000, **{field: 101})
+
+    def test_a_tier_is_on_sale_until_it_is_retired(self):
+        """A tier that's been bought can't be deleted, so a Manager
+        takes it off sale instead. Its members keep it until their
+        membership ends."""
+        tier = MembershipTier.objects.create(name='Friend',
+                                             annual_fee_pence=3000)
+        self.assertTrue(tier.is_active)
+        tier.is_active = False
+        tier.save()
+        tier.refresh_from_db()
+        self.assertFalse(tier.is_active)

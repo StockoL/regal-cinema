@@ -36,6 +36,9 @@ class MembershipTier(models.Model):
     )
     free_tickets_per_year = models.PositiveSmallIntegerField(default=0)
     description = models.TextField(blank=True)
+    # A tier that's been bought can't be deleted (4.21), so it's taken
+    # off sale instead, and its members keep it until it ends.
+    is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ['annual_fee_pence', 'name']
