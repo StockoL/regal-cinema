@@ -91,6 +91,7 @@ def confirm_membership(purchase, payment_intent_id, amount_pence):
     A second payment is refunded and changes nothing (4.32, "Paying
     twice"): one for a purchase already settled, or one for a different
     tier from a customer who became a member in another tab meanwhile.
+    A payment for an account deleted meanwhile is refunded too.
     """
     with transaction.atomic():
         purchase = MembershipPurchase.objects.select_for_update().get(
@@ -101,13 +102,17 @@ def confirm_membership(purchase, payment_intent_id, amount_pence):
                              Refund.DUPLICATE_PAYMENT,
                              membership_purchase=purchase)
             return purchase
+        if purchase.user_id is None:
+            return _refund_purchase(purchase, payment_intent_id,
+                                    amount_pence,
+                                    'Paid after the account was deleted')
         profile = Profile.objects.select_for_update().get(
             user_id=purchase.user_id)
         now = timezone.now()
         current = profile.current_tier(now)
         if current is not None and current != purchase.tier:
-            return _refund_second_tier(purchase, payment_intent_id,
-                                       amount_pence, now)
+            return _refund_purchase(purchase, payment_intent_id,
+                                    amount_pence, Refund.DUPLICATE_PAYMENT)
         start = now
         if current == purchase.tier:
             start = profile.membership_expires_at
@@ -131,9 +136,10 @@ def confirm_membership(purchase, payment_intent_id, amount_pence):
     return purchase
 
 
-def _refund_second_tier(purchase, payment_intent_id, amount_pence, now):
-    """Settle a purchase for another tier as refunded. Its dates are
-    both now, so it never counts as a year of membership."""
+def _refund_purchase(purchase, payment_intent_id, amount_pence, reason):
+    """Settle a purchase that can't be granted as refunded. Its dates
+    are both now, so it never counts as a year of membership."""
+    now = timezone.now()
     purchase.status = MembershipPurchase.Status.REFUNDED
     purchase.stripe_payment_intent_id = payment_intent_id
     purchase.amount_paid_pence = amount_pence
@@ -143,6 +149,6 @@ def _refund_second_tier(purchase, payment_intent_id, amount_pence, now):
         'status', 'stripe_payment_intent_id', 'amount_paid_pence',
         'purchased_at', 'expires_at',
     ])
-    queue_refund(None, payment_intent_id, amount_pence,
-                 Refund.DUPLICATE_PAYMENT, membership_purchase=purchase)
+    queue_refund(None, payment_intent_id, amount_pence, reason,
+                 membership_purchase=purchase)
     return purchase

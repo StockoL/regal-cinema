@@ -190,3 +190,24 @@ class SecondPaymentTests(ConfirmSetUp):
         self.assertContains(page, 'Second payments refunded (1)')
         self.assertContains(page, 'Premium Friend membership')
         self.assertContains(page, 'jo@example.com')
+
+
+class DeletedAccountTests(ConfirmSetUp):
+    """An account closed while its owner was on Stripe's page has no one
+    to give the membership to, so the payment is refunded (4.13)."""
+
+    def test_the_payment_is_refunded_and_nothing_is_granted(self):
+        FakeProvider.reset()
+        self.purchase.user = None
+        self.purchase.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            confirm_membership(self.purchase, 'pi_1', 3000)
+        self.purchase.refresh_from_db()
+        self.assertEqual(self.purchase.status,
+                         MembershipPurchase.Status.REFUNDED)
+        refund = Refund.objects.get()
+        self.assertEqual(refund.membership_purchase, self.purchase)
+        self.assertEqual(refund.amount_pence, 3000)
+        self.assertEqual(refund.reason, 'Paid after the account was deleted')
+        self.assertEqual(refund.status, Refund.Status.SUCCEEDED)
+        self.assertIsNone(self.profile().current_tier())
