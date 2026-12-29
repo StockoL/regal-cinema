@@ -4,13 +4,17 @@ the payments module, and nothing is granted until Stripe confirms it."""
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import F, Q
 from django.utils import timezone
 
 from accounts.models import Profile
 from bookings.emails import queue_email
-from bookings.models import OutboundEmail, Refund
+from bookings.models import Booking, OutboundEmail, Refund
 from bookings.services import CHECKOUT_SESSION_MINUTES, queue_refund
 from payments import get_provider
+from staff.audit import log_action
+from staff.models import AuditLogEntry
+from venue.models import get_settings
 
 from .models import MEMBERSHIP_LENGTH, MembershipPurchase, MembershipTier
 
@@ -213,3 +217,74 @@ def mark_not_yet_open(user, screenings, now=None):
             screening.not_yet_open = {'kind': 'open_from',
                                       'at': screening.public_onsale_at}
     return screenings
+
+
+class WithdrawalRefused(Exception):
+    """A membership staff can't refund in full, with the reason."""
+
+
+def booking_that_used(purchase):
+    """A live booking that used this membership, if any: one paid in
+    its year, since it was bought, that took its discount, a free
+    ticket or a seat before general sale (4.13)."""
+    starts = max(purchase.purchased_at,
+                 purchase.expires_at - MEMBERSHIP_LENGTH)
+    return Booking.objects.filter(
+        Q(ticket_discount_percent__gt=0)
+        | Q(food_drink_discount_percent__gt=0)
+        | Q(free_ticket_used=True)
+        | Q(screening__public_onsale_at__isnull=True)
+        | Q(paid_at__lt=F('screening__public_onsale_at')),
+        user=purchase.user_id, membership_tier_at_booking__isnull=False,
+        status__in=[Booking.Status.PAID,
+                    Booking.Status.CANCELLATION_REQUESTED],
+        paid_at__gte=starts, paid_at__lt=purchase.expires_at,
+    ).order_by('paid_at').first()
+
+
+def withdraw_membership(purchase, staff, reason):
+    """Refund a membership in full within the withdrawal period, if no
+    booking has used it, and give the profile back the year before it,
+    or none (4.13). It's a staff action with a required reason, logged.
+    Raises WithdrawalRefused, saving nothing, when it can't be done."""
+    if not reason or not reason.strip():
+        raise ValueError('A refund needs a reason.')
+    days = get_settings().withdrawal_days
+    with transaction.atomic():
+        purchase = MembershipPurchase.objects.select_for_update().get(
+            pk=purchase.pk)
+        if purchase.status != MembershipPurchase.Status.PAID:
+            raise WithdrawalRefused('That membership was never paid for, '
+                                    'or has been refunded already.')
+        now = timezone.now()
+        if purchase.purchased_at < now - timedelta(days=days):
+            raise WithdrawalRefused(f'It was bought more than {days} days '
+                                    f'ago, so it can no longer be '
+                                    f'refunded in full.')
+        profile = Profile.objects.select_for_update().get(
+            user_id=purchase.user_id)
+        if profile.membership_expires_at != purchase.expires_at:
+            raise WithdrawalRefused('A renewal follows this year. Refund '
+                                    'the renewal first.')
+        used = booking_that_used(purchase)
+        if used:
+            raise WithdrawalRefused(f'Booking {used.reference} used it, so '
+                                    f'it can no longer be refunded in '
+                                    f'full.')
+        purchase.status = MembershipPurchase.Status.REFUNDED
+        purchase.save(update_fields=['status'])
+        before = purchase.expires_at - MEMBERSHIP_LENGTH
+        if before > now:
+            profile.membership_expires_at = before
+        else:
+            profile.membership_tier = None
+            profile.membership_expires_at = None
+        profile.save(update_fields=['membership_tier',
+                                    'membership_expires_at'])
+        queue_refund(None, purchase.stripe_payment_intent_id,
+                     purchase.amount_paid_pence, 'Withdrawn within '
+                     f'{days} days', membership_purchase=purchase,
+                     created_by=staff)
+        log_action(staff, AuditLogEntry.Action.REFUND, reason,
+                   user=purchase.user)
+    return purchase
