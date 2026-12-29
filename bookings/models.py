@@ -156,6 +156,9 @@ class Booking(models.Model):
     )
     ticket_discount_percent = models.PositiveSmallIntegerField(default=0)
     food_drink_discount_percent = models.PositiveSmallIntegerField(default=0)
+    # Whether its cheapest ticket was free from the member's yearly
+    # allowance. A paid booking with this set uses one up (4.4).
+    free_ticket_used = models.BooleanField(default=False)
     # Under 2s, free and on a lap, so they have no seat (4.2).
     infant_count = models.PositiveSmallIntegerField(default=0)
     # How many seats the customer chose, so confirming can tell if a

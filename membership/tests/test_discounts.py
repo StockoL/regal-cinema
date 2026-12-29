@@ -36,6 +36,10 @@ class BookingSnapshotTests(TestCase):
         self.assertEqual(booking.ticket_discount_percent, 0)
         self.assertEqual(booking.food_drink_discount_percent, 0)
 
+    def test_a_booking_starts_without_a_free_ticket(self):
+        booking = Booking.objects.create(screening=self.screening)
+        self.assertFalse(booking.free_ticket_used)
+
     def test_the_rates_stay_when_the_tier_changes(self):
         booking = Booking.objects.create(
             screening=self.screening, membership_tier_at_booking=self.tier,
