@@ -1,0 +1,8 @@
+{% autoescape off %}{% load screenings_extras %}Thank you for joining. Your {{ purchase.tier }} membership is paid and runs until {{ purchase.expires_at|date:"j F Y" }}.
+
+You paid {{ purchase.amount_paid_pence|pounds }} for the year. Membership never renews by itself, so nothing more will be taken. You can renew from the membership page when it's due.
+
+Questions? Call the box office on 01632 960 123.
+
+Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.
+{% endautoescape %}

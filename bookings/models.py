@@ -352,6 +352,9 @@ class OutboundEmail(models.Model):
         REFUND_ISSUED = 'refund_issued', 'Refund issued'
         SCREENING_CANCELLED = 'screening_cancelled', 'Screening cancelled'
         VOUCHER_ISSUED = 'voucher_issued', 'Voucher issued'
+        MEMBERSHIP_CONFIRMATION = (
+            'membership_confirmation', 'Membership confirmation'
+        )
         MEMBERSHIP_RENEWAL = 'membership_renewal', 'Membership renewal'
 
     class Status(models.TextChoices):

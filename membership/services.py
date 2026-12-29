@@ -7,7 +7,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import Profile
-from bookings.models import Refund
+from bookings.emails import queue_email
+from bookings.models import OutboundEmail, Refund
 from bookings.services import CHECKOUT_SESSION_MINUTES, queue_refund
 from payments import get_provider
 
@@ -123,6 +124,10 @@ def confirm_membership(purchase, payment_intent_id, amount_pence):
         profile.membership_expires_at = purchase.expires_at
         profile.save(update_fields=['membership_tier',
                                     'membership_expires_at'])
+        queue_email(
+            OutboundEmail.Kind.MEMBERSHIP_CONFIRMATION, profile.user.email,
+            'membership_confirmation', {'purchase': purchase},
+        )
     return purchase
 
 
