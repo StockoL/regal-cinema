@@ -9,6 +9,8 @@ from bookings.models import REFERENCE_CHARACTERS
 
 # Every voucher, bought or issued for a cancelled booking (4.4).
 VOUCHER_LIFETIME = timedelta(days=365)
+# A year of membership (4.18).
+MEMBERSHIP_LENGTH = timedelta(days=365)
 
 
 def new_voucher_code():

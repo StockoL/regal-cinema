@@ -10,7 +10,7 @@ from accounts.models import Profile
 from bookings.services import CHECKOUT_SESSION_MINUTES
 from payments import get_provider
 
-from .models import MembershipPurchase
+from .models import MEMBERSHIP_LENGTH, MembershipPurchase
 
 
 class MembershipRefused(Exception):
@@ -70,3 +70,43 @@ def start_membership_checkout(user, tier, *, success_url, cancel_url):
         purchase.save(update_fields=['amount_paid_pence',
                                      'stripe_checkout_session_id'])
     return session
+
+
+def purchase_paid_by(session_id):
+    """The membership purchase a Checkout Session paid for, if any."""
+    return MembershipPurchase.objects.filter(
+        stripe_checkout_session_id=session_id
+    ).select_related('tier').first()
+
+
+def confirm_membership(purchase, payment_intent_id, amount_pence):
+    """Act on Stripe's word that a membership was paid (4.13): the
+    purchase is marked paid and the profile gets its tier for a year,
+    in one step. A renewal of a membership still running carries on
+    from when it ends, so renewing early loses nothing. The purchase is
+    locked first, so a payment reported twice adds one year."""
+    with transaction.atomic():
+        purchase = MembershipPurchase.objects.select_for_update().get(
+            pk=purchase.pk)
+        if purchase.status != MembershipPurchase.Status.PENDING:
+            return purchase
+        profile = Profile.objects.select_for_update().get(
+            user_id=purchase.user_id)
+        now = timezone.now()
+        start = now
+        if profile.current_tier(now) == purchase.tier:
+            start = profile.membership_expires_at
+        purchase.status = MembershipPurchase.Status.PAID
+        purchase.stripe_payment_intent_id = payment_intent_id
+        purchase.amount_paid_pence = amount_pence
+        purchase.purchased_at = now
+        purchase.expires_at = start + MEMBERSHIP_LENGTH
+        purchase.save(update_fields=[
+            'status', 'stripe_payment_intent_id', 'amount_paid_pence',
+            'purchased_at', 'expires_at',
+        ])
+        profile.membership_tier = purchase.tier
+        profile.membership_expires_at = purchase.expires_at
+        profile.save(update_fields=['membership_tier',
+                                    'membership_expires_at'])
+    return purchase

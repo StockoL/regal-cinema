@@ -5,6 +5,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from accounts.models import get_system_user
+from membership.services import confirm_membership, purchase_paid_by
 from payments import get_provider
 from payments.base import InvalidSignature
 from staff.audit import log_action
@@ -38,13 +39,18 @@ def stripe_webhook(request):
 
 
 def session_completed(session):
+    """A session was paid: for a booking, or for a membership (4.4)."""
     if session.get('payment_status') != 'paid':
         return
     booking = paid_for(session)
-    if booking is None:
+    if booking is not None:
+        settle_payment(booking, session.get('payment_intent'),
+                       session.get('amount_total'))
         return
-    settle_payment(booking, session.get('payment_intent'),
-                   session.get('amount_total'))
+    purchase = purchase_paid_by(session['id'])
+    if purchase is not None:
+        confirm_membership(purchase, session.get('payment_intent'),
+                           session.get('amount_total'))
 
 
 def paid_for(session):
