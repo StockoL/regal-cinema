@@ -1,0 +1,72 @@
+"""Buying a membership (architecture 4.4, 4.18). Payment goes through
+the payments module, and nothing is granted until Stripe confirms it."""
+
+from datetime import timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from accounts.models import Profile
+from bookings.services import CHECKOUT_SESSION_MINUTES
+from payments import get_provider
+
+from .models import MembershipPurchase
+
+
+class MembershipRefused(Exception):
+    """A tier this customer can't buy now, with the reason in words."""
+
+
+def refusal(user, tier):
+    """Why this customer can't buy this tier now, or None. A current
+    member can only renew their own tier: changing tier waits until it
+    ends, so there's no part-year to work out."""
+    if not tier.is_active:
+        return "That membership isn't on sale."
+    profile = user.profile
+    current = profile.current_tier()
+    if current is not None and current != tier:
+        until = timezone.localtime(profile.membership_expires_at)
+        return (f"You're a {current} until {until.day} {until:%B %Y}. "
+                f'You can change tier once it ends.')
+    return None
+
+
+def start_membership_checkout(user, tier, *, success_url, cancel_url):
+    """Open Stripe's page for a year of this tier at its fee now, with a
+    pending purchase holding what's being paid for. Trying again reuses
+    the pending purchase and, while it's open, its session, so a double
+    click can't take two payments. Raises MembershipRefused, or
+    PaymentUnavailable with nothing saved."""
+    reason = refusal(user, tier)
+    if reason:
+        raise MembershipRefused(reason)
+    provider = get_provider()
+    with transaction.atomic():
+        # One start at a time for each customer.
+        Profile.objects.select_for_update().get(user=user)
+        purchase, _ = MembershipPurchase.objects.get_or_create(
+            user=user, tier=tier, status=MembershipPurchase.Status.PENDING,
+            defaults={'amount_paid_pence': tier.annual_fee_pence},
+        )
+        previous = purchase.stripe_checkout_session_id
+        if previous and purchase.amount_paid_pence == tier.annual_fee_pence:
+            session = provider.get_checkout_session(previous)
+            if session.is_open:
+                return session
+        purchase.amount_paid_pence = tier.annual_fee_pence
+        session = provider.create_checkout_session(
+            reference=f'MEMBER-{purchase.pk}',
+            amount_pence=purchase.amount_paid_pence,
+            description=f'{tier} membership, one year',
+            success_url=success_url, cancel_url=cancel_url,
+            expires_at=timezone.now() + timedelta(
+                minutes=CHECKOUT_SESSION_MINUTES),
+            idempotency_key=(f'membership-{purchase.pk}-'
+                             f'{purchase.amount_paid_pence}-'
+                             f'{previous or "first"}'),
+        )
+        purchase.stripe_checkout_session_id = session.id
+        purchase.save(update_fields=['amount_paid_pence',
+                                     'stripe_checkout_session_id'])
+    return session

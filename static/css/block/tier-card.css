@@ -100,6 +100,12 @@
   margin-block-start: auto;
 }
 
+/* The button fills the foot of the card, in a form or not. */
+.tier-card__action.button,
+.tier-card__action .button {
+  inline-size: 100%;
+}
+
 /* On a narrow card the small line would be too small to read, and the
    real name and fee are just below, so the art keeps only the name. */
 @container (width < 22rem) {

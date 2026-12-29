@@ -10,6 +10,11 @@
     <span class="heading-rule__line" aria-hidden="true"></span>
   </div>
   <p class="measure">Friends book before tickets go on general sale. Higher tiers also save on tickets and food and drink.</p>
+  {% if payment == 'checking' %}
+    <div class="alert flow" data-status="info" role="status">{% include '_alert_status.html' with status='info' %}<p>We're checking your payment. Your membership starts as soon as Stripe confirms it.</p></div>
+  {% elif payment == 'not-completed' %}
+    <div class="alert flow" data-status="info" role="status">{% include '_alert_status.html' with status='info' %}<p>No payment was taken, so you can try again.</p></div>
+  {% endif %}
   {% if current_tier %}
     <p><strong>You're a {{ current_tier.name }} until {{ expires_at|date:"j F Y" }}.</strong></p>
   {% endif %}
@@ -56,6 +61,13 @@
           </ul>
           {% if not user.is_authenticated %}
             <a class="button tier-card__action" href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}" data-variant="primary">Log in to join</a>
+          {% elif not current_tier or current_tier == tier %}
+            <form class="tier-card__action" method="post" action="{% url 'membership:join' tier.pk %}">
+              {% csrf_token %}
+              <button class="button" type="submit" data-variant="primary">{% if current_tier == tier %}Renew {{ tier.name }}{% else %}Join as {{ tier.name }}{% endif %}</button>
+            </form>
+          {% else %}
+            <p class="tier-card__action">You can change tier once yours ends.</p>
           {% endif %}
         </li>
       {% endfor %}

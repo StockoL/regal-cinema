@@ -6,4 +6,5 @@ app_name = 'membership'
 
 urlpatterns = [
     path('', views.tiers, name='tiers'),
+    path('<int:pk>/join/', views.join, name='join'),
 ]
