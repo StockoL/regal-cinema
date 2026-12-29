@@ -524,6 +524,19 @@ class CancelledVoucherValueTests(TestCase):
             reverse('bookings_staff:cancellation_list'))
         self.assertContains(response, 'voucher for £15.50')
 
+    def test_the_queue_says_what_was_paid_by_voucher(self):
+        request_cancellation(self.booking)
+        self.client.force_login(self.staff)
+        response = self.client.get(
+            reverse('bookings_staff:cancellation_list'))
+        self.assertContains(response, '£15.50 paid, £5.00 of it by voucher')
+
+    def test_the_customer_page_says_what_was_paid_by_voucher(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse('accounts_staff:customer'),
+                                   {'email': 'customer@example.com'})
+        self.assertContains(response, '£15.50, £5.00 of it by voucher')
+
     def test_approving_issues_a_voucher_for_both_parts(self):
         cancellation = request_cancellation(self.booking)
         approve_cancellation(cancellation, self.staff, 'Get well soon')
