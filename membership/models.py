@@ -88,6 +88,8 @@ class MembershipPurchase(models.Model):
     # Both set when Stripe confirms payment.
     purchased_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(null=True, blank=True)
+    # When it was started, so one never paid for can be cleared (4.30).
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [

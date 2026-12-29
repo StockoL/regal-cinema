@@ -32,6 +32,14 @@ class MembershipPurchaseTests(TestCase):
         self.assertIsNone(purchase.expires_at)
         self.assertEqual(str(purchase), 'Friend for jo@example.com, pending')
 
+    def test_a_purchase_records_when_it_was_started(self):
+        """So one never paid for can be cleared after seven days, as the
+        privacy page says of unpaid bookings (4.30)."""
+        before = timezone.now()
+        purchase = self.buy()
+        self.assertGreaterEqual(purchase.created_at, before)
+        self.assertLessEqual(purchase.created_at, timezone.now())
+
     def test_a_paid_purchase_needs_its_dates(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.buy(status=MembershipPurchase.Status.PAID)
