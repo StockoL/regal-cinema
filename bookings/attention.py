@@ -54,7 +54,8 @@ def failed_refunds():
     one still here is likely to need a person."""
     return (
         Refund.objects.filter(status=Refund.Status.FAILED)
-        .select_related('booking')
+        .select_related('booking__user', 'membership_purchase__tier',
+                        'membership_purchase__user')
         .order_by('created_at')
     )
 

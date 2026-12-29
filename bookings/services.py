@@ -317,7 +317,8 @@ def retry_refund(refund, staff):
         outcome = f'Stripe refused it again: {refund.error}'
     log_action(staff, AuditLogEntry.Action.REFUND,
                f'Sent a failed refund of {pounds(refund.amount_pence)} '
-               f'again, and {outcome}', booking=refund.booking)
+               f'again, and {outcome}', booking=refund.booking,
+               user=refund.customer)
     return refund
 
 
