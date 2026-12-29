@@ -230,6 +230,7 @@ Success: membership validity is always a plain expiry-date check, never a staff 
 | Purchase      | Given a tier is selected, when payment succeeds, then a `MembershipPurchase` is recorded and the tier and an expiry one year ahead are set on their profile. | Must   |
 | Lapsed        | Given the expiry has passed, when the customer views their profile, then a renewal prompt appears and nothing is charged automatically.                      | Must   |
 | Not completed | Given a purchase isn't completed on Stripe's page, when the customer returns, then the same pattern as journey 6 applies.                                    | Should |
+| Paying twice  | Given a customer is already a member, when a second membership payment reaches us (the same purchase again, or another tier bought in a second tab), then it is refunded automatically, their membership is unchanged, and staff see it with the other second payments. | Should |
 | Withdrawal    | Given a membership was bought in the last 14 days and no booking has used it, when staff refund it, then the card is refunded and the tier and expiry reset. | Should |
 | Free ticket   | Given a member with a free ticket left this year, when they book, then the cheapest eligible ticket is free, counted once paid and given back if the booking is cancelled. | Should |
 
