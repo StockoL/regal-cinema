@@ -131,6 +131,21 @@ class PriorityBookingPageTests(TestCase):
         self.client.force_login(user)
         self.assertIn('Tick the seats you want', self.text())
 
+    def test_a_member_waiting_is_told_their_own_time(self):
+        premium = MembershipTier.objects.create(
+            name='Premium Friend', annual_fee_pence=6000,
+            priority_booking_hours=60)
+        user = User.objects.create_user('jo@example.com', 'a-long-pw-1')
+        profile = user.profile
+        profile.membership_tier = premium
+        profile.membership_expires_at = timezone.now() + timedelta(days=99)
+        profile.save()
+        self.client.force_login(user)
+        theirs = self.onsale - timedelta(hours=60)
+        self.assertIn(
+            f'Friends can book from {theirs:%A} {theirs.day} '
+            f'{theirs:%B} at {theirs:%H:%M}', self.text())
+
     def test_seats_cant_be_chosen_by_posting(self):
         response = self.client.post(self.page.seats_url, {
             'seats': [seat.pk for seat in self.page.seats]})
@@ -200,6 +215,22 @@ class PriorityListingTests(TestCase):
         page = self.client.get(self.list_url).content.decode()
         self.assertIn(f'href="{self.seats_url}"', page)
         self.assertNotIn('data-state="priority"', page)
+
+    def test_a_member_waiting_is_given_their_own_time(self):
+        premium = MembershipTier.objects.create(
+            name='Premium Friend', annual_fee_pence=6000,
+            priority_booking_hours=48)
+        user = User.objects.create_user('jo@example.com', 'a-long-pw-1')
+        profile = user.profile
+        profile.membership_tier = premium
+        profile.membership_expires_at = timezone.now() + timedelta(days=99)
+        profile.save()
+        self.client.force_login(user)
+        theirs = self.onsale - timedelta(hours=48)
+        label = (f'Friends from {theirs:%a} {theirs.day} {theirs:%b} '
+                 f'{theirs:%H:%M}')
+        self.assertIn(label, self.text(self.list_url))
+        self.assertIn(label, self.text(self.film_url))
 
     def test_the_film_page_gives_the_label_in_place_of_the_button(self):
         page = self.client.get(self.film_url).content.decode()

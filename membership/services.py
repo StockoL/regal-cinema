@@ -187,6 +187,17 @@ def shortest_priority():
             .values_list('priority_booking_hours', flat=True).first())
 
 
+def priority_hours(user, now=None):
+    """The priority hours to tell this customer about: their own tier's
+    if they're a member with some, so a Premium Friend isn't given the
+    later Friend time, otherwise the shortest of any tier on sale."""
+    if user.is_authenticated:
+        tier = user.profile.current_tier(now or timezone.now())
+        if tier is not None and tier.priority_booking_hours:
+            return tier.priority_booking_hours
+    return shortest_priority()
+
+
 def friends_open_at(screening, hours=None):
     """When every current member can book a screening not yet on general
     sale: the on-sale time less the shortest priority any tier on sale
@@ -203,7 +214,7 @@ def mark_not_yet_open(user, screenings, now=None):
     open to all from a time once Friends can book. None on the rest.
     The tiers are looked up once, however many screenings."""
     now = now or timezone.now()
-    hours = shortest_priority()
+    hours = priority_hours(user, now)
     for screening in screenings:
         screening.not_yet_open = None
         if can_book(user, screening, now):

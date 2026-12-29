@@ -18,7 +18,7 @@ from concessions.services import (
     menu,
     set_food_order,
 )
-from membership.services import can_book, friends_open_at
+from membership.services import can_book, friends_open_at, priority_hours
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
@@ -113,7 +113,8 @@ def screening_seats(request, pk):
         'venue': venue,
         'closed': closed,
         'open_to_them': open_to_them,
-        'friends_from': None if open_to_them else friends_open_at(screening),
+        'friends_from': None if open_to_them else friends_open_at(
+            screening, priority_hours(request.user)),
         'now': timezone.now(),
         'seat_areas': seat_plan(screening, own_booking=booking),
         'ticked': ticked,
