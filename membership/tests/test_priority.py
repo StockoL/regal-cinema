@@ -8,9 +8,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import SeatHold
-from bookings.tests.test_views import (
-    TicketTypesTests, make_future_screening, text_of,
-)
+from bookings.tests import test_views
+from bookings.tests.test_views import make_future_screening, text_of
 from membership.models import MembershipTier
 from membership.services import can_book
 
@@ -82,7 +81,7 @@ class PriorityBookingPageTests(TestCase):
     "Friends only")."""
 
     def setUp(self):
-        self.page = TicketTypesTests('setUp')
+        self.page = test_views.TicketTypesTests('setUp')
         self.page.client = self.client
         self.page.setUp()
         self.screening = self.page.screening
