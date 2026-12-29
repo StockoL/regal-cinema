@@ -411,6 +411,36 @@ The Food and drink page takes seven queries whatever the number of products, one
 
 Still not checked, and not claimed: a payment confirmed after its basket's holds had run out, which could sell one more than the shelf holds if someone else bought the last one in between. The holds are extended to cover the Checkout Session, so it shouldn't happen, but nothing re-checks stock at confirmation yet. Membership is next. The suite stands at 1057 tests, all passing.
 
+### 29 December 2026: membership
+
+There are two tiers to start with, loaded by a `seed_tiers` command run by hand like `seed_seats`, never by a migration. A Friend pays £30 a year and books 48 hours before general sale. A Premium Friend pays £60, books 72 hours ahead, gets 10% off tickets and 10% off food and drink, and has two free tickets each membership year. A tier can be taken off sale without deleting it, because past purchases point at it.
+
+<img src="screenshots/membership/tiers-desktop.png" alt="The membership page for a visitor: the Friend and Premium Friend cards side by side, each with its price, priority booking hours, discounts and free tickets in a list, and a Log in to join button, then the line One payment a year. Membership never renews by itself">
+
+A customer pays once a year through Stripe Checkout, the same way as a booking, and nothing renews by itself. Renewing early adds the year to the end of the current one, so nobody loses the days they've already paid for. I didn't allow changing tier part-way through a year, since it would mean working out a fair credit for the rest of the old tier. A member sees when theirs ends, can renew the tier they have, and is told they can change tier once it ends.
+
+<img src="screenshots/membership/member-page-phone.png" alt="The membership page for a Premium Friend on a phone: You're a Premium Friend until 27 December 2027, the Friend card with the line You can change tier once yours ends, and the Premium Friend card with a Renew Premium Friend button" width="300"> <img src="screenshots/membership/email-phone.png" alt="The membership confirmation email: Thank you for joining, your Premium Friend membership is paid and runs until 27 December 2027, you paid £60.00, nothing more will be taken" width="300">
+
+As with bookings, only Stripe's webhook makes a membership paid (4.13), and the confirmation email is queued and sent after the transaction commits. Writing the tests for what can go wrong turned up three cases. A purchase paid twice, for example from two Checkout pages left open, keeps the first payment and refunds the second. A customer who bought one tier in one tab and the other tier in another gets the second refunded and an email saying why, since they can only hold one. And a payment that arrived after the customer had deleted their account crashed the webhook, because the purchase no longer had a user. It's now refunded in full. Purchases that are started and never paid are cleared by the nightly job after a week.
+
+A booking copies the member's tier and both discount percentages when the customer reaches the order check, the same way it copies prices (4.4), so a later change to a tier never changes a past booking. The discount comes off each ticket and each food line, rounded to the nearest penny with halves up. A free ticket makes the cheapest seat in the booking free, never a Companion seat, which is free already. The booking records that it used one, and the allowance counts the paid bookings that did within the current membership year. Every line on the order check shows what is actually being charged, with a sentence underneath saying which discount applied.
+
+<img src="screenshots/membership/order-check-phone.png" alt="The order check for a Premium Friend: stalls seat 17, Adult, Free; seat 18, Adult, £8.10; two colas £5.40 and a salted popcorn £4.05 brought to the seats; Includes 1 of your free tickets; Prices include your Premium Friend discount, 10% off tickets, 10% off food and drink; total £17.55" width="300"> <img src="screenshots/membership/my-account-member-phone.png" alt="The Your account section of My bookings: You're a Premium Friend until 27 December 2027, with a link to the membership page, then Download my data and Delete my account" width="300">
+
+I checked the sums on the order check by hand. Each Adult seat is £9.00, so one is free and the other is £8.10. Two colas at £3.00 come to £5.40, and the popcorn at £4.50 comes to £4.05, which makes £17.55.
+
+My bookings now says whether the customer is a member and until when, or when it ended with a link to renew. The data download includes the membership, every purchase and any refund, and each booking's copied discount. The privacy page says how long membership records are kept. Six years after a membership ends, the nightly job removes the customer from it and keeps the payment record, the same rule as bookings.
+
+A Manager can refund an unused membership from the customer's page within the withdrawal period, 14 days by default, read through `get_settings()`. Unused means no paid booking in that year has taken its discount, a free ticket or a seat before general sale. If one has, the refund is refused and the booking is named. It needs the `refund_membership` permission, which a data migration gives the Manager group, a reason is required, and the audit log records it. The tier comes off the account, or goes back to the previous year's if this one was a renewal. Front of House can see the memberships but not the refund form.
+
+<img src="screenshots/membership/customer-page-desktop.png" alt="The staff customer page as a Manager: a Memberships table with Premium Friend, £60.00, bought 27 Dec 2026, runs until 27 Dec 2027, paid, then a box for why it's being refunded, the rule about 14 days and no booking having used it, and a Refund £60.00 to the card button">
+
+<img src="screenshots/membership/customer-page-foh-desktop.png" alt="The same page as Front of House: the Memberships table with no refund form underneath it">
+
+The membership page, the order check, My bookings and both versions of the customer page had no axe violations and no sideways scrolling at the widths shown. The email was checked by eye only, and axe's landmark rules don't apply to an email. Query counts went up by one on My bookings and the customer page, for the membership, and by two on the data download, and each test now holds the new number. I updated 4.2, 4.4, 4.9, 4.18, 4.21, 4.22 and 4.32 to match what was built, and added paying twice to journey 8.
+
+Still not done, and not claimed: sales at the box office don't take a member's discount yet, which belongs with the till (4.14). If a member has two bookings open in two tabs with one free ticket left, both can use it. I've written that down in 4.4 and left it, because the cost is one ticket and closing it would mean deciding what to do with a payment already taken at the lower price. A refund for part of a membership is left to the Stripe dashboard. Gift vouchers (4.26) are still to come in this phase. The fee and net from Stripe aren't stored on a membership purchase as they are on a booking. A real payment for a membership through Stripe's test mode waits for the other end-to-end payment checks. The suite stands at 1202 tests, all passing.
+
 ### To be completed during development
 
 </details>
@@ -421,6 +451,28 @@ Still not checked, and not claimed: a payment confirmed after its basket's holds
 <summary>Phase 5</summary>
 
 Planned scope: priority booking logic and the greyed-out listing state (4.18); the `venue` app (`EnquiryRequest`, `VenueSettings`, private hire and screening visibility per 4.19, 4.23); and the static pages (About, Accessibility policy, Membership terms).
+
+### 29 December 2026: priority booking
+
+I built priority booking on the membership branch, since it's what a Friend pays for and needed the tiers to test against. A screening goes on general sale at its `public_onsale_at`, and a current member can book that many of their tier's priority hours sooner. A screening with no on-sale time is for members only.
+
+That last rule clashed with the data already there. Every existing screening had no on-sale time, so the moment the rule went in, nothing was bookable except by members. I changed the field to default to now, so a new screening is on sale unless staff set a later time, and a data migration gave every existing screening the time it ran. Leaving the field blank still means members only, but it now has to be chosen. I changed 4.18 to match.
+
+When a customer can't book yet, the seat page says when they can, in words, instead of showing the map, with a link to the membership page. Hiding the map isn't the protection: choosing tickets for that screening is refused on the server as well, and a test posts straight to it.
+
+<img src="screenshots/priority-booking/seats-visitor-phone.png" alt="The seat page for The Paper Moon before it's open: a note saying Friends can book from Thursday 31 December at 09:00, open to all from Saturday 2 January at 09:00, and a See membership link, where the seat map would be" width="300"> <img src="screenshots/priority-booking/listing-visitor-phone.png" alt="What's on for Sunday 3 January on a phone: The Paper Moon with its 19:30 showtime in a dashed box reading Friends from Thu 31 Dec 09:00" width="300">
+
+On What's on and the film page, a showtime that isn't open to this customer yet has a dashed border instead of a solid one, and says in words when it opens: "Friends only", "Friends from" a time, or "Open to all" a time once Friends can already book. The border isn't the only signal, since colour and line style alone wouldn't meet 1.4.1. It still links, to the membership page rather than the seats, and the film page adds a See membership link. The "Friends from" time uses the shortest priority of any tier on sale, so it's the time every member can book. The tiers are looked up once for the whole page, however many screenings it lists.
+
+<img src="screenshots/priority-booking/listing-visitor-desktop.png" alt="What's on on a desktop with the same dashed showtime reading Friends from Thu 31 Dec 09:00">
+
+<img src="screenshots/priority-booking/film-visitor-desktop.png" alt="The film page for The Paper Moon: the 19:30 showtime in a dashed box with Standard, Screen 1, then Friends from Thu 31 Dec 09:00 and a See membership link">
+
+The seat page only looks up the customer's tier when the screening isn't on general sale, so its query count stays the same for everyone once it is. The pages above had no axe violations and no sideways scrolling, at 390 and 1280 pixels for a visitor and at 390 for a logged-in Premium Friend.
+
+The screenshots showed a fault the tests hadn't. A Premium Friend can book 72 hours ahead, which for this screening is Wednesday 30 December at 09:00. But the label and the seat page tell them the Friend time, Thursday at 09:00, a day late, because both use the shortest priority of any tier. They'd be told to wait when they could already book from the Wednesday. That's still to fix.
+
+Still to come in this phase: the `venue` app's enquiries and private hire, and the static pages. The suite stands at 1202 tests, all passing.
 
 ### To be completed during development
 
