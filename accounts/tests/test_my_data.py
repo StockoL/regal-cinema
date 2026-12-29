@@ -16,7 +16,7 @@ from bookings.models import (
 )
 from bookings.tests.test_holds import make_screening
 from membership.models import (MEMBERSHIP_LENGTH, MembershipPurchase,
-                               MembershipTier)
+                               MembershipTier, Voucher)
 from screenings.models import Seat, TicketType
 
 User = get_user_model()
@@ -144,6 +144,22 @@ class MyDataTests(TestCase):
         self.assertEqual(booking['membership_tier'], 'Friend')
         self.assertEqual(booking['ticket_discount_percent'], 10)
         self.assertTrue(booking['free_ticket_used'])
+
+    def test_it_includes_the_voucher_a_booking_used(self):
+        voucher = Voucher.objects.create(
+            initial_value_pence=2000, remaining_value_pence=1500,
+            source=Voucher.Source.BOOKING_CANCELLED)
+        self.booking.voucher_used = voucher
+        self.booking.voucher_applied_pence = 500
+        self.booking.save()
+        booking = self.data()['bookings'][0]
+        self.assertEqual(booking['voucher_code'], voucher.code)
+        self.assertEqual(booking['voucher_applied_pence'], 500)
+
+    def test_a_booking_without_a_voucher_says_so(self):
+        booking = self.data()['bookings'][0]
+        self.assertIsNone(booking['voucher_code'])
+        self.assertEqual(booking['voucher_applied_pence'], 0)
 
     def test_nothing_about_anyone_else_is_in_it(self):
         content = self.download().content.decode()

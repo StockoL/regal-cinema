@@ -13,6 +13,8 @@ urlpatterns = [
          name='booking_checkout'),
     path('booking/<str:reference>/food/', views.booking_food,
          name='booking_food'),
+    path('booking/<str:reference>/voucher/', views.booking_voucher,
+         name='booking_voucher'),
     path('booking/<str:reference>/cancel/', views.booking_cancel,
          name='booking_cancel'),
     path('booking/<str:reference>/pay/', views.booking_pay,

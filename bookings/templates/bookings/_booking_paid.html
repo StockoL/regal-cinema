@@ -1,0 +1,7 @@
+{% load screenings_extras %}{% comment %}How a confirmed booking was paid, as stored when it was confirmed (4.2):
+any voucher and the card, then the total. Needs booking in the context.{% endcomment %}{% if booking.voucher_applied_pence %}
+<ul class="booking-lines" role="list">
+  <li><span>Paid by voucher</span> <span>{{ booking.voucher_applied_pence|pounds }}</span></li>
+  {% if booking.amount_charged_pence %}<li><span>Paid by card</span> <span>{{ booking.amount_charged_pence|pounds }}</span></li>{% endif %}
+</ul>
+{% endif %}<p class="booking-total"><span>Total paid</span> <strong>{{ booking.total_paid_pence|pounds }}</strong></p>

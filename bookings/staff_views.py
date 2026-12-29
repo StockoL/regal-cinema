@@ -77,7 +77,8 @@ def cancellation_list(request):
     for cancellation in waiting:
         charged = cancellation.booking.amount_charged_pence
         cancellation.voucher_pence = (
-            None if charged is None else max(charged - fee, 0)
+            None if charged is None
+            else max(cancellation.booking.total_paid_pence - fee, 0)
         )
         # Food the venue has started on needs a Manager's note (4.3).
         cancellation.food_started = any(

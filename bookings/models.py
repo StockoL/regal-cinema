@@ -159,6 +159,13 @@ class Booking(models.Model):
     # Whether its cheapest ticket was free from the member's yearly
     # allowance. A paid booking with this set uses one up (4.4).
     free_ticket_used = models.BooleanField(default=False)
+    # The voucher code entered at checkout, and how much of its balance
+    # the booking took, set once payment is confirmed (4.10 step 3).
+    voucher_used = models.ForeignKey(
+        'membership.Voucher', on_delete=models.SET_NULL,
+        related_name='bookings', null=True, blank=True,
+    )
+    voucher_applied_pence = models.PositiveIntegerField(default=0)
     # Under 2s, free and on a lap, so they have no seat (4.2).
     infant_count = models.PositiveSmallIntegerField(default=0)
     # How many seats the customer chose, so confirming can tell if a
@@ -204,6 +211,12 @@ class Booking(models.Model):
         """Each seat sold with the price paid for it, in pence, never
         today's price."""
         return [(sold, sold.price_pence) for sold in self.seats.all()]
+
+    @property
+    def total_paid_pence(self):
+        """What the booking was paid with, card and voucher together, as
+        stored when it was confirmed."""
+        return (self.amount_charged_pence or 0) + self.voucher_applied_pence
 
     @property
     def dispute_open(self):

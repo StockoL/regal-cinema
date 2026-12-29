@@ -9,7 +9,7 @@ that's past and offer_cancel to show the way to cancel.{% endcomment %}
   <p>{{ booking.screening.date_time|date:"D j M" }}, {{ booking.screening.date_time|time:"H:i" }}, <span class="nowrap">{{ booking.screening.screen.name }}</span></p>
   <p>Reference <strong class="booking-card__reference nowrap">{{ booking.reference }}</strong></p>
   {% include 'bookings/_booking_lines.html' with lines=booking.price_lines %}
-  {% if booking.amount_charged_pence is not None %}<p class="booking-total"><span>{% if booking.status == 'refunded' %}Total refunded{% else %}Total paid{% endif %}</span> <strong>{{ booking.amount_charged_pence|pounds }}</strong></p>{% endif %}
+  {% if booking.status == 'refunded' %}<p class="booking-total"><span>Total refunded</span> <strong>{{ booking.amount_charged_pence|pounds }}</strong></p>{% elif booking.amount_charged_pence is not None %}{% include 'bookings/_booking_paid.html' %}{% endif %}
   {% for voucher in booking.vouchers_issued.all %}<p class="booking-card__voucher">Voucher <strong class="nowrap">{{ voucher.code }}</strong> for {{ voucher.initial_value_pence|pounds }}, valid until {{ voucher.expires_at|date:"j F Y" }}. It has been emailed to you.</p>{% endfor %}
   {% if offer_cancel and booking.cancel_state %}<p><a class="button booking-next" data-variant="secondary" href="{% url 'bookings:cancellation_request' booking.reference %}">Request a cancellation</a></p>{% endif %}
 </li>

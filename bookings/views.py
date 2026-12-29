@@ -19,6 +19,7 @@ from concessions.services import (
     set_food_order,
 )
 from membership.services import can_book, friends_open_at, priority_hours
+from membership.vouchers import VoucherRefused, find_voucher
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
@@ -34,16 +35,19 @@ from .services import (
     HoldTimeUsedUp,
     HoldsExpired,
     SeatsUnavailable,
+    VoucherChanged,
     amend_booking,
     apply_membership,
     basket_lines,
     basket_total,
     cancel_pending_booking,
     cancellation_state,
+    drop_unusable_voucher,
     request_cancellation,
     seat_plan,
     start_booking,
     start_payment,
+    voucher_takes,
 )
 
 
@@ -249,7 +253,8 @@ def owned_pending_booking(request, reference):
     booking = (
         Booking.objects.filter(owner_filter(request), reference=reference,
                                status=Booking.Status.PENDING)
-        .select_related('screening__film', 'screening__screen')
+        .select_related('screening__film', 'screening__screen',
+                        'voucher_used')
         .distinct().first()
     )
     if booking is None:
@@ -318,20 +323,56 @@ def booking_checkout(request, reference):
     """Where a pending booking goes next. Payment comes with Stripe
     (4.13)."""
     booking = apply_membership(owned_pending_booking(request, reference))
+    # A voucher that stopped being usable since it was entered comes off
+    # now, with the reason, rather than showing as taking nothing.
+    return render_checkout(request, booking,
+                           voucher_error=drop_unusable_voucher(booking))
+
+
+def render_checkout(request, booking, **extra):
     holds = booking.holds.select_related('seat', 'ticket_type').order_by(
         '-seat__area', 'seat__row_index', 'seat__column_index'
     )
     expiries = [hold.expires_at for hold in holds]
+    total = basket_total(booking, holds)
+    voucher_pence = voucher_takes(booking, total)
     return render(request, 'bookings/booking_checkout.html', {
         'booking': booking,
         'lines': basket_lines(booking, holds),
         'food': booking.order_items.exists(),
         'food_on_sale': menu(booking).exists(),
         'held_until': min(expiries) if expiries else None,
-        'total_pence': basket_total(booking, holds),
+        'total_pence': total,
+        'voucher_pence': voucher_pence,
+        'to_pay_pence': total - voucher_pence,
+        'voucher_left_pence': (booking.voucher_used.remaining_value_pence
+                               - voucher_pence
+                               if booking.voucher_used else 0),
         # Stripe's cancel link brings the customer back here (4.13 step 6).
         'not_completed': request.GET.get('payment') == 'not-completed',
+        **extra,
     })
+
+
+@require_POST
+@rate_limit('voucher-code', limit=10, window=10 * 60)
+def booking_voucher(request, reference):
+    """Enter a voucher code on the order check, or take it off (journey
+    5). It's kept on the pending booking, and nothing comes off its
+    balance until payment is confirmed (4.13)."""
+    booking = owned_pending_booking(request, reference)
+    if request.POST.get('remove'):
+        booking.voucher_used = None
+    else:
+        code = request.POST.get('code', '')
+        try:
+            booking.voucher_used = find_voucher(code)
+        except VoucherRefused as refused:
+            return render_checkout(request, apply_membership(booking),
+                                   voucher_error=str(refused),
+                                   voucher_code=code)
+    booking.save(update_fields=['voucher_used'])
+    return redirect('bookings:booking_checkout', reference=reference)
 
 
 @require_POST
@@ -360,12 +401,18 @@ def booking_pay(request, reference):
         for reason in changed.reasons:
             messages.warning(request, reason)
         return redirect(checkout)
+    except VoucherChanged as changed:
+        messages.warning(request, str(changed))
+        return redirect(checkout)
     except PaymentUnavailable:
         # Nothing was saved, so the seats are held as they were (4.32).
         messages.error(request, "We couldn't reach the payment provider. "
                                 'Your seats are still held, so please try '
                                 'again.')
         return redirect(checkout)
+    if session is None:
+        # The voucher paid for it all, so it's already booked (4.13 step 2).
+        return redirect(confirming)
     # 303, so the browser fetches Stripe's page rather than posting again.
     response = redirect(session.url)
     response.status_code = 303
@@ -467,8 +514,8 @@ def cancellation_request(request, reference):
         'form': form,
         'venue': venue,
         'voucher_pence': (None if charged is None
-                          else max(charged - venue.cancellation_fee_pence,
-                                   0)),
+                          else max(booking.total_paid_pence
+                                   - venue.cancellation_fee_pence, 0)),
     })
 
 

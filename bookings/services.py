@@ -8,6 +8,7 @@ from django.utils import timezone
 from accounts.models import get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
+from membership.vouchers import VoucherRefused, find_voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
 from screenings.models import Seat
@@ -142,8 +143,9 @@ def confirm_booking(booking):
     """Everything that happens together when a booking is paid, in one
     transaction: its holds become SeatBooking rows at this screening's
     prices less the booking's ticket discount, with the VAT rate
-    snapshotted, and the booking is marked paid. Calling it again for a
-    paid booking changes nothing (4.32).
+    snapshotted, what the card didn't pay comes off its voucher, and the
+    booking is marked paid. Calling it again for a paid booking changes
+    nothing (4.32).
     Raises SeatsLost, and saves nothing, if any seat has gone."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
@@ -167,11 +169,33 @@ def confirm_booking(booking):
         except IntegrityError:
             raise SeatsLost() from None
         booking.holds.all().delete()
+        food = sum(item.charged_pence for item in booking.order_items.all())
+        booking.voucher_applied_pence = take_voucher(booking,
+                                                     sum(prices) + food)
         booking.status = Booking.Status.PAID
         booking.paid_at = timezone.now()
-        booking.save(update_fields=['status', 'paid_at'])
+        booking.save(update_fields=['status', 'paid_at',
+                                    'voucher_applied_pence'])
         queue_booking_confirmation(booking)
     return booking
+
+
+def take_voucher(booking, total):
+    """Take what the card didn't pay off the booking's voucher, inside
+    confirmation's transaction (4.13 step 5), and return it. The voucher
+    is locked first and never goes below zero, so if two checkouts spent
+    the same balance, the second takes only what's left (the known
+    window in 4.13). One that expired while the customer was paying is
+    still taken, since it was good when they pressed Pay."""
+    if booking.voucher_used_id is None:
+        return 0
+    voucher = Voucher.objects.select_for_update().get(
+        pk=booking.voucher_used_id)
+    owed = max(total - (booking.amount_charged_pence or 0), 0)
+    applied = min(owed, voucher.remaining_value_pence)
+    voucher.remaining_value_pence -= applied
+    voucher.save(update_fields=['remaining_value_pence'])
+    return applied
 
 
 def record_payment_fee(booking_pk):
@@ -416,11 +440,11 @@ def decline_cancellation(cancellation, staff, note):
 
 
 def booking_value(booking):
-    """What a booking was worth to the customer: what was charged, or,
-    for one marked paid by hand, its seats' stored prices. Never worked
-    out again from today's prices (4.2)."""
+    """What a booking was worth to the customer: what was paid by card
+    and by voucher together, or, for one marked paid by hand, its seats'
+    stored prices. Never worked out again from today's prices (4.2)."""
     if booking.amount_charged_pence is not None:
-        return booking.amount_charged_pence
+        return booking.total_paid_pence
     return sum(booking.seats.values_list('price_pence', flat=True))
 
 
@@ -601,15 +625,53 @@ def basket_lines(booking, holds):
 def basket_total(booking, holds):
     """What the customer pays for their held seats and any food, in
     pence, the food at the price it was ordered at, each after the
-    booking's membership discount. Vouchers join it later (4.10)."""
+    booking's membership discount, before any voucher (4.10)."""
     seats = sum(price for _, price in basket_lines(booking, holds))
     food = sum(item.charged_pence for item in booking.order_items.all())
     return seats + food
 
 
+# Stripe won't take a card payment smaller than this in pounds.
+MINIMUM_CARD_PENCE = 30
+
+
+def voucher_takes(booking, total):
+    """How much of the booking's voucher comes off this total (4.10
+    step 3): its balance, up to the total. It never leaves less than
+    Stripe's minimum to pay by card, so in that case the voucher takes
+    a little less and keeps the difference."""
+    voucher = booking.voucher_used
+    if voucher is None or not voucher.is_usable:
+        return 0
+    takes = min(voucher.remaining_value_pence, total)
+    if 0 < total - takes < MINIMUM_CARD_PENCE:
+        takes = max(total - MINIMUM_CARD_PENCE, 0)
+    return takes
+
+
+def drop_unusable_voucher(booking):
+    """Take the booking's voucher off if it has expired or been used up
+    since it was entered, and return why. Returns None when there's no
+    voucher or it can still be spent."""
+    if booking.voucher_used_id is None:
+        return None
+    try:
+        booking.voucher_used = find_voucher(booking.voucher_used.code)
+    except VoucherRefused as refused:
+        booking.voucher_used = None
+        booking.save(update_fields=['voucher_used'])
+        return str(refused)
+    return None
+
+
 class HoldsExpired(Exception):
     """Some of the booking's seats are no longer held, so the customer
     has to choose them again before paying."""
+
+
+class VoucherChanged(Exception):
+    """The booking's voucher can't be spent any more, so it was taken
+    off when Pay was pressed. Its message says why."""
 
 
 class FoodChanged(Exception):
@@ -634,15 +696,32 @@ def start_payment(booking, success_url, cancel_url):
     idempotency key comes from the booking and its basket, so pressing
     Pay twice gets the same session. Raises HoldsExpired, or
     FoodChanged when food has sold out or orders have closed since it
-    was added."""
+    was added, or VoucherChanged when the voucher has expired or been
+    used up since it was entered. Only what the voucher doesn't cover
+    is charged (4.10 step 4). When it covers everything, the booking is
+    confirmed straight away without Stripe and None is returned (4.13
+    step 2)."""
     holds = list(booking.holds.live().select_related('ticket_type'))
     if len(holds) != booking.seat_count:
         raise HoldsExpired()
     dropped = drop_unavailable_food(booking)
     if dropped:
         raise FoodChanged(dropped)
+    reason = drop_unusable_voucher(booking)
+    if reason:
+        raise VoucherChanged(reason)
     apply_membership(booking)
     total = basket_total(booking, holds)
+    total -= voucher_takes(booking, total)
+    if total == 0:
+        try:
+            with transaction.atomic():
+                booking.amount_charged_pence = 0
+                booking.save(update_fields=['amount_charged_pence'])
+                confirm_booking(booking)
+        except SeatsLost:
+            raise HoldsExpired() from None
+        return None
     provider = get_provider()
     previous = booking.stripe_checkout_session_id
     if previous:

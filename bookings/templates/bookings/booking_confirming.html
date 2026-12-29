@@ -19,7 +19,7 @@
         <h2>{{ booking.screening.film.title }}</h2>
         <p>{{ booking.screening.date_time|date:"l j F" }} at {{ booking.screening.date_time|time:"H:i" }}, <span class="nowrap">{{ booking.screening.screen }}</span></p>
         {% include 'bookings/_booking_lines.html' %}
-        {% if booking.amount_charged_pence is not None %}<p class="booking-total"><span>Total paid</span> <strong>{{ booking.amount_charged_pence|pounds }}</strong></p>{% endif %}
+        {% if booking.amount_charged_pence is not None %}{% include 'bookings/_booking_paid.html' %}{% endif %}
       </div>
       <p><a class="button booking-next" data-variant="primary" href="{% url 'bookings:booking_list' %}">My bookings</a></p>
     {% elif refunded %}
