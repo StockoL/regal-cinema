@@ -21,6 +21,39 @@ def new_voucher_code():
     return '-'.join(groups)
 
 
+class MembershipTier(models.Model):
+    """One level of the paid Friends scheme, with its annual fee and
+    what it gives: how far ahead of the public a member can book, and
+    any discounts and free tickets (4.4, 4.18)."""
+
+    name = models.CharField(max_length=60, unique=True)
+    annual_fee_pence = models.PositiveIntegerField()
+    priority_booking_hours = models.PositiveSmallIntegerField(default=0)
+    ticket_discount_percent = models.PositiveSmallIntegerField(default=0)
+    # Blank for a tier without it: a higher tier's perk.
+    food_drink_discount_percent = models.PositiveSmallIntegerField(
+        null=True, blank=True,
+    )
+    free_tickets_per_year = models.PositiveSmallIntegerField(default=0)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['annual_fee_pence', 'name']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ticket_discount_percent__lte=100),
+                name='tier_ticket_discount_at_most_100',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(food_drink_discount_percent__lte=100),
+                name='tier_food_discount_at_most_100',
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class Voucher(models.Model):
     """A balance whoever holds the code can spend, drawn down across
     bookings until it reaches zero (4.4, 4.10)."""
