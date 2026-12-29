@@ -470,7 +470,7 @@ On What's on and the film page, a showtime that isn't open to this customer yet 
 
 The seat page only looks up the customer's tier when the screening isn't on general sale, so its query count stays the same for everyone once it is. The pages above had no axe violations and no sideways scrolling, at 390 and 1280 pixels for a visitor and at 390 for a logged-in Premium Friend.
 
-The screenshots showed a fault the tests hadn't. A Premium Friend can book 72 hours ahead, which for this screening is Wednesday 30 December at 09:00. But the label and the seat page tell them the Friend time, Thursday at 09:00, a day late, because both use the shortest priority of any tier. They'd be told to wait when they could already book from the Wednesday. That's still to fix.
+The screenshots showed a fault the tests hadn't. A Premium Friend can book 72 hours ahead, which for this screening is Wednesday 30 December at 09:00. But the label and the seat page told them the Friend time, Thursday at 09:00, a day late, because both used the shortest priority of any tier. A member still waiting is now given their own tier's time, and visitors and non-members still see the earliest time any member can book. Two new tests cover it, and on the scratch copy the seat page now says Wednesday.
 
 Still to come in this phase: the `venue` app's enquiries and private hire, and the static pages. The suite stands at 1202 tests, all passing.
 
