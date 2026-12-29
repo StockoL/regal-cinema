@@ -57,6 +57,51 @@ class MembershipTier(models.Model):
         return self.name
 
 
+class MembershipPurchase(models.Model):
+    """One membership bought: what was paid, through which Checkout
+    Session, and the year it covers. The profile says what's current,
+    and these say how it got there, including any refund (4.4)."""
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        PAID = 'paid', 'Paid'
+        REFUNDED = 'refunded', 'Refunded'
+
+    # SET_NULL, so deleting an account under UK GDPR keeps the sale
+    # without naming whose it was (4.21).
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        related_name='membership_purchases', null=True, blank=True,
+    )
+    tier = models.ForeignKey(MembershipTier, on_delete=models.PROTECT,
+                             related_name='purchases')
+    amount_paid_pence = models.PositiveIntegerField()
+    stripe_checkout_session_id = models.CharField(
+        max_length=255, null=True, blank=True, unique=True,
+    )
+    stripe_payment_intent_id = models.CharField(max_length=255, null=True,
+                                                blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices,
+                              default=Status.PENDING)
+    # Both set when Stripe confirms payment.
+    purchased_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(status='pending')
+                           | models.Q(purchased_at__isnull=False,
+                                      expires_at__isnull=False)),
+                name='membership_paid_has_its_dates',
+            ),
+        ]
+
+    def __str__(self):
+        who = self.user or 'a deleted account'
+        return f'{self.tier} for {who}, {self.get_status_display().lower()}'
+
+
 class Voucher(models.Model):
     """A balance whoever holds the code can spend, drawn down across
     bookings until it reaches zero (4.4, 4.10)."""
