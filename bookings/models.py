@@ -148,6 +148,14 @@ class Booking(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
         related_name='bookings_checked_in', null=True, blank=True,
     )
+    # The membership it was bought with and the rates that applied,
+    # kept so changing a tier never changes an old booking (4.2).
+    membership_tier_at_booking = models.ForeignKey(
+        'membership.MembershipTier', on_delete=models.SET_NULL,
+        related_name='bookings', null=True, blank=True,
+    )
+    ticket_discount_percent = models.PositiveSmallIntegerField(default=0)
+    food_drink_discount_percent = models.PositiveSmallIntegerField(default=0)
     # Under 2s, free and on a lap, so they have no seat (4.2).
     infant_count = models.PositiveSmallIntegerField(default=0)
     # How many seats the customer chose, so confirming can tell if a
@@ -165,6 +173,16 @@ class Booking(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ticket_discount_percent__lte=100),
+                name='booking_ticket_discount_at_most_100',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(food_drink_discount_percent__lte=100),
+                name='booking_food_discount_at_most_100',
+            ),
+        ]
         # Each sensitive staff action has its own permission (4.9).
         permissions = [
             ('view_bookings', 'Can look up bookings and guest lists'),
