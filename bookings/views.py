@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from accounts.models import Profile
 from concessions.models import OrderItem
 from concessions.services import (
     MAX_EACH,
@@ -393,7 +394,8 @@ def booking_list(request):
     """My bookings: everything the customer has paid for, upcoming first
     and then past, each with its status. A cancelled booking stays with
     its status rather than disappearing (journey 7; brief decision 6).
-    Unpaid bookings are left out: they're still at checkout."""
+    Unpaid bookings are left out: they're still at checkout. The account
+    section says where their membership stands (journey 8, "Lapsed")."""
     bookings = (
         request.user.bookings.exclude(status=Booking.Status.PENDING)
         .select_related('screening__film', 'screening__screen')
@@ -412,8 +414,12 @@ def booking_list(request):
     venue = get_settings()
     for booking in bookings:
         booking.cancel_state = cancellation_state(booking, venue)
+    profile = Profile.objects.select_related('membership_tier').get(
+        user=request.user)
     return render(request, 'bookings/booking_list.html', {
         'venue': venue,
+        'profile': profile,
+        'member_tier': profile.current_tier(now),
         'upcoming': [b for b in bookings if b.screening.date_time >= now],
         'past': [b for b in reversed(bookings)
                  if b.screening.date_time < now],
