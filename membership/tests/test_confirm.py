@@ -3,11 +3,12 @@ from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import Refund, StripeEvent
+from bookings.models import OutboundEmail, Refund, StripeEvent
 from membership.models import (MEMBERSHIP_LENGTH, MembershipPurchase,
                                MembershipTier)
 from membership.services import confirm_membership
@@ -169,6 +170,24 @@ class SecondPaymentTests(ConfirmSetUp):
         profile = self.profile()
         self.assertEqual(profile.current_tier(), self.friend)
         self.assertEqual(profile.membership_expires_at, expires)
+
+    def test_the_customer_is_told_why_they_were_refunded(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            confirm_membership(self.purchase, 'pi_1', 3000)
+        expires = timezone.localtime(self.profile().membership_expires_at)
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            confirm_membership(self.other_tab, 'pi_2', 6000)
+        sent, = mail.outbox
+        self.assertEqual(sent.to, ['jo@example.com'])
+        self.assertEqual(sent.subject,
+                         'Your Regal Cinema payment is being refunded')
+        self.assertIn('£60.00', sent.body)
+        self.assertIn('Premium Friend', sent.body)
+        self.assertIn(f"You're a Friend until {expires.day} "
+                      f"{expires:%B %Y}", sent.body)
+        self.assertEqual(OutboundEmail.objects.latest('pk').kind,
+                         OutboundEmail.Kind.REFUND_ISSUED)
 
     def test_a_purchase_paid_again_has_the_second_payment_refunded(self):
         confirm_membership(self.purchase, 'pi_1', 3000)

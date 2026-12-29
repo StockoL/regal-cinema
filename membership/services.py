@@ -111,8 +111,14 @@ def confirm_membership(purchase, payment_intent_id, amount_pence):
         now = timezone.now()
         current = profile.current_tier(now)
         if current is not None and current != purchase.tier:
-            return _refund_purchase(purchase, payment_intent_id,
-                                    amount_pence, Refund.DUPLICATE_PAYMENT)
+            _refund_purchase(purchase, payment_intent_id, amount_pence,
+                             Refund.DUPLICATE_PAYMENT)
+            queue_email(
+                OutboundEmail.Kind.REFUND_ISSUED, profile.user.email,
+                'membership_second_tier_refund',
+                {'purchase': purchase, 'profile': profile},
+            )
+            return purchase
         start = now
         if current == purchase.tier:
             start = profile.membership_expires_at
