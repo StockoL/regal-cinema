@@ -53,6 +53,10 @@ class Command(BaseCommand):
             f"Removed {removed['holds']} expired {holds} and "
             f"{removed['bookings']} abandoned {bookings}."
         )
+        noun = ('membership' if removed['memberships'] == 1
+                else 'memberships')
+        self.stdout.write(f"Removed {removed['memberships']} {noun} never "
+                          f"paid for.")
         forgotten = forget_old_customers()
         noun = 'booking' if forgotten == 1 else 'bookings'
         self.stdout.write(f'Removed the customer from {forgotten} {noun} '

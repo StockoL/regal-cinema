@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.reconcile import forget_old_members, years_before
+from bookings.reconcile import forget_old_members, tidy_up, years_before
 from membership.models import (MEMBERSHIP_LENGTH, MembershipPurchase,
                                MembershipTier)
 
@@ -68,3 +68,48 @@ class PrivacyPageMembershipTests(TestCase):
         self.assertContains(page, 'Your membership: the tier, when it '
                                   'ends, what you paid and any refund.')
         self.assertContains(page, 'six years after it ends')
+
+
+class AbandonedPurchaseTests(TestCase):
+    """A membership started but never paid for is cleared after seven
+    days, as an unpaid booking is (architecture 4.30, 4.32)."""
+
+    def setUp(self):
+        self.customer = get_user_model().objects.create_user(
+            'jo@example.com', 'a-long-pw-1')
+        self.tier = MembershipTier.objects.create(name='Friend',
+                                                  annual_fee_pence=3000)
+
+    def started(self, days_ago, **fields):
+        purchase = MembershipPurchase.objects.create(
+            user=self.customer, tier=self.tier, amount_paid_pence=3000,
+            **fields)
+        MembershipPurchase.objects.filter(pk=purchase.pk).update(
+            created_at=timezone.now() - timedelta(days=days_ago))
+        return purchase
+
+    def test_one_unpaid_for_over_a_week_is_cleared(self):
+        self.started(days_ago=8)
+        self.assertEqual(tidy_up()['memberships'], 1)
+        self.assertFalse(MembershipPurchase.objects.exists())
+
+    def test_one_started_this_week_stays(self):
+        self.started(days_ago=6)
+        self.assertEqual(tidy_up()['memberships'], 0)
+        self.assertTrue(MembershipPurchase.objects.exists())
+
+    def test_a_paid_or_refunded_one_is_never_cleared(self):
+        for status in (MembershipPurchase.Status.PAID,
+                       MembershipPurchase.Status.REFUNDED):
+            self.started(days_ago=400, status=status,
+                         purchased_at=timezone.now(),
+                         expires_at=timezone.now())
+        self.assertEqual(tidy_up()['memberships'], 0)
+        self.assertEqual(MembershipPurchase.objects.count(), 2)
+
+    def test_the_command_reports_it(self):
+        self.started(days_ago=8)
+        out = StringIO()
+        call_command('reconcile_pending', stdout=out)
+        self.assertIn('Removed 1 membership never paid for.',
+                      out.getvalue())
