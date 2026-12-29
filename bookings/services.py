@@ -143,8 +143,9 @@ def confirm_booking(booking):
     """Everything that happens together when a booking is paid, in one
     transaction: its holds become SeatBooking rows at this screening's
     prices less the booking's ticket discount, with the VAT rate
-    snapshotted, and the booking is marked paid. Calling it again for a
-    paid booking changes nothing (4.32).
+    snapshotted, what the card didn't pay comes off its voucher, and the
+    booking is marked paid. Calling it again for a paid booking changes
+    nothing (4.32).
     Raises SeatsLost, and saves nothing, if any seat has gone."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
@@ -168,11 +169,33 @@ def confirm_booking(booking):
         except IntegrityError:
             raise SeatsLost() from None
         booking.holds.all().delete()
+        food = sum(item.charged_pence for item in booking.order_items.all())
+        booking.voucher_applied_pence = take_voucher(booking,
+                                                     sum(prices) + food)
         booking.status = Booking.Status.PAID
         booking.paid_at = timezone.now()
-        booking.save(update_fields=['status', 'paid_at'])
+        booking.save(update_fields=['status', 'paid_at',
+                                    'voucher_applied_pence'])
         queue_booking_confirmation(booking)
     return booking
+
+
+def take_voucher(booking, total):
+    """Take what the card didn't pay off the booking's voucher, inside
+    confirmation's transaction (4.13 step 5), and return it. The voucher
+    is locked first and never goes below zero, so if two checkouts spent
+    the same balance, the second takes only what's left (the known
+    window in 4.13). One that expired while the customer was paying is
+    still taken, since it was good when they pressed Pay."""
+    if booking.voucher_used_id is None:
+        return 0
+    voucher = Voucher.objects.select_for_update().get(
+        pk=booking.voucher_used_id)
+    owed = max(total - (booking.amount_charged_pence or 0), 0)
+    applied = min(owed, voucher.remaining_value_pence)
+    voucher.remaining_value_pence -= applied
+    voucher.save(update_fields=['remaining_value_pence'])
+    return applied
 
 
 def record_payment_fee(booking_pk):

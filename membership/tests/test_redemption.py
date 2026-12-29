@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking
+from bookings.services import settle_payment
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
@@ -253,3 +254,71 @@ class VoucherTotalTests(TestCase):
         self.booking.refresh_from_db()
         self.assertIsNone(self.booking.voucher_used)
         self.assertEqual(FakeProvider.sessions, {})
+
+
+class VoucherConfirmTests(TestCase):
+    """The balance comes down only once payment is confirmed, by what
+    the card didn't pay, and only once (journey 5, "Partial cover";
+    journey 6, "Payment succeeds"; architecture 4.13 step 5)."""
+
+    def setUp(self):
+        test = test_views.TicketTypesTests('setUp')
+        test.client = self.client
+        test.setUp()
+        test.submit()  # An Adult at £9.00 and a Child at £6.50.
+        self.booking = Booking.objects.get()
+        self.voucher = make_voucher(initial_value_pence=500,
+                                    remaining_value_pence=500)
+        self.booking.voucher_used = self.voucher
+        self.booking.save()
+
+    def settle(self, charged=1050, intent='pi_1'):
+        settle_payment(self.booking, intent, charged)
+        self.booking.refresh_from_db()
+        self.voucher.refresh_from_db()
+
+    def test_paying_takes_it_off_the_balance(self):
+        self.settle()
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+        self.assertEqual(self.booking.voucher_applied_pence, 500)
+        self.assertEqual(self.voucher.remaining_value_pence, 0)
+
+    def test_part_of_a_bigger_voucher_stays_on_it(self):
+        self.voucher.initial_value_pence = 2000
+        self.voucher.remaining_value_pence = 2000
+        self.voucher.save()
+        self.settle(charged=30)
+        self.assertEqual(self.booking.voucher_applied_pence, 1520)
+        self.assertEqual(self.voucher.remaining_value_pence, 480)
+
+    def test_the_same_payment_reported_twice_takes_it_once(self):
+        self.voucher.initial_value_pence = 2000
+        self.voucher.remaining_value_pence = 2000
+        self.voucher.save()
+        self.settle()
+        self.settle()
+        self.assertEqual(self.voucher.remaining_value_pence, 1500)
+
+    def test_a_balance_spent_elsewhere_meanwhile_never_goes_below_zero(self):
+        """The known two-checkout window (4.13): the booking takes what
+        is left, and no more."""
+        self.voucher.remaining_value_pence = 200
+        self.voucher.save()
+        self.settle()
+        self.assertEqual(self.booking.voucher_applied_pence, 200)
+        self.assertEqual(self.voucher.remaining_value_pence, 0)
+
+    def test_a_voucher_that_expired_while_paying_is_still_taken(self):
+        """It was good when Pay was pressed, and the card paid only the
+        rest."""
+        self.voucher.expires_at = timezone.now() - timedelta(minutes=1)
+        self.voucher.save()
+        self.settle()
+        self.assertEqual(self.booking.voucher_applied_pence, 500)
+
+    def test_a_booking_without_a_voucher_takes_nothing(self):
+        self.booking.voucher_used = None
+        self.booking.save()
+        self.settle(charged=1550)
+        self.assertEqual(self.booking.voucher_applied_pence, 0)
+        self.assertEqual(self.voucher.remaining_value_pence, 500)
