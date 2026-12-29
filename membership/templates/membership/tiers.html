@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Membership{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <div class="heading-rule">
+    <h1>Membership</h1>
+    <span class="heading-rule__line" aria-hidden="true"></span>
+  </div>
+  <p class="measure">Friends book before tickets go on general sale. Higher tiers also save on tickets and food and drink.</p>
+  {% if current_tier %}
+    <p><strong>You're a {{ current_tier.name }} until {{ expires_at|date:"j F Y" }}.</strong></p>
+  {% endif %}
+
+  {% if tiers %}
+    <ul class="grid tier-grid" role="list">
+      {% for tier in tiers %}
+        <li class="card tier-card flow" aria-labelledby="tier-{{ tier.pk }}">
+          <div class="tier-card__head">
+            <h2 id="tier-{{ tier.pk }}">{{ tier.name }}</h2>
+            <p class="tier-card__fee">{{ tier.annual_fee_pence|pounds }} a year</p>
+          </div>
+          {% if tier.description %}<p>{{ tier.description }}</p>{% endif %}
+          <ul class="tier-benefits" role="list">
+            {% if tier.priority_booking_hours %}
+              <li><span class="tier-benefits__value">{{ tier.priority_booking_hours }} hour{{ tier.priority_booking_hours|pluralize }}</span> <span>priority booking</span></li>
+            {% else %}
+              <li><span class="tier-benefits__value"></span> <span>No priority booking</span></li>
+            {% endif %}
+            {% if tier.ticket_discount_percent %}
+              <li><span class="tier-benefits__value">{{ tier.ticket_discount_percent }}%</span> <span>off tickets</span></li>
+            {% else %}
+              <li><span class="tier-benefits__value"></span> <span>No ticket discount</span></li>
+            {% endif %}
+            {% if tier.food_drink_discount_percent %}
+              <li><span class="tier-benefits__value">{{ tier.food_drink_discount_percent }}%</span> <span>off food and drink</span></li>
+            {% else %}
+              <li><span class="tier-benefits__value"></span> <span>No food and drink discount</span></li>
+            {% endif %}
+            {% if tier.free_tickets_per_year %}
+              <li><span class="tier-benefits__value">{{ tier.free_tickets_per_year }}</span> <span>free ticket{{ tier.free_tickets_per_year|pluralize }} each membership year</span></li>
+            {% else %}
+              <li><span class="tier-benefits__value"></span> <span>No free tickets</span></li>
+            {% endif %}
+          </ul>
+          {% if not user.is_authenticated %}
+            <a class="button tier-card__action" href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}" data-variant="primary">Log in to join</a>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    <p>One payment a year. Membership never renews by itself.</p>
+  {% else %}
+    <p>Membership isn't on sale at the moment.</p>
+  {% endif %}
+</div>
+{% endblock %}

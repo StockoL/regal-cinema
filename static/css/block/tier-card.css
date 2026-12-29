@@ -1,0 +1,55 @@
+/* A Friends tier on the membership page, with its fee and a row for
+   each benefit. Cards in a row share a height, with the button at the
+   foot, so their benefits line up (REGAL-12). */
+.tier-grid {
+  --grid-min-item-size: min(100%, 22rem);
+}
+
+.tier-card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-s-m);
+}
+
+.tier-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3xs) var(--space-s);
+}
+
+.tier-card__fee {
+  font-size: var(--step-1);
+  color: var(--color-link);
+}
+
+/* One grid for the list, and each row a subgrid of it, so the value
+   column is as wide as the longest value and every row lines up. */
+.tier-benefits {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--space-s);
+}
+
+.tier-benefits > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding-block: var(--space-2xs);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.tier-benefits__value {
+  color: var(--color-link);
+  font-variant-numeric: tabular-nums;
+}
+
+/* At the foot of the card, clear of the last benefit. */
+.tier-benefits {
+  margin-block-end: var(--space-s);
+}
+
+.tier-card__action {
+  margin-block-start: auto;
+}

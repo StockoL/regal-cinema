@@ -25,6 +25,7 @@ urlpatterns = [
     path('privacy/', views.privacy, name='privacy'),
     path('tasks/run/', views.scheduled_tasks, name='scheduled_tasks'),
     path('account/', include('accounts.urls')),
+    path('membership/', include('membership.urls')),
     path('staff/bookings/', include('bookings.staff_urls')),
     path('staff/concessions/', include('concessions.staff_urls')),
     path('staff/accounts/', include('accounts.staff_urls')),
