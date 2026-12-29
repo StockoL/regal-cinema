@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import Booking
+from bookings.models import Booking, OutboundEmail, SeatBooking
 from bookings.services import settle_payment
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
@@ -322,3 +322,69 @@ class VoucherConfirmTests(TestCase):
         self.settle(charged=1550)
         self.assertEqual(self.booking.voucher_applied_pence, 0)
         self.assertEqual(self.voucher.remaining_value_pence, 500)
+
+
+class ZeroTotalTests(TestCase):
+    """A voucher that covers everything confirms the booking without
+    Stripe (journey 6, "Zero total"; architecture 4.13 step 2)."""
+
+    def setUp(self):
+        FakeProvider.reset()
+        test = test_views.TicketTypesTests('setUp')
+        test.client = self.client
+        test.setUp()
+        test.submit()  # An Adult at £9.00 and a Child at £6.50.
+        self.screening = test.screening
+        self.booking = Booking.objects.get()
+        user = get_user_model().objects.create_user(
+            'customer@example.com', 'a-long-pw-1')
+        self.voucher = make_voucher()  # £20.00
+        self.booking.user = user
+        self.booking.voucher_used = self.voucher
+        self.booking.save()
+        self.client.force_login(user)
+        self.checkout = reverse('bookings:booking_checkout',
+                                args=[self.booking.reference])
+        self.pay = reverse('bookings:booking_pay',
+                           args=[self.booking.reference])
+        self.confirming = reverse('bookings:booking_confirming',
+                                  args=[self.booking.reference])
+
+    def test_the_button_confirms_rather_than_pays(self):
+        response = self.client.get(self.checkout)
+        self.assertContains(response, 'Confirm booking')
+        self.assertNotContains(response, 'Pay £0.00')
+        self.assertNotContains(response, 'test card')
+
+    def test_confirming_books_it_without_stripe(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.pay)
+        self.assertRedirects(response, self.confirming)
+        self.assertEqual(FakeProvider.sessions, {})
+        self.booking.refresh_from_db()
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+        self.assertEqual(self.booking.amount_charged_pence, 0)
+        self.assertIsNone(self.booking.stripe_checkout_session_id)
+        self.assertEqual(self.booking.voucher_applied_pence, 1550)
+        self.assertEqual(self.voucher.remaining_value_pence, 450)
+        self.assertTrue(OutboundEmail.objects.filter(
+            kind=OutboundEmail.Kind.CONFIRMATION).exists())
+
+    def test_a_seat_sold_meanwhile_spends_nothing(self):
+        seat = self.booking.holds.first().seat
+        SeatBooking.objects.create(
+            booking=Booking.objects.create(screening=self.screening),
+            screening=self.screening, seat=seat,
+            ticket_type=self.booking.holds.first().ticket_type,
+            price_pence=900, vat_rate_percent=20)
+        response = self.client.post(self.pay)
+        self.assertRedirects(
+            response, reverse('bookings:screening_seats',
+                              args=[self.screening.pk]),
+            fetch_redirect_response=False)
+        self.booking.refresh_from_db()
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+        self.assertIsNone(self.booking.amount_charged_pence)
+        self.assertEqual(self.voucher.remaining_value_pence, 2000)

@@ -683,7 +683,9 @@ def start_payment(booking, success_url, cancel_url):
     FoodChanged when food has sold out or orders have closed since it
     was added, or VoucherChanged when the voucher has expired or been
     used up since it was entered. Only what the voucher doesn't cover
-    is charged (4.10 step 4)."""
+    is charged (4.10 step 4). When it covers everything, the booking is
+    confirmed straight away without Stripe and None is returned (4.13
+    step 2)."""
     holds = list(booking.holds.live().select_related('ticket_type'))
     if len(holds) != booking.seat_count:
         raise HoldsExpired()
@@ -700,6 +702,15 @@ def start_payment(booking, success_url, cancel_url):
     apply_membership(booking)
     total = basket_total(booking, holds)
     total -= voucher_takes(booking, total)
+    if total == 0:
+        try:
+            with transaction.atomic():
+                booking.amount_charged_pence = 0
+                booking.save(update_fields=['amount_charged_pence'])
+                confirm_booking(booking)
+        except SeatsLost:
+            raise HoldsExpired() from None
+        return None
     provider = get_provider()
     previous = booking.stripe_checkout_session_id
     if previous:

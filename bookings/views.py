@@ -406,6 +406,9 @@ def booking_pay(request, reference):
                                 'Your seats are still held, so please try '
                                 'again.')
         return redirect(checkout)
+    if session is None:
+        # The voucher paid for it all, so it's already booked (4.13 step 2).
+        return redirect(confirming)
     # 303, so the browser fetches Stripe's page rather than posting again.
     response = redirect(session.url)
     response.status_code = 303
