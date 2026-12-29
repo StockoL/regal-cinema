@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from accounts.models import get_system_user
 from concessions.models import OrderItem
+from membership.models import MembershipPurchase
 from payments.base import PaymentUnavailable
 
 from .emails import send_outbound_email
@@ -155,6 +156,16 @@ def forget_old_customers():
     cutoff = years_before(timezone.now(), CUSTOMER_KEPT_YEARS)
     return Booking.objects.filter(
         user__isnull=False, screening__date_time__lt=cutoff,
+    ).update(user=None)
+
+
+def forget_old_members():
+    """Remove the customer from memberships that ended over six years
+    ago, keeping them as sales figures, as for bookings (4.30). Returns
+    how many were changed."""
+    cutoff = years_before(timezone.now(), CUSTOMER_KEPT_YEARS)
+    return MembershipPurchase.objects.filter(
+        user__isnull=False, expires_at__lt=cutoff,
     ).update(user=None)
 
 
