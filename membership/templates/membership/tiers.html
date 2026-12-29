@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load screenings_extras %}
+{% load static screenings_extras %}
 
 {% block title %}Membership{% endblock %}
 
@@ -18,6 +18,15 @@
     <ul class="grid tier-grid" role="list">
       {% for tier in tiers %}
         <li class="card tier-card flow" aria-labelledby="tier-{{ tier.pk }}">
+          {# Decoration only: the name and benefits below are the text. #}
+          <div class="tier-card__art" aria-hidden="true">
+            <img class="tier-card__field" src="{% if forloop.first %}{% static 'img/membership/friends-emerald-card-field.webp' %}{% else %}{% static 'img/membership/premium-onyx-card-field.webp' %}{% endif %}" width="1200" height="752" alt="">
+            <div class="tier-card__art-text">
+              <img class="tier-card__insignia" src="{% static 'img/brand/insignia.svg' %}" width="800" height="512" alt="">
+              <p class="tier-card__art-name">{{ tier.name }}</p>
+              <p>Annual membership</p>
+            </div>
+          </div>
           <div class="tier-card__head">
             <h2 id="tier-{{ tier.pk }}">{{ tier.name }}</h2>
             <p class="tier-card__fee">{{ tier.annual_fee_pence|pounds }} a year</p>

@@ -11,6 +11,52 @@
   padding: var(--space-s-m);
 }
 
+/* The card's art: a text-free field with the logo and the tier's
+   name over it, kept to the middle 64% where the field leaves room for
+   type. Its size follows the card, so the name scales with the art. */
+.tier-card__art {
+  position: relative;
+  container-type: inline-size;
+}
+
+.tier-card__field {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.tier-card__art-text {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 18%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqi;
+  text-align: center;
+  color: var(--color-text);
+  font-size: 3.4cqi;
+}
+
+.tier-card__insignia {
+  inline-size: 46%;
+  block-size: auto;
+}
+
+.tier-card__art-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.7em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-link);
+}
+
+.tier-card__art-text p {
+  margin: 0;
+}
+
 .tier-card__head {
   display: flex;
   flex-wrap: wrap;
@@ -52,4 +98,12 @@
 
 .tier-card__action {
   margin-block-start: auto;
+}
+
+/* On a narrow card the small line would be too small to read, and the
+   real name and fee are just below, so the art keeps only the name. */
+@container (width < 22rem) {
+  .tier-card__art-text p:not(.tier-card__art-name) {
+    display: none;
+  }
 }

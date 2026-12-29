@@ -102,3 +102,15 @@ class MembershipPageTests(TestCase):
     def test_the_main_nav_links_to_it(self):
         response = self.client.get(reverse('screenings:screening_list'))
         self.assertContains(response, f'href="{self.url}"')
+
+    def test_each_tier_has_its_card_art_hidden_from_screen_readers(self):
+        """The art is decoration: the name and benefits are the text
+        below it (REGAL-12). The cheapest tier is emerald and the rest
+        onyx, so two tiers never look alike by mistake."""
+        html = self.client.get(self.url).content.decode()
+        emerald = html.index('img/membership/friends-emerald-card-field')
+        onyx = html.index('img/membership/premium-onyx-card-field')
+        self.assertLess(emerald, onyx)
+        self.assertEqual(html.count('class="tier-card__art"'), 2)
+        self.assertEqual(
+            html.count('class="tier-card__art" aria-hidden="true"'), 2)
