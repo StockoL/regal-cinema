@@ -25,6 +25,7 @@ held or sold seat and its price in pence, and booking in the context.{% endcomme
     {% endfor %}
   {% endif %}{% endwith %}
 </ul>
+{% if booking.free_ticket_used %}<p>Includes 1 of your free tickets.</p>{% endif %}
 {% if booking.ticket_discount_percent or booking.food_drink_discount_percent %}
   <p>Prices include your {{ booking.membership_tier_at_booking|default:"membership" }} discount{% if booking.ticket_discount_percent %}, {{ booking.ticket_discount_percent }}% off tickets{% endif %}{% if booking.food_drink_discount_percent %}, {{ booking.food_drink_discount_percent }}% off food and drink{% endif %}.</p>
 {% endif %}

@@ -9,11 +9,13 @@ from django.utils import timezone
 from bookings.models import Booking
 from bookings.services import (
     apply_membership, basket_lines, basket_total, confirm_booking,
+    free_tickets_left,
 )
 from bookings.tests.test_holds import make_screening
 from bookings.tests import test_views
 from concessions.models import OrderItem, Product
-from membership.models import MembershipTier
+from membership.models import (MEMBERSHIP_LENGTH, MembershipPurchase,
+                               MembershipTier)
 from payments.fake import FakeProvider
 from screenings.models import ScreeningPrice
 
@@ -154,3 +156,105 @@ class MemberPricingTests(TestCase):
         self.assertEqual(
             sorted(self.booking.seats.values_list('price_pence', flat=True)),
             [814, 814])
+
+
+class FreeTicketTests(TestCase):
+    """A tier's free tickets each membership year: one goes on the
+    cheapest ticket that isn't a companion's, it counts once paid, and
+    it comes back if the booking is cancelled (architecture 4.4)."""
+
+    def setUp(self):
+        FakeProvider.reset()
+        self.page = test_views.TicketTypesTests('setUp')
+        self.page.client = self.client
+        self.page.setUp()
+        self.screening = self.page.screening
+        self.user = User.objects.create_user('jo@example.com', 'a-long-pw-1')
+        self.client.force_login(self.user)
+        self.tier = MembershipTier.objects.create(
+            name='Premium Friend', annual_fee_pence=6000,
+            ticket_discount_percent=10, free_tickets_per_year=2)
+        now = timezone.now()
+        self.year_start = now - timedelta(days=10)
+        purchase = MembershipPurchase.objects.create(
+            user=self.user, tier=self.tier, amount_paid_pence=6000,
+            status=MembershipPurchase.Status.PAID,
+            purchased_at=self.year_start,
+            expires_at=self.year_start + MEMBERSHIP_LENGTH)
+        profile = self.user.profile
+        profile.membership_tier = self.tier
+        profile.membership_expires_at = purchase.expires_at
+        profile.save()
+
+    def book(self, first='Adult', second='Child'):
+        self.page.submit(first=first, second=second)
+        booking = Booking.objects.filter(
+            status=Booking.Status.PENDING).latest('pk')
+        return apply_membership(booking)
+
+    def used_one(self, status=Booking.Status.PAID, days_ago=1):
+        Booking.objects.create(
+            screening=self.screening, user=self.user, status=status,
+            free_ticket_used=True,
+            paid_at=timezone.now() - timedelta(days=days_ago))
+
+    def prices(self, booking):
+        holds = booking.holds.select_related('ticket_type').order_by(
+            'seat__column_index')
+        return [price for _, price in basket_lines(booking, holds)]
+
+    def test_the_cheapest_ticket_is_free_and_the_rest_discounted(self):
+        booking = self.book()
+        self.assertTrue(booking.free_ticket_used)
+        self.assertEqual(self.prices(booking), [810, 0])
+        self.assertEqual(free_tickets_left(self.user), 2)
+
+    def test_a_companion_ticket_isnt_the_one_made_free(self):
+        booking = self.book(first='Adult', second='Companion')
+        self.assertEqual(self.prices(booking), [0, 0])
+        sold = confirm_booking(booking)
+        self.assertEqual(sorted(sold.seats.values_list(
+            'ticket_type__name', 'price_pence')),
+            [('Adult', 0), ('Companion', 0)])
+
+    def test_a_used_up_allowance_gives_no_free_ticket(self):
+        self.used_one()
+        self.used_one()
+        booking = self.book()
+        self.assertEqual(free_tickets_left(self.user), 0)
+        self.assertFalse(booking.free_ticket_used)
+        self.assertEqual(self.prices(booking), [810, 585])
+
+    def test_a_cancelled_or_refunded_booking_gives_its_ticket_back(self):
+        self.used_one(status=Booking.Status.CANCELLED)
+        self.used_one(status=Booking.Status.REFUNDED)
+        self.used_one()
+        self.assertEqual(free_tickets_left(self.user), 1)
+
+    def test_only_this_membership_year_counts(self):
+        self.used_one(days_ago=11)
+        self.used_one(days_ago=12)
+        self.assertEqual(free_tickets_left(self.user), 2)
+
+    def test_a_ticket_counts_once_the_booking_is_paid(self):
+        booking = self.book()
+        self.assertEqual(free_tickets_left(self.user), 2)
+        confirm_booking(booking)
+        self.assertEqual(free_tickets_left(self.user), 1)
+
+    def test_a_tier_without_free_tickets_gives_none(self):
+        self.tier.free_tickets_per_year = 0
+        self.tier.save()
+        self.assertFalse(self.book().free_ticket_used)
+
+    def test_the_page_and_the_charge_agree(self):
+        booking = self.book()
+        checkout = reverse('bookings:booking_checkout',
+                           args=[booking.reference])
+        page = self.client.get(checkout)
+        self.assertContains(page, 'Includes 1 of your free tickets')
+        self.assertContains(page, 'Pay £8.10')
+        self.client.post(reverse('bookings:booking_pay',
+                                 args=[booking.reference]))
+        asked, = FakeProvider.sessions.values()
+        self.assertEqual(asked['session'].amount_pence, 810)
