@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from accounts.models import get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
-from membership.models import Voucher
+from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
 from screenings.models import Seat
@@ -32,6 +32,7 @@ from .models import (
     SeatBooking,
     SeatHold,
 )
+from .pricing import apply_discount
 
 
 class SeatsUnavailable(Exception):
@@ -140,28 +141,28 @@ class SeatsLost(Exception):
 def confirm_booking(booking):
     """Everything that happens together when a booking is paid, in one
     transaction: its holds become SeatBooking rows at this screening's
-    prices, with the VAT rate snapshotted, and the booking is marked
-    paid. Calling it again for a paid booking changes nothing (4.32).
+    prices less the booking's ticket discount, with the VAT rate
+    snapshotted, and the booking is marked paid. Calling it again for a
+    paid booking changes nothing (4.32).
     Raises SeatsLost, and saves nothing, if any seat has gone."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
         if booking.status != Booking.Status.PENDING:
             return booking
-        prices = {price.ticket_type_id: price.price_pence
-                  for price in booking.screening.prices.all()}
         holds = list(booking.holds.select_related('ticket_type'))
         if len(holds) != booking.seat_count:
             raise SeatsLost()
+        prices = seat_prices(booking, holds)
         try:
             with transaction.atomic():
                 SeatBooking.objects.bulk_create([
                     SeatBooking(
                         booking=booking, screening=booking.screening,
                         seat=hold.seat, ticket_type=hold.ticket_type,
-                        price_pence=prices[hold.ticket_type_id],
+                        price_pence=price,
                         vat_rate_percent=hold.ticket_type.vat_rate_percent,
                     )
-                    for hold in holds
+                    for hold, price in zip(holds, prices)
                 ])
         except IntegrityError:
             raise SeatsLost() from None
@@ -274,13 +275,17 @@ def recheck_payment(booking, actor, reason):
     return True
 
 
-def queue_refund(booking, payment_intent_id, amount_pence, reason):
-    """Record a pending refund, named to the system user, and send it to
-    the provider once the transaction has committed (4.13)."""
+def queue_refund(booking, payment_intent_id, amount_pence, reason,
+                 membership_purchase=None, created_by=None):
+    """Record a pending refund, named to the staff member who made it or
+    else the system user, and send it to the provider once the
+    transaction has committed (4.13). It's for a booking or, with no
+    booking, for a membership purchase."""
     refund = Refund.objects.create(
-        booking=booking, stripe_payment_intent_id=payment_intent_id,
+        booking=booking, membership_purchase=membership_purchase,
+        stripe_payment_intent_id=payment_intent_id,
         amount_pence=amount_pence, reason=reason,
-        created_by=get_system_user(),
+        created_by=created_by or get_system_user(),
     )
     transaction.on_commit(lambda: send_refund(refund.pk))
     return refund
@@ -317,7 +322,8 @@ def retry_refund(refund, staff):
         outcome = f'Stripe refused it again: {refund.error}'
     log_action(staff, AuditLogEntry.Action.REFUND,
                f'Sent a failed refund of {pounds(refund.amount_pence)} '
-               f'again, and {outcome}', booking=refund.booking)
+               f'again, and {outcome}', booking=refund.booking,
+               user=refund.customer)
     return refund
 
 
@@ -516,19 +522,88 @@ def release_seats(booking):
     booking.seats.live().update(released_at=timezone.now())
 
 
+def free_tickets_left(user, now=None):
+    """How many of their tier's free tickets a member has left this
+    membership year (4.4). It's worked out from their paid bookings,
+    never stored: one that's cancelled or refunded stops counting, so
+    its ticket comes back. A booking still pending uses none."""
+    now = now or timezone.now()
+    tier = user.profile.current_tier(now)
+    if tier is None or not tier.free_tickets_per_year:
+        return 0
+    ends = (MembershipPurchase.objects
+            .filter(user=user, status=MembershipPurchase.Status.PAID,
+                    expires_at__gt=now,
+                    expires_at__lte=now + MEMBERSHIP_LENGTH)
+            .order_by('expires_at')
+            .values_list('expires_at', flat=True).first()
+            or user.profile.membership_expires_at)
+    used = user.bookings.filter(
+        free_ticket_used=True,
+        status__in=[Booking.Status.PAID,
+                    Booking.Status.CANCELLATION_REQUESTED],
+        paid_at__gte=ends - MEMBERSHIP_LENGTH, paid_at__lt=ends,
+    ).count()
+    return max(tier.free_tickets_per_year - used, 0)
+
+
+def apply_membership(booking):
+    """Give a pending booking its customer's current tier, discount
+    rates and, with one left, a free ticket, or none of them (4.2,
+    4.4). Run when the order is shown and again when Pay is chosen, so
+    the price charged is the price seen."""
+    tier = booking.user.profile.current_tier() if booking.user else None
+    snapshot = {
+        'membership_tier_at_booking': tier,
+        'ticket_discount_percent': tier.ticket_discount_percent if tier else 0,
+        'food_drink_discount_percent':
+            (tier.food_drink_discount_percent or 0) if tier else 0,
+        'free_ticket_used': bool(tier) and free_tickets_left(booking.user) > 0,
+    }
+    if any(getattr(booking, field) != value
+           for field, value in snapshot.items()):
+        for field, value in snapshot.items():
+            setattr(booking, field, value)
+        booking.save(update_fields=list(snapshot))
+    return booking
+
+
+def ticket_prices(booking):
+    """Each ticket type's price at this screening after the booking's
+    ticket discount, taken off each ticket on its own (4.10)."""
+    return {price.ticket_type_id: apply_discount(
+                price.price_pence, booking.ticket_discount_percent)
+            for price in booking.screening.prices.all()}
+
+
+def seat_prices(booking, holds):
+    """What each held seat costs, in the holds' order: its price after
+    the booking's ticket discount, except that a free ticket from the
+    allowance goes on the cheapest one that isn't a companion's (4.4).
+    A companion ticket is free already, so it would waste it."""
+    prices = ticket_prices(booking)
+    charged = [prices[hold.ticket_type_id] for hold in holds]
+    if booking.free_ticket_used:
+        eligible = [n for n, hold in enumerate(holds)
+                    if not hold.ticket_type.is_companion and charged[n]]
+        if eligible:
+            charged[min(eligible, key=lambda n: charged[n])] = 0
+    return charged
+
+
 def basket_lines(booking, holds):
-    """Each held seat with its price in pence at this screening."""
-    prices = {price.ticket_type_id: price.price_pence
-              for price in booking.screening.prices.all()}
-    return [(hold, prices[hold.ticket_type_id]) for hold in holds]
+    """Each held seat with its price in pence at this screening, after
+    any membership discount or free ticket."""
+    holds = list(holds)
+    return list(zip(holds, seat_prices(booking, holds)))
 
 
 def basket_total(booking, holds):
     """What the customer pays for their held seats and any food, in
-    pence, the food at the price it was ordered at. Discounts and
-    vouchers join it as those features arrive (4.10)."""
+    pence, the food at the price it was ordered at, each after the
+    booking's membership discount. Vouchers join it later (4.10)."""
     seats = sum(price for _, price in basket_lines(booking, holds))
-    food = sum(item.line_total_pence for item in booking.order_items.all())
+    food = sum(item.charged_pence for item in booking.order_items.all())
     return seats + food
 
 
@@ -566,6 +641,7 @@ def start_payment(booking, success_url, cancel_url):
     dropped = drop_unavailable_food(booking)
     if dropped:
         raise FoodChanged(dropped)
+    apply_membership(booking)
     total = basket_total(booking, holds)
     provider = get_provider()
     previous = booking.stripe_checkout_session_id

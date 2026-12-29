@@ -1,7 +1,7 @@
 {% load screenings_extras %}{% comment %}What's in a booking: each seat with its ticket type and price, then any
 under 2s, then any food with how it's handed over, at the price it was
-ordered at. Needs lines, as pairs of a held or sold seat and its price
-in pence, and booking in the context.{% endcomment %}
+ordered at, all after any membership discount. Needs lines, as pairs of a
+held or sold seat and its price in pence, and booking in the context.{% endcomment %}
 <ul class="booking-lines" role="list">
   {% for line, price in lines %}
     <li>
@@ -20,8 +20,12 @@ in pence, and booking in the context.{% endcomment %}
     {% for item in food %}
       <li>
         <span>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</span>
-        <span>{{ item.line_total_pence|pounds }}</span>
+        <span>{{ item.charged_pence|pounds }}</span>
       </li>
     {% endfor %}
   {% endif %}{% endwith %}
 </ul>
+{% if booking.free_ticket_used %}<p>Includes 1 of your free tickets.</p>{% endif %}
+{% if booking.ticket_discount_percent or booking.food_drink_discount_percent %}
+  <p>Prices include your {{ booking.membership_tier_at_booking|default:"membership" }} discount{% if booking.ticket_discount_percent %}, {{ booking.ticket_discount_percent }}% off tickets{% endif %}{% if booking.food_drink_discount_percent %}, {{ booking.food_drink_discount_percent }}% off food and drink{% endif %}.</p>
+{% endif %}

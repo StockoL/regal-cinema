@@ -29,6 +29,7 @@
     {% endif %}
     <div class="heading-rule" data-variant="section"><h2>Your account</h2><span class="heading-rule__line" aria-hidden="true"></span></div>
     <ul class="flow" role="list">
+      <li>{% if member_tier %}You're a {{ member_tier }} until {{ profile.membership_expires_at|date:"j F Y" }}. <a href="{% url 'membership:tiers' %}">Your membership</a>{% elif profile.membership_tier %}Your {{ profile.membership_tier }} membership ended on {{ profile.membership_expires_at|date:"j F Y" }}. <a href="{% url 'membership:tiers' %}">Renew your membership</a>. Nothing is taken automatically.{% else %}Membership: <a href="{% url 'membership:tiers' %}">see the tiers</a>{% endif %}</li>
       <li><a href="{% url 'accounts:my_data' %}">Download my data</a>, everything the site holds about you, as a file</li>
       {% if not user.is_staff %}<li><a href="{% url 'accounts:delete_account' %}">Delete my account</a></li>{% endif %}
     </ul>

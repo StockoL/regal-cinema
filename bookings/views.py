@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from accounts.models import Profile
 from concessions.models import OrderItem
 from concessions.services import (
     MAX_EACH,
@@ -17,6 +18,7 @@ from concessions.services import (
     menu,
     set_food_order,
 )
+from membership.services import can_book, friends_open_at, priority_hours
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
@@ -33,6 +35,7 @@ from .services import (
     HoldsExpired,
     SeatsUnavailable,
     amend_booking,
+    apply_membership,
     basket_lines,
     basket_total,
     cancel_pending_booking,
@@ -92,8 +95,9 @@ def screening_seats(request, pk):
                       {'screening': screening}, status=410)
     venue = get_settings()
     closed = screening.online_sales_closed_under(venue)
+    open_to_them = can_book(request.user, screening)
     error = None
-    if (request.method == 'POST' and not closed
+    if (request.method == 'POST' and not closed and open_to_them
             and not venue.online_sales_paused):
         ids = [int(i) for i in request.POST.getlist('seats') if i.isdecimal()]
         if ids:
@@ -108,6 +112,10 @@ def screening_seats(request, pk):
         'screening': screening,
         'venue': venue,
         'closed': closed,
+        'open_to_them': open_to_them,
+        'friends_from': None if open_to_them else friends_open_at(
+            screening, priority_hours(request.user)),
+        'now': timezone.now(),
         'seat_areas': seat_plan(screening, own_booking=booking),
         'ticked': ticked,
         'error': error,
@@ -152,12 +160,14 @@ def screening_tickets(request, pk):
         infants = booking.infant_count if booking else 0
     error = None
 
-    # Closed or paused, no new hold starts, and the seat page says why.
-    # A booking already pending can still go on to pay (4.23).
+    # Closed, paused or not yet open to them, no new hold starts, and
+    # the seat page says why. A booking already pending can still go on
+    # to pay (4.18, 4.23).
     venue = get_settings()
     if request.method == 'POST' and (
         screening.online_sales_closed_under(venue)
         or venue.online_sales_paused
+        or not can_book(request.user, screening)
     ):
         return redirect('bookings:screening_seats', pk=screening.pk)
     if request.method == 'POST':
@@ -307,7 +317,7 @@ def booking_food(request, reference):
 def booking_checkout(request, reference):
     """Where a pending booking goes next. Payment comes with Stripe
     (4.13)."""
-    booking = owned_pending_booking(request, reference)
+    booking = apply_membership(owned_pending_booking(request, reference))
     holds = booking.holds.select_related('seat', 'ticket_type').order_by(
         '-seat__area', 'seat__row_index', 'seat__column_index'
     )
@@ -393,7 +403,8 @@ def booking_list(request):
     """My bookings: everything the customer has paid for, upcoming first
     and then past, each with its status. A cancelled booking stays with
     its status rather than disappearing (journey 7; brief decision 6).
-    Unpaid bookings are left out: they're still at checkout."""
+    Unpaid bookings are left out: they're still at checkout. The account
+    section says where their membership stands (journey 8, "Lapsed")."""
     bookings = (
         request.user.bookings.exclude(status=Booking.Status.PENDING)
         .select_related('screening__film', 'screening__screen')
@@ -412,8 +423,12 @@ def booking_list(request):
     venue = get_settings()
     for booking in bookings:
         booking.cancel_state = cancellation_state(booking, venue)
+    profile = Profile.objects.select_related('membership_tier').get(
+        user=request.user)
     return render(request, 'bookings/booking_list.html', {
         'venue': venue,
+        'profile': profile,
+        'member_tier': profile.current_tier(now),
         'upcoming': [b for b in bookings if b.screening.date_time >= now],
         'past': [b for b in reversed(bookings)
                  if b.screening.date_time < now],

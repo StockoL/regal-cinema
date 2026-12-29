@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.utils import timezone
 
 
 class UserManager(BaseUserManager):
@@ -65,6 +66,32 @@ class User(AbstractUser):
     @property
     def email_verified(self):
         return self.email_verified_at is not None
+
+
+class Profile(models.Model):
+    """What an account holds beyond logging in: its membership (4.5).
+    Made with the account, by a signal, so signing up is one form
+    (4.16)."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE,
+                                related_name='profile')
+    membership_tier = models.ForeignKey(
+        'membership.MembershipTier', on_delete=models.PROTECT,
+        related_name='profiles', null=True, blank=True,
+    )
+    membership_expires_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f'Profile of {self.user}'
+
+    def current_tier(self, now=None):
+        """The tier while the membership lasts, or None. Valid means the
+        expiry is still ahead, never a staff judgement (4.5)."""
+        now = now or timezone.now()
+        if (self.membership_tier_id and self.membership_expires_at
+                and self.membership_expires_at > now):
+            return self.membership_tier
+        return None
 
 
 # The address can't receive mail: .invalid is reserved for exactly that.

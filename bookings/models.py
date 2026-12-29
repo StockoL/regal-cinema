@@ -148,6 +148,17 @@ class Booking(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
         related_name='bookings_checked_in', null=True, blank=True,
     )
+    # The membership it was bought with and the rates that applied,
+    # kept so changing a tier never changes an old booking (4.2).
+    membership_tier_at_booking = models.ForeignKey(
+        'membership.MembershipTier', on_delete=models.SET_NULL,
+        related_name='bookings', null=True, blank=True,
+    )
+    ticket_discount_percent = models.PositiveSmallIntegerField(default=0)
+    food_drink_discount_percent = models.PositiveSmallIntegerField(default=0)
+    # Whether its cheapest ticket was free from the member's yearly
+    # allowance. A paid booking with this set uses one up (4.4).
+    free_ticket_used = models.BooleanField(default=False)
     # Under 2s, free and on a lap, so they have no seat (4.2).
     infant_count = models.PositiveSmallIntegerField(default=0)
     # How many seats the customer chose, so confirming can tell if a
@@ -165,6 +176,16 @@ class Booking(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(ticket_discount_percent__lte=100),
+                name='booking_ticket_discount_at_most_100',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(food_drink_discount_percent__lte=100),
+                name='booking_food_discount_at_most_100',
+            ),
+        ]
         # Each sensitive staff action has its own permission (4.9).
         permissions = [
             ('view_bookings', 'Can look up bookings and guest lists'),
@@ -256,7 +277,8 @@ class StripeEvent(models.Model):
 
 
 class Refund(models.Model):
-    """One refund against a booking's payment. It's created pending,
+    """One refund against the payment for a booking or a membership.
+    It's created pending,
     sent to the provider once the transaction has committed, and then
     marked succeeded or failed. A failed one is kept, so it can be
     retried and shown to staff (4.2, 4.32)."""
@@ -266,8 +288,14 @@ class Refund(models.Model):
         SUCCEEDED = 'succeeded', 'Succeeded'
         FAILED = 'failed', 'Failed'
 
+    # What the refund is for: a booking or a membership, exactly one.
     booking = models.ForeignKey(
-        Booking, on_delete=models.PROTECT, related_name='refunds'
+        Booking, on_delete=models.PROTECT, related_name='refunds',
+        null=True, blank=True,
+    )
+    membership_purchase = models.ForeignKey(
+        'membership.MembershipPurchase', on_delete=models.PROTECT,
+        related_name='refunds', null=True, blank=True,
     )
     amount_pence = models.PositiveIntegerField()
     reason = models.CharField(max_length=200)
@@ -290,8 +318,36 @@ class Refund(models.Model):
     # The reason given to an automatic refund of a second payment (4.32).
     DUPLICATE_PAYMENT = 'duplicate_payment'
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(booking__isnull=False,
+                             membership_purchase__isnull=True)
+                    | models.Q(booking__isnull=True,
+                               membership_purchase__isnull=False)
+                ),
+                name='refund_for_one_thing',
+            ),
+        ]
+
     def __str__(self):
-        return f'{self.amount_pence}p refund for {self.booking.reference}'
+        return f'{self.amount_pence}p refund for {self.paid_for}'
+
+    @property
+    def paid_for(self):
+        """What was refunded, as staff read it: a booking's reference,
+        or the membership."""
+        if self.booking_id:
+            return self.booking.reference
+        return f'{self.membership_purchase.tier} membership'
+
+    @property
+    def customer(self):
+        """Whose payment it was, if their account still exists."""
+        if self.booking_id:
+            return self.booking.user
+        return self.membership_purchase.user
 
     @property
     def reason_text(self):
@@ -317,6 +373,9 @@ class OutboundEmail(models.Model):
         REFUND_ISSUED = 'refund_issued', 'Refund issued'
         SCREENING_CANCELLED = 'screening_cancelled', 'Screening cancelled'
         VOUCHER_ISSUED = 'voucher_issued', 'Voucher issued'
+        MEMBERSHIP_CONFIRMATION = (
+            'membership_confirmation', 'Membership confirmation'
+        )
         MEMBERSHIP_RENEWAL = 'membership_renewal', 'Membership renewal'
 
     class Status(models.TextChoices):

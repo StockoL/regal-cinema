@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -14,6 +15,8 @@ from bookings.models import (
     SeatBooking,
 )
 from bookings.tests.test_holds import make_screening
+from membership.models import (MEMBERSHIP_LENGTH, MembershipPurchase,
+                               MembershipTier)
 from screenings.models import Seat, TicketType
 
 User = get_user_model()
@@ -108,6 +111,40 @@ class MyDataTests(TestCase):
                          950)
         self.assertEqual(data['emails'][0]['subject'], 'Your booking RGL')
 
+    def test_it_holds_the_membership_and_its_purchases(self):
+        tier = MembershipTier.objects.create(name='Friend',
+                                             annual_fee_pence=3000)
+        bought = timezone.now() - timedelta(days=2)
+        purchase = MembershipPurchase.objects.create(
+            user=self.customer, tier=tier, amount_paid_pence=3000,
+            status=MembershipPurchase.Status.PAID, purchased_at=bought,
+            expires_at=bought + MEMBERSHIP_LENGTH)
+        Refund.objects.create(
+            membership_purchase=purchase, amount_pence=3000,
+            reason='Withdrawn', stripe_payment_intent_id='pi_2',
+            created_by=self.staff, status=Refund.Status.SUCCEEDED)
+        profile = self.customer.profile
+        profile.membership_tier = tier
+        profile.membership_expires_at = purchase.expires_at
+        profile.save()
+        self.booking.membership_tier_at_booking = tier
+        self.booking.ticket_discount_percent = 10
+        self.booking.free_ticket_used = True
+        self.booking.save()
+        data = self.data()
+        self.assertEqual(data['membership'], {
+            'tier': 'Friend', 'runs_until': purchase.expires_at.isoformat(),
+        })
+        [bought_one] = data['membership_purchases']
+        self.assertEqual(bought_one['tier'], 'Friend')
+        self.assertEqual(bought_one['amount_paid_pence'], 3000)
+        self.assertEqual(bought_one['status'], 'paid')
+        self.assertEqual(bought_one['refunds'][0]['amount_pence'], 3000)
+        booking = data['bookings'][0]
+        self.assertEqual(booking['membership_tier'], 'Friend')
+        self.assertEqual(booking['ticket_discount_percent'], 10)
+        self.assertTrue(booking['free_ticket_used'])
+
     def test_nothing_about_anyone_else_is_in_it(self):
         content = self.download().content.decode()
         for someone_else in ('sam@example.com', self.theirs.reference,
@@ -118,13 +155,15 @@ class MyDataTests(TestCase):
 
     def test_more_bookings_make_no_more_queries(self):
         """The session, the customer, their bookings with each screening,
-        then their seats, cancellation requests, refunds and emails."""
+        then their seats, cancellation requests, refunds and emails, then
+        their profile and membership purchases. Purchases' refunds would
+        be one more, only when there are purchases."""
         self.download()
-        with self.assertNumQueries(7):
+        with self.assertNumQueries(9):
             self.download()
         self.book(self.customer, Seat.objects.create(
             screen=self.screening.screen, layout=self.screening.layout,
             area=Seat.Area.STALLS, number=3, row_index=0, column_index=3,
         ))
-        with self.assertNumQueries(7):
+        with self.assertNumQueries(9):
             self.download()

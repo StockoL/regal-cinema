@@ -1,0 +1,11 @@
+{% load screenings_extras %}<!doctype html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>You're a {{ purchase.tier }} of Regal Cinema</title></head>
+<body>
+  <h1>Thank you for joining</h1>
+  <p>Your {{ purchase.tier }} membership is paid and runs until {{ purchase.expires_at|date:"j F Y" }}.</p>
+  <p>You paid {{ purchase.amount_paid_pence|pounds }} for the year. Membership never renews by itself, so nothing more will be taken. You can renew from the membership page when it's due.</p>
+  <p>Questions? Call the box office on <a href="tel:+441632960123">01632 960 123</a>.</p>
+  <p>Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.</p>
+</body>
+</html>

@@ -4,6 +4,7 @@ from bookings.reconcile import (
     clear_expired_sessions,
     delete_old_emails,
     forget_old_customers,
+    forget_old_members,
     recheck_stuck_payments,
     retry_emails,
     retry_fees,
@@ -52,8 +53,16 @@ class Command(BaseCommand):
             f"Removed {removed['holds']} expired {holds} and "
             f"{removed['bookings']} abandoned {bookings}."
         )
+        noun = ('membership' if removed['memberships'] == 1
+                else 'memberships')
+        self.stdout.write(f"Removed {removed['memberships']} {noun} never "
+                          f"paid for.")
         forgotten = forget_old_customers()
         noun = 'booking' if forgotten == 1 else 'bookings'
+        self.stdout.write(f'Removed the customer from {forgotten} {noun} '
+                          f'over six years old.')
+        forgotten = forget_old_members()
+        noun = 'membership' if forgotten == 1 else 'memberships'
         self.stdout.write(f'Removed the customer from {forgotten} {noun} '
                           f'over six years old.')
         deleted = delete_old_emails()

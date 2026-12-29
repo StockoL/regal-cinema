@@ -1,0 +1,115 @@
+/* A Friends tier on the membership page, with its fee and a row for
+   each benefit. Cards in a row share a height, with the button at the
+   foot, so their benefits line up (REGAL-12). */
+.tier-grid {
+  --grid-min-item-size: min(100%, 22rem);
+}
+
+.tier-card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-s-m);
+}
+
+/* The card's art: a text-free field with the logo and the tier's
+   name over it, kept to the middle 64% where the field leaves room for
+   type. Its size follows the card, so the name scales with the art. */
+.tier-card__art {
+  position: relative;
+  container-type: inline-size;
+}
+
+.tier-card__field {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.tier-card__art-text {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: 18%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqi;
+  text-align: center;
+  color: var(--color-text);
+  font-size: 3.4cqi;
+}
+
+.tier-card__insignia {
+  inline-size: 46%;
+  block-size: auto;
+}
+
+.tier-card__art-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.7em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-link);
+}
+
+.tier-card__art-text p {
+  margin: 0;
+}
+
+.tier-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3xs) var(--space-s);
+}
+
+.tier-card__fee {
+  font-size: var(--step-1);
+  color: var(--color-link);
+}
+
+/* One grid for the list, and each row a subgrid of it, so the value
+   column is as wide as the longest value and every row lines up. */
+.tier-benefits {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--space-s);
+}
+
+.tier-benefits > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding-block: var(--space-2xs);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.tier-benefits__value {
+  color: var(--color-link);
+  font-variant-numeric: tabular-nums;
+}
+
+/* At the foot of the card, clear of the last benefit. */
+.tier-benefits {
+  margin-block-end: var(--space-s);
+}
+
+.tier-card__action {
+  margin-block-start: auto;
+}
+
+/* The button fills the foot of the card, in a form or not. */
+.tier-card__action.button,
+.tier-card__action .button {
+  inline-size: 100%;
+}
+
+/* On a narrow card the small line would be too small to read, and the
+   real name and fee are just below, so the art keeps only the name. */
+@container (width < 22rem) {
+  .tier-card__art-text p:not(.tier-card__art-name) {
+    display: none;
+  }
+}

@@ -129,18 +129,21 @@ class TidyUpTests(TestCase):
 
     def test_a_hold_expired_over_a_day_ago_is_deleted(self):
         self.expired(hours=25)
-        self.assertEqual(tidy_up(), {'holds': 1, 'bookings': 0})
+        self.assertEqual(
+            tidy_up(), {'holds': 1, 'bookings': 0, 'memberships': 0})
         self.assertFalse(SeatHold.objects.exists())
 
     def test_a_hold_expired_under_a_day_ago_is_kept(self):
         """Lazy expiry already frees the seat (4.8), so there's no hurry."""
         self.expired(hours=23)
-        self.assertEqual(tidy_up(), {'holds': 0, 'bookings': 0})
+        self.assertEqual(
+            tidy_up(), {'holds': 0, 'bookings': 0, 'memberships': 0})
         self.assertTrue(SeatHold.objects.exists())
 
     def test_a_pending_booking_over_a_week_old_goes_with_its_holds(self):
         self.created(self.booking, days=8)
-        self.assertEqual(tidy_up(), {'holds': 0, 'bookings': 1})
+        self.assertEqual(
+            tidy_up(), {'holds': 0, 'bookings': 1, 'memberships': 0})
         self.assertFalse(Booking.objects.exists())
         self.assertFalse(SeatHold.objects.exists())
 
@@ -151,7 +154,8 @@ class TidyUpTests(TestCase):
                                  quantity=1, unit_price_pence=300,
                                  vat_rate_percent=20)
         self.created(self.booking, days=8)
-        self.assertEqual(tidy_up(), {'holds': 0, 'bookings': 1})
+        self.assertEqual(
+            tidy_up(), {'holds': 0, 'bookings': 1, 'memberships': 0})
         self.assertFalse(OrderItem.objects.exists())
 
     def test_a_pending_booking_under_a_week_old_is_kept(self):
@@ -180,7 +184,8 @@ class TidyUpTests(TestCase):
     def test_running_twice_is_harmless(self):
         self.created(self.booking, days=8)
         tidy_up()
-        self.assertEqual(tidy_up(), {'holds': 0, 'bookings': 0})
+        self.assertEqual(
+            tidy_up(), {'holds': 0, 'bookings': 0, 'memberships': 0})
 
     def test_the_command_reports_what_it_removed(self):
         self.created(self.booking, days=8)

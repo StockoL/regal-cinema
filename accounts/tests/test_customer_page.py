@@ -72,12 +72,13 @@ class CustomerPageTests(TestCase):
                             'a staff account, managed in the admin')
 
     def test_more_bookings_make_no_more_queries(self):
+        """A fixed number, with one for the customer's memberships."""
         self.find('jo@example.com')
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.find('jo@example.com')
         Booking.objects.create(screening=self.screening, user=self.customer,
                                status=Booking.Status.PAID)
-        with self.assertNumQueries(8):
+        with self.assertNumQueries(9):
             self.find('jo@example.com')
 
 

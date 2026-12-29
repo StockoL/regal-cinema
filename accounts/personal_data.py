@@ -6,6 +6,8 @@ from django.db.models import Prefetch
 
 from bookings.models import OutboundEmail, SeatBooking
 
+from .models import Profile
+
 
 def when(moment):
     return moment.isoformat() if moment else None
@@ -13,7 +15,8 @@ def when(moment):
 
 def personal_data(account):
     bookings = (
-        account.bookings.select_related('screening__film', 'screening__screen')
+        account.bookings.select_related('screening__film', 'screening__screen',
+                                        'membership_tier_at_booking')
         .prefetch_related(
             Prefetch('seats', queryset=SeatBooking.objects.select_related(
                 'seat', 'ticket_type',
@@ -21,6 +24,12 @@ def personal_data(account):
             'cancellations', 'refunds',
         )
         .order_by('created_at')
+    )
+    profile = Profile.objects.select_related('membership_tier').get(
+        user=account)
+    purchases = (
+        account.membership_purchases.select_related('tier')
+        .prefetch_related('refunds').order_by('pk')
     )
     emails = OutboundEmail.objects.filter(
         recipient__iexact=account.email,
@@ -32,6 +41,20 @@ def personal_data(account):
             'last_logged_in': when(account.last_login),
             'email_confirmed': when(account.email_verified_at),
         },
+        'membership': {
+            'tier': (profile.membership_tier.name
+                     if profile.membership_tier else None),
+            'runs_until': when(profile.membership_expires_at),
+        },
+        'membership_purchases': [
+            {'tier': purchase.tier.name,
+             'amount_paid_pence': purchase.amount_paid_pence,
+             'status': purchase.status,
+             'bought': when(purchase.purchased_at),
+             'runs_until': when(purchase.expires_at),
+             'refunds': refunds_data(purchase.refunds.all())}
+            for purchase in purchases
+        ],
         'bookings': [booking_data(booking) for booking in bookings],
         'emails': [
             {'subject': email.subject, 'written': when(email.created_at),
@@ -52,6 +75,11 @@ def booking_data(booking):
         'paid': when(booking.paid_at),
         'amount_charged_pence': booking.amount_charged_pence,
         'infants': booking.infant_count,
+        'membership_tier': (booking.membership_tier_at_booking.name
+                            if booking.membership_tier_at_booking else None),
+        'ticket_discount_percent': booking.ticket_discount_percent,
+        'food_drink_discount_percent': booking.food_drink_discount_percent,
+        'free_ticket_used': booking.free_ticket_used,
         'seats': [
             {'seat': sold.seat.label, 'ticket_type': sold.ticket_type.name,
              'price_pence': sold.price_pence,
@@ -65,9 +93,13 @@ def booking_data(booking):
              'decided': when(cancellation.decided_at)}
             for cancellation in booking.cancellations.all()
         ],
-        'refunds': [
-            {'amount_pence': refund.amount_pence, 'status': refund.status,
-             'made': when(refund.created_at)}
-            for refund in booking.refunds.all()
-        ],
+        'refunds': refunds_data(booking.refunds.all()),
     }
+
+
+def refunds_data(refunds):
+    return [
+        {'amount_pence': refund.amount_pence, 'status': refund.status,
+         'made': when(refund.created_at)}
+        for refund in refunds
+    ]

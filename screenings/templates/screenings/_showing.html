@@ -1,5 +1,6 @@
 {% load screenings_extras %}{% comment %}One showing on a film's own page: its time and details, then a button to
-its seats, or why it can't be booked online. Needs screening and venue in
+its seats, why it can't be booked online, or when it opens to this
+customer. Needs screening and venue in
 the context.{% endcomment %}
 {% with reason=screening|why_not_online:venue time=screening.date_time|time:"H:i" %}
 <div class="showing__details">
@@ -8,6 +9,8 @@ the context.{% endcomment %}
 </div>
 {% if reason %}
   <span class="showing__note">{{ reason }}</span>
+{% elif screening.not_yet_open %}
+  <span class="showing__note">{% include 'screenings/_opens_label.html' %}. <a href="{% url 'membership:tiers' %}">See membership</a></span>
 {% else %}
   <a class="button" data-variant="primary" href="{% url 'bookings:screening_seats' screening.pk %}">Choose seats<span class="visually-hidden"> for {{ time }}</span></a>
 {% endif %}

@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from accounts.models import get_system_user
 from concessions.models import OrderItem
+from membership.models import MembershipPurchase
 from payments.base import PaymentUnavailable
 
 from .emails import send_outbound_email
@@ -61,8 +62,9 @@ def recheck_stuck_payments():
 
 
 def tidy_up():
-    """Delete holds that expired over a day ago, and pending bookings
-    over a week old with their holds and food. Lazy expiry already frees
+    """Delete holds that expired over a day ago, pending bookings over a
+    week old with their holds and food, and membership purchases still
+    pending after a week, never paid for (4.30). Lazy expiry already frees
     the seats (4.8), so this only keeps the tables small. A booking with a
     refund, a sold seat, a cancellation or an audit entry is kept,
     because money or history is attached to it. Returns the counts."""
@@ -80,7 +82,12 @@ def tidy_up():
         # The food protects its booking, so it goes first (4.21).
         OrderItem.objects.filter(booking__in=abandoned).delete()
         _, deleted = abandoned.delete()
-    return {'holds': holds, 'bookings': deleted.get('bookings.Booking', 0)}
+        memberships, _ = MembershipPurchase.objects.filter(
+            status=MembershipPurchase.Status.PENDING,
+            created_at__lt=now - ABANDONED_AFTER, refunds__isnull=True,
+        ).delete()
+    return {'holds': holds, 'bookings': deleted.get('bookings.Booking', 0),
+            'memberships': memberships}
 
 
 def retry_refunds():
@@ -155,6 +162,16 @@ def forget_old_customers():
     cutoff = years_before(timezone.now(), CUSTOMER_KEPT_YEARS)
     return Booking.objects.filter(
         user__isnull=False, screening__date_time__lt=cutoff,
+    ).update(user=None)
+
+
+def forget_old_members():
+    """Remove the customer from memberships that ended over six years
+    ago, keeping them as sales figures, as for bookings (4.30). Returns
+    how many were changed."""
+    cutoff = years_before(timezone.now(), CUSTOMER_KEPT_YEARS)
+    return MembershipPurchase.objects.filter(
+        user__isnull=False, expires_at__lt=cutoff,
     ).update(user=None)
 
 

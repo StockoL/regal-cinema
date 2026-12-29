@@ -1,0 +1,8 @@
+{% autoescape off %}{% load screenings_extras %}You paid {{ purchase.amount_paid_pence|pounds }} for a {{ purchase.tier }} membership, but by the time your payment reached us you were already a member. You're a {{ profile.membership_tier }} until {{ profile.membership_expires_at|date:"j F Y" }}, and you can change tier once that ends.
+
+We're refunding the {{ purchase.amount_paid_pence|pounds }} to the card you paid with. Card refunds usually take 5 to 10 working days to appear. Your membership hasn't changed.
+
+Questions? Call the box office on 01632 960 123.
+
+Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.
+{% endautoescape %}

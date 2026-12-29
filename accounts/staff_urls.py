@@ -9,4 +9,6 @@ urlpatterns = [
     path('', staff_views.customer, name='customer'),
     path('<int:pk>/access/', staff_views.account_access,
          name='account_access'),
+    path('memberships/<int:pk>/refund/', staff_views.refund_membership,
+         name='refund_membership'),
 ]

@@ -338,7 +338,10 @@ class Screening(models.Model):
     date_time = models.DateTimeField()
     ends_at = models.DateTimeField(blank=True, editable=False)
     cancelled_at = models.DateTimeField(null=True, blank=True)
-    public_onsale_at = models.DateTimeField(null=True, blank=True)
+    # When the public can book. Members book earlier by their tier's
+    # priority hours, and blank means Friends only (4.18).
+    public_onsale_at = models.DateTimeField(null=True, blank=True,
+                                            default=timezone.now)
     is_private = models.BooleanField(default=False)
     has_captions = models.BooleanField(default=False)
     has_audio_description = models.BooleanField(default=False)

@@ -479,11 +479,13 @@ To deploy your own copy:
 4. When Render asks for `DATABASE_URL`, paste the Neon connection string. It also asks for `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD`: the project's own Gmail address and a Gmail app password for it, never a personal account or the account's normal password. The reasons are in the [development log](docs/development_log.md#9-november-2026-sending-email). Render generates `SECRET_KEY` itself, and `render.yaml` sets `DEBUG` to `False`.
 5. Apply the blueprint and wait for the first build. The build log shows the migrations running against Neon.
 6. Open `/health/` on the new site. It should return `ok`.
-7. Create an admin account. The free plan has no shell on Render, so run `createsuperuser` from your own machine with `DATABASE_URL` set to the Neon string for that terminal session only. Real environment variables take priority over `.env`.
+7. Create an admin account and load the demo data. The free plan has no shell on Render, so run these from your own machine with `DATABASE_URL` set to the Neon string for that terminal session only. Real environment variables take priority over `.env`. A migration never loads demo data, so the live site has no membership tiers until `seed_tiers` has been run once.
 
    ```powershell
    $env:DATABASE_URL = "your-neon-connection-string"
    .venv\Scripts\python manage.py createsuperuser
+   .venv\Scripts\python manage.py seed_seats
+   .venv\Scripts\python manage.py seed_tiers
    Remove-Item Env:DATABASE_URL
    ```
 
@@ -536,15 +538,16 @@ The project runs on PostgreSQL locally as well as in production, never SQLite. T
    DATABASE_URL=postgres://regal:choose-a-password@localhost:5432/regal_cinema
    ```
 
-5. Create the tables, load the demo seat plan for Screen 1, and make an account for the admin.
+5. Create the tables, load the demo seat plan for Screen 1 and the two demo membership tiers, and make an account for the admin.
 
    ```text
    python manage.py migrate
    python manage.py seed_seats
+   python manage.py seed_tiers
    python manage.py createsuperuser
    ```
 
-   `seed_seats` is demo data for this fictional venue, so it's run by hand and is safe to run again: it does nothing if the screen already has seats. To load a changed plan, run `python manage.py seed_seats --replace`. That's refused once Screen 1 has any screenings, and from then on the plan is edited in the admin. The reasons are in the [development log](docs/development_log.md#4-november-2026-demo-data-and-reference-data).
+   `seed_seats` is demo data for this fictional venue, so it's run by hand and is safe to run again: it does nothing if the screen already has seats. To load a changed plan, run `python manage.py seed_seats --replace`. That's refused once Screen 1 has any screenings, and from then on the plan is edited in the admin. The reasons are in the [development log](docs/development_log.md#4-november-2026-demo-data-and-reference-data). `seed_tiers` adds Friend and Premium Friend the same way, and leaves a tier that already exists alone, so a fee changed in the admin is never undone.
 6. Start the server with `python manage.py runserver` and open http://127.0.0.1:8000/. The admin is at http://127.0.0.1:8000/admin/.
 7. Run the tests and the checks recorded in the [testing doc](docs/testing.md). The style and vulnerability checks need the development requirements, which Render never installs. The tests use a fake payment provider, so they never call Stripe, whatever `.env` holds.
 
@@ -592,7 +595,7 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ### Visual design
 
-The visual design is my own direction: I set the brief, chose the colours and fonts, decided what to change in each version and approved the result. ChatGPT produced the mock-ups and drew the artwork from my ideas, including the logo, the icons, the corners on the film cards and the picture for a film with no poster. [How the look was designed](docs/design_process.md) goes through each decision. This note covers the visual design only.
+The visual design is my own direction: I set the brief, chose the colours and fonts, decided what to change in each version and approved the result. ChatGPT produced the mock-ups and drew the artwork from my ideas, including the logo, the icons, the corners on the film cards, the picture for a film with no poster and the two membership cards. [How the look was designed](docs/design_process.md) goes through each decision. This note covers the visual design only.
 
 ### Code from other sources
 
