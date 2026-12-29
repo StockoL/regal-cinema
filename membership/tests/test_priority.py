@@ -1,11 +1,15 @@
 from datetime import timedelta
+from html import unescape
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
 from django.utils import timezone
 
-from bookings.tests.test_views import make_future_screening
+from bookings.models import SeatHold
+from bookings.tests.test_views import (
+    TicketTypesTests, make_future_screening, text_of,
+)
 from membership.models import MembershipTier
 from membership.services import can_book
 
@@ -69,3 +73,70 @@ class CanBookTests(TestCase):
         self.assertTrue(can_book(self.member, self.screening))
         self.assertFalse(can_book(self.public, self.screening, later))
         self.assertFalse(can_book(AnonymousUser(), self.screening, later))
+
+
+class PriorityBookingPageTests(TestCase):
+    """Before a screening opens to someone, its seat page says when it
+    will, and no step lets them hold seats (journey 9, "Not eligible",
+    "Friends only")."""
+
+    def setUp(self):
+        self.page = TicketTypesTests('setUp')
+        self.page.client = self.client
+        self.page.setUp()
+        self.screening = self.page.screening
+        self.onsale = timezone.localtime(timezone.now() + timedelta(days=3))
+        self.screening.date_time = timezone.now() + timedelta(days=10)
+        self.screening.public_onsale_at = self.onsale
+        self.screening.save()
+        self.friend = MembershipTier.objects.create(
+            name='Friend', annual_fee_pence=3000, priority_booking_hours=48)
+
+    def text(self):
+        return unescape(text_of(self.client.get(
+            self.page.seats_url).content.decode()))
+
+    def test_the_public_are_told_when_friends_and_everyone_can_book(self):
+        friends = self.onsale - timedelta(hours=48)
+        page = self.text()
+        self.assertIn(
+            f'Friends can book from {friends:%A} {friends.day} '
+            f'{friends:%B} at {friends:%H:%M}, open to all from '
+            f'{self.onsale:%A} {self.onsale.day} {self.onsale:%B} at '
+            f'{self.onsale:%H:%M}.', page)
+        self.assertNotIn('Tick the seats you want', page)
+        self.assertContains(self.client.get(self.page.seats_url),
+                            'href="/membership/"')
+
+    def test_once_friends_can_book_the_public_are_told_so(self):
+        self.screening.public_onsale_at = timezone.now() + timedelta(hours=1)
+        self.screening.save()
+        self.assertIn('Friends can book now, open to all from', self.text())
+
+    def test_a_friends_only_screening_says_so(self):
+        self.screening.public_onsale_at = None
+        self.screening.save()
+        page = self.text()
+        self.assertIn('Friends only.', page)
+        self.assertNotIn('open to all', page)
+
+    def test_a_member_in_their_window_gets_the_seat_map(self):
+        user = User.objects.create_user('jo@example.com', 'a-long-pw-1')
+        profile = user.profile
+        profile.membership_tier = self.friend
+        profile.membership_expires_at = timezone.now() + timedelta(days=99)
+        profile.save()
+        self.screening.public_onsale_at = timezone.now() + timedelta(hours=1)
+        self.screening.save()
+        self.client.force_login(user)
+        self.assertIn('Tick the seats you want', self.text())
+
+    def test_seats_cant_be_chosen_by_posting(self):
+        response = self.client.post(self.page.seats_url, {
+            'seats': [seat.pk for seat in self.page.seats]})
+        self.assertNotEqual(response.status_code, 302)
+
+    def test_seats_cant_be_held_by_posting_the_ticket_step(self):
+        response = self.page.submit()
+        self.assertRedirects(response, self.page.seats_url)
+        self.assertFalse(SeatHold.objects.exists())

@@ -18,6 +18,7 @@ from concessions.services import (
     menu,
     set_food_order,
 )
+from membership.services import can_book, friends_open_at
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
@@ -93,8 +94,9 @@ def screening_seats(request, pk):
                       {'screening': screening}, status=410)
     venue = get_settings()
     closed = screening.online_sales_closed_under(venue)
+    open_to_them = can_book(request.user, screening)
     error = None
-    if (request.method == 'POST' and not closed
+    if (request.method == 'POST' and not closed and open_to_them
             and not venue.online_sales_paused):
         ids = [int(i) for i in request.POST.getlist('seats') if i.isdecimal()]
         if ids:
@@ -109,6 +111,9 @@ def screening_seats(request, pk):
         'screening': screening,
         'venue': venue,
         'closed': closed,
+        'open_to_them': open_to_them,
+        'friends_from': None if open_to_them else friends_open_at(screening),
+        'now': timezone.now(),
         'seat_areas': seat_plan(screening, own_booking=booking),
         'ticked': ticked,
         'error': error,
@@ -153,12 +158,14 @@ def screening_tickets(request, pk):
         infants = booking.infant_count if booking else 0
     error = None
 
-    # Closed or paused, no new hold starts, and the seat page says why.
-    # A booking already pending can still go on to pay (4.23).
+    # Closed, paused or not yet open to them, no new hold starts, and
+    # the seat page says why. A booking already pending can still go on
+    # to pay (4.18, 4.23).
     venue = get_settings()
     if request.method == 'POST' and (
         screening.online_sales_closed_under(venue)
         or venue.online_sales_paused
+        or not can_book(request.user, screening)
     ):
         return redirect('bookings:screening_seats', pk=screening.pk)
     if request.method == 'POST':

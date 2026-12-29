@@ -12,7 +12,7 @@ from bookings.models import OutboundEmail, Refund
 from bookings.services import CHECKOUT_SESSION_MINUTES, queue_refund
 from payments import get_provider
 
-from .models import MEMBERSHIP_LENGTH, MembershipPurchase
+from .models import MEMBERSHIP_LENGTH, MembershipPurchase, MembershipTier
 
 
 class MembershipRefused(Exception):
@@ -173,3 +173,18 @@ def can_book(user, screening, now=None):
     if tier is not None:
         opens -= timedelta(hours=tier.priority_booking_hours)
     return now >= opens
+
+
+def friends_open_at(screening):
+    """When every current member can book a screening not yet on general
+    sale: the on-sale time less the shortest priority any tier on sale
+    gives. None when no tier gives priority, or it's Friends only."""
+    if screening.public_onsale_at is None:
+        return None
+    tier = (MembershipTier.objects.filter(is_active=True,
+                                          priority_booking_hours__gt=0)
+            .order_by('priority_booking_hours').first())
+    if tier is None:
+        return None
+    return screening.public_onsale_at - timedelta(
+        hours=tier.priority_booking_hours)
