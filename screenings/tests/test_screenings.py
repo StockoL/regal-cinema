@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.utils import timezone
 
 from screenings.models import (
     Film,
@@ -179,8 +180,12 @@ class ScreeningTests(TestCase):
         self.assertTrue(screening.is_cancelled)
 
     def test_defaults(self):
+        before = timezone.now()
         screening = self.schedule(self.start)
-        self.assertIsNone(screening.public_onsale_at)
+        # On general sale from when it's made. Blank means Friends only
+        # (4.18), so that has to be chosen.
+        self.assertGreaterEqual(screening.public_onsale_at, before)
+        self.assertLessEqual(screening.public_onsale_at, timezone.now())
         self.assertFalse(screening.is_private)
         self.assertFalse(screening.has_captions)
         self.assertFalse(screening.has_audio_description)
