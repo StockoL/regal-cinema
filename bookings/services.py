@@ -440,11 +440,11 @@ def decline_cancellation(cancellation, staff, note):
 
 
 def booking_value(booking):
-    """What a booking was worth to the customer: what was charged, or,
-    for one marked paid by hand, its seats' stored prices. Never worked
-    out again from today's prices (4.2)."""
+    """What a booking was worth to the customer: what was paid by card
+    and by voucher together, or, for one marked paid by hand, its seats'
+    stored prices. Never worked out again from today's prices (4.2)."""
     if booking.amount_charged_pence is not None:
-        return booking.amount_charged_pence
+        return booking.total_paid_pence
     return sum(booking.seats.values_list('price_pence', flat=True))
 
 

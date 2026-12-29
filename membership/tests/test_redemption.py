@@ -2,13 +2,15 @@ from datetime import timedelta
 from html import unescape
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.cache import caches
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking, OutboundEmail, SeatBooking
-from bookings.services import settle_payment
+from bookings.services import (approve_cancellation, request_cancellation,
+                               settle_payment)
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
@@ -488,3 +490,42 @@ class VoucherEmailTests(TestCase):
         email = self.email(0, 1550)
         self.assertIn('Paid: £15.50', email.text_body)
         self.assertNotIn('voucher', email.text_body)
+
+
+class CancelledVoucherValueTests(TestCase):
+    """A booking paid partly by voucher is worth what was paid with both,
+    so cancelling it gives a voucher for the lot, less any fee
+    (architecture 4.22; journey 15, "Staff decision")."""
+
+    def setUp(self):
+        screening, _ = make_screening()
+        screening.date_time = timezone.now() + timedelta(days=3)
+        screening.save()
+        self.customer = get_user_model().objects.create_user(
+            'customer@example.com', 'a-long-pw-1')
+        self.booking = Booking.objects.create(
+            screening=screening, user=self.customer,
+            status=Booking.Status.PAID, amount_charged_pence=1050,
+            voucher_used=make_voucher(), voucher_applied_pence=500)
+        self.staff = get_user_model().objects.create_user(
+            'staff@example.com', 'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+
+    def test_the_customer_is_promised_both_parts(self):
+        self.client.force_login(self.customer)
+        response = self.client.get(reverse(
+            'bookings:cancellation_request', args=[self.booking.reference]))
+        self.assertContains(response, 'a voucher for £15.50')
+
+    def test_staff_see_both_parts_in_the_queue(self):
+        request_cancellation(self.booking)
+        self.client.force_login(self.staff)
+        response = self.client.get(
+            reverse('bookings_staff:cancellation_list'))
+        self.assertContains(response, 'voucher for £15.50')
+
+    def test_approving_issues_a_voucher_for_both_parts(self):
+        cancellation = request_cancellation(self.booking)
+        approve_cancellation(cancellation, self.staff, 'Get well soon')
+        issued = self.booking.vouchers_issued.get()
+        self.assertEqual(issued.initial_value_pence, 1550)

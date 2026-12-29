@@ -510,8 +510,8 @@ def cancellation_request(request, reference):
         'form': form,
         'venue': venue,
         'voucher_pence': (None if charged is None
-                          else max(charged - venue.cancellation_fee_pence,
-                                   0)),
+                          else max(booking.total_paid_pence
+                                   - venue.cancellation_fee_pence, 0)),
     })
 
 
