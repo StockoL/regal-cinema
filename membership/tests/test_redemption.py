@@ -445,3 +445,46 @@ class VoucherShownAfterTests(TestCase):
                 self.assertNotIn('voucher', page.lower().replace(
                     'vouchers', ''))
                 self.assertIn('Total paid £15.50', page)
+
+
+class VoucherEmailTests(TestCase):
+    """The confirmation email says how the booking was paid, the same
+    as the confirmation page (journey 6, "Payment succeeds")."""
+
+    def setUp(self):
+        test = test_views.TicketTypesTests('setUp')
+        test.client = self.client
+        test.setUp()
+        test.submit()  # An Adult at £9.00 and a Child at £6.50.
+        self.booking = Booking.objects.get()
+        self.booking.user = get_user_model().objects.create_user(
+            'customer@example.com', 'a-long-pw-1')
+        self.booking.save()
+
+    def email(self, voucher_pence, charged):
+        if voucher_pence:
+            self.booking.voucher_used = make_voucher(
+                initial_value_pence=voucher_pence,
+                remaining_value_pence=voucher_pence)
+            self.booking.save()
+        settle_payment(self.booking, 'pi_1', charged)
+        return OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.CONFIRMATION)
+
+    def test_it_shows_the_voucher_and_the_card(self):
+        email = self.email(500, 1050)
+        for body in (email.text_body, text_of(email.html_body)):
+            with self.subTest(body=body[:20]):
+                self.assertIn('Paid by voucher: £5.00', body)
+                self.assertIn('Paid by card: £10.50', body)
+                self.assertIn('Total paid: £15.50', body)
+
+    def test_a_voucher_that_paid_it_all_has_no_card_line(self):
+        email = self.email(2000, 0)
+        self.assertIn('Paid by voucher: £15.50', email.text_body)
+        self.assertNotIn('Paid by card', email.text_body)
+
+    def test_without_a_voucher_it_reads_as_before(self):
+        email = self.email(0, 1550)
+        self.assertIn('Paid: £15.50', email.text_body)
+        self.assertNotIn('voucher', email.text_body)

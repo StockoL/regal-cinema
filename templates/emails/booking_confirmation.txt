@@ -11,7 +11,11 @@ Show it at the door, or read it out at the box office.
 {% endif %}{% if food %}
 Food and drink, {{ booking.get_food_fulfilment_display|lower }}
 {% for item in food %}{{ item.quantity }} × {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}
-{% endfor %}{% endif %}{% if booking.amount_charged_pence is not None %}
+{% endfor %}{% endif %}{% if booking.voucher_applied_pence %}
+Paid by voucher: {{ booking.voucher_applied_pence|pounds }}
+{% if booking.amount_charged_pence %}Paid by card: {{ booking.amount_charged_pence|pounds }}
+{% endif %}Total paid: {{ booking.total_paid_pence|pounds }}
+{% elif booking.amount_charged_pence is not None %}
 Paid: {{ booking.amount_charged_pence|pounds }}
 {% endif %}
 Questions? Call the box office on 01632 960 123.
