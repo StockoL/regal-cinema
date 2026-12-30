@@ -5,7 +5,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from accounts.models import get_system_user
+from accounts.models import Profile, get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
 from membership.vouchers import VoucherRefused, find_voucher
@@ -579,11 +579,14 @@ def release_seats(booking):
     booking.seats.live().update(released_at=timezone.now())
 
 
-def free_tickets_left(user, now=None):
+def free_tickets_left(user, now=None, booking=None):
     """How many of their tier's free tickets a member has left this
     membership year (4.4). It's worked out from their paid bookings,
     never stored: one that's cancelled or refunded stops counting, so
-    its ticket comes back. A booking still pending uses none."""
+    its ticket comes back. A pending booking that has reached Pay with
+    a free ticket holds it while its seats are held, so two checkouts
+    can't both have the last one. The booking being priced is left
+    out."""
     now = now or timezone.now()
     tier = user.profile.current_tier(now)
     if tier is None or not tier.free_tickets_per_year:
@@ -601,7 +604,16 @@ def free_tickets_left(user, now=None):
                     Booking.Status.CANCELLATION_REQUESTED],
         paid_at__gte=ends - MEMBERSHIP_LENGTH, paid_at__lt=ends,
     ).count()
-    return max(tier.free_tickets_per_year - used, 0)
+    # Its holds were priced at Pay and haven't run out.
+    at_pay = SeatHold.objects.live().filter(
+        price_pence__isnull=False).values('booking')
+    reserved = user.bookings.filter(
+        free_ticket_used=True, status=Booking.Status.PENDING,
+        pk__in=at_pay,
+    )
+    if booking is not None:
+        reserved = reserved.exclude(pk=booking.pk)
+    return max(tier.free_tickets_per_year - used - reserved.count(), 0)
 
 
 def apply_membership(booking):
@@ -615,7 +627,8 @@ def apply_membership(booking):
         'ticket_discount_percent': tier.ticket_discount_percent if tier else 0,
         'food_drink_discount_percent':
             (tier.food_drink_discount_percent or 0) if tier else 0,
-        'free_ticket_used': bool(tier) and free_tickets_left(booking.user) > 0,
+        'free_ticket_used': bool(tier) and free_tickets_left(
+            booking.user, booking=booking) > 0,
     }
     if any(getattr(booking, field) != value
            for field, value in snapshot.items()):
@@ -761,10 +774,15 @@ def start_payment(booking, success_url, cancel_url):
     reason = drop_unusable_voucher(booking)
     if reason:
         raise VoucherChanged(reason)
-    apply_membership(booking)
-    for hold, price in basket_lines(booking, holds):
-        hold.price_pence = price
-    SeatHold.objects.bulk_update(holds, ['price_pence'])
+    # The member is locked while the free ticket is decided and the
+    # seats priced, so two checkouts can't both take the last one (4.4).
+    with transaction.atomic():
+        if booking.user_id:
+            Profile.objects.select_for_update().get(user=booking.user_id)
+        apply_membership(booking)
+        for hold, price in basket_lines(booking, holds):
+            hold.price_pence = price
+        SeatHold.objects.bulk_update(holds, ['price_pence'])
     total = basket_total(booking, holds)
     # The voucher is locked while its share is reserved, so two
     # checkouts can't both count the same balance (4.13).
