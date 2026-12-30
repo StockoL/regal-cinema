@@ -49,7 +49,7 @@
               <td class="nowrap">{{ film.duration_minutes }} minutes</td>
               <td>{% if film.is_active %}On sale{% else %}Not on sale{% endif %}</td>
               <td>{% if film.tmdb_id %}From TMDb{% else %}By hand{% endif %}</td>
-              <td><a href="{% url 'admin:screenings_film_change' film.pk %}" aria-describedby="film-{{ film.pk }}">Change</a></td>
+              <td><a href="{% url 'admin:screenings_film_change' film.pk %}" aria-describedby="film-{{ film.pk }}">Change</a>{% if film.tmdb_id %} <a class="nowrap" href="{% url 'screenings_staff:film_refresh' film.pk %}" aria-describedby="film-{{ film.pk }}">Refresh from TMDb</a>{% endif %}</td>
             </tr>
           {% endfor %}
         </tbody>

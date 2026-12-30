@@ -1,19 +1,19 @@
 from django.contrib import messages
 from django.db import IntegrityError, transaction
-from django.shortcuts import redirect, render
-from django.views.decorators.http import require_http_methods
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_GET, require_http_methods
 
 from regal.ratelimit import over_limit
 from staff.views import staff_permission_required
 
-from .forms import FilmReviewForm, FilmSearchForm
+from .forms import FilmRefreshForm, FilmReviewForm, FilmSearchForm
 from .models import TMDB_IMAGES, Film
 from .tmdb import get_tmdb
 from .tmdb.base import TmdbNotConfigured, TmdbUnavailable
 from .services import save_film
 from .tmdb.review import (
-    from_session, rating_note, suggested_rating, suggested_trailer,
-    to_session, trailer_choices,
+    comparison, from_session, rating_note, suggested_rating,
+    suggested_trailer, to_session, trailer_choices,
 )
 
 # Searches use the site's TMDb token, so a stuck button or a script
@@ -91,11 +91,13 @@ def review_form(detail, data=None):
         })
 
 
+def poster(path, size='w342'):
+    return f'{TMDB_IMAGES}/{size}/{path.lstrip("/")}' if path else ''
+
+
 def show_review(request, detail, form):
     return render(request, 'screenings/staff/film_review.html', {
-        'detail': detail, 'form': form,
-        'poster': f'{TMDB_IMAGES}/w342/{detail.poster_path.lstrip("/")}'
-        if detail.poster_path else '',
+        'detail': detail, 'form': form, 'poster': poster(detail.poster_path),
     })
 
 
@@ -149,3 +151,54 @@ def film_review(request, tmdb_id):
                       {'problem': 'unavailable'})
     request.session[review_key(tmdb_id)] = to_session(detail)
     return show_review(request, detail, review_form(detail))
+
+
+def refresh_key(film):
+    return f'tmdb-refresh-{film.tmdb_id}'
+
+
+def refresh_form(film, detail, data=None):
+    """The refresh form for what TMDb sent: a box for each changed field
+    staff can take, TMDb's trailers, and the rating as confirmed."""
+    note = rating_note(detail.certificates)
+    if film.age_rating:
+        note += (f' The confirmed rating is {film.age_rating}, and it stays '
+                 'unless you choose another.')
+    return FilmRefreshForm(
+        data,
+        takeable=[(row['field'], row['label'])
+                  for row in comparison(film, detail) if row['field']],
+        trailers=trailer_choices(detail.videos),
+        keep_label=f'Keep the current one ({film.trailer_key})'
+        if film.trailer_key else 'Keep having no trailer',
+        rating_note=note,
+        initial={'trailer_key': 'keep', 'age_rating': film.age_rating})
+
+
+def show_refresh(request, film, detail, form):
+    return render(request, 'screenings/staff/film_refresh.html', {
+        'film': film, 'detail': detail, 'form': form,
+        'comparison': comparison(film, detail),
+        'poster_now': poster(film.poster_path, 'w92'),
+        'poster_new': poster(detail.poster_path, 'w92'),
+    })
+
+
+@require_GET
+@staff_permission_required('screenings.manage_films')
+def film_refresh(request, pk):
+    """What TMDb has now for a film already saved, beside what's saved,
+    for staff to choose from. Nothing changes here: content advice,
+    whether it's on sale, its address and its screenings are never
+    touched, and the rating stays as confirmed (4.15, journey 13)."""
+    film = get_object_or_404(Film, pk=pk, tmdb_id__isnull=False)
+    try:
+        detail = get_tmdb().film(film.tmdb_id)
+    except TmdbNotConfigured:
+        return render(request, 'screenings/staff/film_refresh.html',
+                      {'film': film, 'problem': 'not_configured'})
+    except TmdbUnavailable:
+        return render(request, 'screenings/staff/film_refresh.html',
+                      {'film': film, 'problem': 'unavailable'})
+    request.session[refresh_key(film)] = to_session(detail)
+    return show_refresh(request, film, detail, refresh_form(film, detail))

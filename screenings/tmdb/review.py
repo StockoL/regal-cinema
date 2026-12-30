@@ -71,3 +71,42 @@ def from_session(data):
         'videos': tuple(Video(**video) for video in data['videos']),
         'certificates': tuple(data['certificates']),
     })
+
+
+# The fields a refresh can take from TMDb, and their labels.
+TAKEABLE = [('title', 'Title'), ('synopsis', 'Synopsis'),
+            ('duration_minutes', 'Runtime'), ('poster_path', 'Poster')]
+
+
+def status(now, new):
+    if new in ('', None, ()):
+        return 'TMDb has none'
+    return 'Same' if now == new else 'Changed'
+
+
+def comparison(film, detail):
+    """What's saved beside what TMDb has now, field by field, for the
+    refresh screen (4.15). field is set where staff can take TMDb's
+    value: only a changed one, and never the rating."""
+    new = {'title': detail.title, 'synopsis': detail.synopsis,
+           'duration_minutes': detail.runtime,
+           'poster_path': detail.poster_path}
+    rows = [{
+        'field': field if status(getattr(film, field), new[field])
+        == 'Changed' else None,
+        'label': label, 'now': getattr(film, field), 'new': new[field],
+        'status': status(getattr(film, field), new[field]),
+    } for field, label in TAKEABLE]
+    keys = [video.key for video in youtube(detail.videos)]
+    rows.append({
+        'field': None, 'label': 'Trailer', 'now': film.trailer_key,
+        'new': suggested_trailer(detail.videos),
+        'status': 'Same' if film.trailer_key in keys
+        or (not film.trailer_key and not keys) else status(
+            film.trailer_key, suggested_trailer(detail.videos))})
+    certificates = detail.certificates
+    rows.append({
+        'field': None, 'label': 'UK certificate', 'now': film.age_rating,
+        'new': get_text_list(list(certificates), 'and'),
+        'status': status((film.age_rating,), certificates)})
+    return rows

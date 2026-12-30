@@ -378,3 +378,88 @@ class ManualEntryTests(StaffFilmsTestCase):
              film.duration_minutes, film.is_active),
             (None, 'NT Live: Hamlet', 'Filmed live on stage.', '/hamlet.jpg',
              'xyz', '12A', 'Includes violence', 200, True))
+
+
+class RefreshScreenTests(StaffFilmsTestCase):
+    """Refreshing a film from TMDb shows what's changed beside what's
+    saved, and changes nothing by itself. A confirmed rating stays
+    unless staff choose another (architecture 4.15, journey 13
+    "Refresh")."""
+
+    def setUp(self):
+        super().setUp()
+        self.join('Manager')
+        self.film = Film.objects.create(
+            tmdb_id=426063, title='Nosferatu', duration_minutes=130,
+            synopsis='A gothic tale of obsession.', poster_path='/old.jpg',
+            trailer_key='tea', age_rating='15',
+            content_advice='Includes gory images', is_active=False)
+        FakeTmdb.add(detail(videos=(TEASER, TRAILER),
+                            certificates=('18',)))
+        self.url = reverse('screenings_staff:film_refresh',
+                           args=[self.film.pk])
+
+    def test_films_from_tmdb_can_be_refreshed(self):
+        by_hand = Film.objects.create(title='NT Live: Hamlet',
+                                      duration_minutes=200)
+        response = self.page()
+        self.assertContains(response, self.url)
+        self.assertNotContains(response, reverse(
+            'screenings_staff:film_refresh', args=[by_hand.pk]))
+        self.assertEqual(self.client.get(reverse(
+            'screenings_staff:film_refresh', args=[by_hand.pk])).status_code,
+            404)
+
+    def test_the_changes_are_shown_beside_whats_saved(self):
+        response = self.client.get(self.url)
+        rows = {row['label']: row['status']
+                for row in response.context['comparison']}
+        self.assertEqual(rows, {
+            'Title': 'Same', 'Synopsis': 'Same', 'Runtime': 'Changed',
+            'Poster': 'Changed', 'Trailer': 'Same',
+            'UK certificate': 'Changed'})
+        page = self.text(response)
+        for text in ('130 minutes', '132 minutes', 'Changed'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+        self.assertEqual(FakeTmdb.calls, [('film', 426063)])
+        self.assertEqual(
+            self.client.session['tmdb-refresh-426063']['runtime'], 132)
+
+    def test_only_changed_fields_can_be_taken_and_none_are_ticked(self):
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(
+            sorted(name for name in form.fields if name.startswith('use_')),
+            ['use_duration_minutes', 'use_poster_path'])
+        self.assertFalse(form['use_duration_minutes'].value())
+        self.assertEqual(form['trailer_key'].value(), 'keep')
+
+    def test_the_confirmed_rating_stays_chosen(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.context['form']['age_rating'].value(),
+                         '15')
+        self.assertIn('The confirmed rating is 15, and it stays unless you '
+                      'choose another.', self.text(response))
+        self.film.refresh_from_db()
+        self.assertEqual(
+            (self.film.age_rating, self.film.duration_minutes,
+             self.film.content_advice, self.film.is_active),
+            ('15', 130, 'Includes gory images', False))
+
+    def test_tmdb_down_offers_a_retry(self):
+        FakeTmdb.reachable = False
+        response = self.client.get(self.url)
+        self.assertIn(
+            "Couldn't reach the film database, try again in a moment.",
+            self.text(response))
+        self.assertContains(response, 'Try again</a>')
+
+    def test_no_token_says_its_not_set_up(self):
+        FakeTmdb.configured = False
+        self.assertIn("The film database isn't set up on this site.",
+                      self.text(self.client.get(self.url)))
+
+    def test_front_of_house_cant_refresh(self):
+        self.staff.groups.clear()
+        self.join('FrontOfHouse')
+        self.assertEqual(self.client.get(self.url).status_code, 403)
