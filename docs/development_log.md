@@ -463,6 +463,39 @@ I checked each state shown here in Chromium: no axe violations and no sideways s
 
 Still not done, and not claimed: putting the voucher part of a refund back on the voucher. The only refunds of a booking so far are for a payment that arrived after the seats had gone, where the voucher was never spent, and for a second payment, where the booking keeps it. Staff refunds of a paid booking come later in this block, with partial refunds and cancelling a whole screening, and the voucher part goes with them. A real Stripe test payment with a voucher waits for the other end-to-end payment checks, and buying a gift voucher is still to come. The suite stands at 1250 tests, all passing.
 
+### 30 December 2026: a booking matches what was paid
+
+Going back over the payment code after vouchers, I found three ways a confirmed booking could differ from what the customer had paid for. First, an old Checkout page could still confirm a basket that had changed since. A customer who pressed Pay, went back and changed their tickets or food got a new session, but if they then paid on the old one in another tab, the webhook found the booking by its reference and confirmed whatever was in it now. Second, confirmation priced the seats again from the current ticket prices, so a price change made while the customer was on Stripe's page changed the sale and what came off their voucher. Third, the gaps I'd written down for vouchers and the member's free ticket: two checkouts open at once could both count on the same balance or the same free ticket.
+
+I fixed all three from one rule: a confirmed booking must match the order and the amount that were authorised for payment. Pressing Pay now fixes the transaction. Each held seat keeps the price the session charges, the booking stores that session's amount, and it also stores a fingerprint of the basket: each seat with its ticket type and price, the food as charged and how it's handed over, the infants and the voucher. Confirmation sells the seats at the prices fixed at Pay, never at today's prices. A payment confirms the booking only if it's for the booking's current session, for that amount, and the basket still gives the same fingerprint. Anything else is refunded automatically with its own reason, and the booking stays pending so the customer can pay for what's in the basket now. A booking that has lost seats still takes the late payment refund from Phase 3, since that case already had an answer.
+
+The session and amount checks came first, and a test then showed they weren't enough. Swapping a ticket for one at the same price, or changing the food without changing the total, kept both the session and the amount the same, so the old payment would still have confirmed the new basket. That gap is why the fingerprint exists. Pressing Pay again now expires the old session through the payments module whenever the basket or total has changed, so Stripe stops taking money on it at all, and a session that's already closed doesn't get in the way. Writing that turned up a bug of my own from earlier in the branch. Pay reused an open session for the same total without storing the new fingerprint, so a same-price swap followed by a payment would have been refunded instead of confirmed. Two tests now cover it, and both the reuse and the expiry follow the fingerprint.
+
+The voucher and the free ticket are now reserved when Pay is pressed, not when payment arrives. Pay locks the voucher, works out what it can take after what other live checkouts have reserved, and stores that share on the booking, and confirmation takes exactly that share. Pay also locks the member's profile, so two tabs can't both see one free ticket left. A reservation lasts as long as its seats are held, and lapses with them. Each race has a test with two checkouts that failed on the old code. For the free ticket, the second checkout was charged the same as the first, as if the free ticket were still unused:
+
+```text
+AssertionError: Lists differ: [810, 810] != [810, 1395]
+```
+
+And for prices fixed at Pay, an Adult ticket raised from £9.50 to £12.00 while the customer was paying was sold at the new price:
+
+```text
+AssertionError: Lists differ: [750, 1200] != [750, 950]
+```
+
+A refund for a basket that changed after Pay is listed on the needs-attention page with the second payments, under the heading Payments refunded automatically, with a column giving the reason for each. The customer hasn't got a booking for that payment, so they may well get in touch. 4.2, 4.4, 4.8, 4.13 and 4.32 describe what was built, and the [failure modes table](testing.md#failure-modes) has a named test for each new case.
+
+Still not done, and not claimed: two edges are left on vouchers, both in the testing doc's known issues. A payment that arrives after its voucher reservation has lapsed, and another checkout has spent the balance, takes only what's left, so the booking is underpaid by the difference rather than the voucher going below zero. And a code that other checkouts have fully reserved shows as £0.00 off, without saying why. The needs-attention screenshots from 20 December show the old heading and will be retaken at the next manual pass ([row M32](testing.md#m32)). The suite, run in two halves:
+
+```text
+Ran 596 tests in 293.585s
+OK
+Ran 674 tests in 189.235s
+OK
+```
+
+That's 1270 tests, all passing.
+
 ### To be completed during development
 
 </details>
