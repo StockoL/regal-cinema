@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import Booking, Cancellation
+from bookings.models import Booking, Cancellation, Refund
 from bookings.services import request_cancellation
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
@@ -191,3 +191,67 @@ class CancellationQueueTests(TestCase):
         self.client.post(approve_url, {'note': 'Plenty of time to resell',
                                        'food_note': 'Drunk already'})
         self.assertTrue(Voucher.objects.exists())
+
+
+class RefundFromQueueTests(TestCase):
+    """A Manager refunding a request to the card from the queue, the
+    exception in 4.22 (journey 15, "Card refund"; wireframe 21)."""
+
+    url = CancellationQueueTests.url
+
+    def setUp(self):
+        CancellationQueueTests.setUp(self)
+        Booking.objects.filter(pk=self.booking.pk).update(
+            stripe_payment_intent_id='pi_card',
+        )
+        self.staff.groups.set([Group.objects.get(name='Manager')])
+        self.refund_url = reverse('bookings_staff:cancellation_refund',
+                                  args=[self.request.pk])
+
+    def refund(self, note='Moving away'):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(self.refund_url, {'note': note},
+                                    follow=True)
+
+    def test_a_manager_is_offered_a_refund_to_the_card(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Refund £18.50 to card')
+        self.assertContains(response, f'formaction="{self.refund_url}"')
+
+    def test_front_of_house_isnt_offered_it(self):
+        self.staff.groups.set([Group.objects.get(name='FrontOfHouse')])
+        self.assertNotContains(self.client.get(self.url), 'to card')
+
+    def test_refunding_says_what_went_back(self):
+        response = self.refund()
+        self.assertRedirects(response, self.url)
+        self.assertContains(
+            response, f'Refunded <span class="nowrap">'
+                      f'{self.booking.reference}</span>: £18.50 goes back '
+                      f'to the card.')
+        self.assertEqual(Refund.objects.get().amount_pence, 1850)
+
+    def test_refunding_without_a_reason_changes_nothing(self):
+        response = self.refund(note='')
+        self.assertContains(response, 'Write a note to the customer')
+        self.assertFalse(Refund.objects.exists())
+
+    def test_a_payment_the_site_cant_refund_says_so(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            payment_method=Booking.PaymentMethod.CARD_IN_PERSON,
+        )
+        response = self.refund()
+        self.assertContains(
+            response, "wasn&#x27;t paid by card online, so refund it at "
+                      "the venue&#x27;s card terminal or issue a voucher.")
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, Cancellation.Status.REQUESTED)
+
+    def test_front_of_house_cant_refund(self):
+        """A permission, never a role (4.9)."""
+        self.staff.groups.set([Group.objects.get(name='FrontOfHouse')])
+        self.assertEqual(
+            self.client.post(self.refund_url, {'note': 'No'}).status_code,
+            403,
+        )
+        self.assertFalse(Refund.objects.exists())

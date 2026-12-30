@@ -36,14 +36,17 @@ from .models import (
 )
 from .services import (
     CancellationNotAllowed,
+    CardRefundNotPossible,
     CheckInRefused,
     approve_cancellation,
+    card_refund_possible,
     check_in,
     decline_cancellation,
     find_bookings,
     impossible_reference,
     recheck_payment,
     recheck_too_soon,
+    refund_cancellation,
     retry_refund,
 )
 
@@ -80,6 +83,7 @@ def cancellation_list(request):
             None if charged is None
             else max(cancellation.booking.total_paid_pence - fee, 0)
         )
+        cancellation.card_refund = card_refund_possible(cancellation.booking)
         # Food the venue has started on needs a Manager's note (4.3).
         cancellation.food_started = any(
             item.status in STARTED
@@ -130,6 +134,45 @@ def cancellation_approve(request, pk):
         messages.success(request, f'Approved {reference}. Voucher '
                                   f'{voucher.code} has been emailed to the '
                                   f'customer.')
+    return redirect('bookings_staff:cancellation_list')
+
+
+@require_POST
+@staff_permission_required('bookings.refund_booking')
+def cancellation_refund(request, pk):
+    """Refund one request to the card instead of giving a voucher, the
+    Manager's exception in 4.22 (journey 15)."""
+    cancellation = get_object_or_404(Cancellation, pk=pk)
+    booking = cancellation.booking
+    reference = booking.reference
+    try:
+        refund_cancellation(
+            cancellation, request.user, request.POST.get('note', ''),
+            food_note=request.POST.get('food_note', ''),
+        )
+    except StartedFoodNeedsNote:
+        messages.error(request, f'Write a note about the food already '
+                                f'started to refund {reference}.')
+    except ValueError:
+        messages.error(request, f'Write a note to the customer to refund '
+                                f'{reference}.')
+    except CancellationNotAllowed:
+        messages.error(request, f'The request for {reference} has already '
+                                f'been decided.')
+    except CardRefundNotPossible:
+        messages.error(request, f"{reference} wasn't paid by card online, "
+                                f"so refund it at the venue's card "
+                                f"terminal or issue a voucher.")
+    else:
+        back = []
+        if booking.amount_charged_pence:
+            back.append(f'{pounds(booking.amount_charged_pence)} goes back '
+                        f'to the card')
+        if booking.voucher_applied_pence:
+            back.append(f'{pounds(booking.voucher_applied_pence)} is back '
+                        f'on their voucher')
+        messages.success(request, f'Refunded {reference}: '
+                                  f'{" and ".join(back)}.')
     return redirect('bookings_staff:cancellation_list')
 
 

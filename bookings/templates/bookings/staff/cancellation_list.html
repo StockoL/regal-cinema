@@ -34,6 +34,7 @@
               {% endif %}
               <div class="cluster">
                 {% if not cancellation.food_started or perms.concessions.cancel_started_food %}<button class="button" type="submit" data-variant="primary" formaction="{% url 'bookings_staff:cancellation_approve' cancellation.pk %}">Approve, issue voucher</button>{% endif %}
+                {% if perms.bookings.refund_booking and cancellation.card_refund %}{% if not cancellation.food_started or perms.concessions.cancel_started_food %}<button class="button" type="submit" data-variant="secondary" formaction="{% url 'bookings_staff:cancellation_refund' cancellation.pk %}">Refund {% if booking.amount_charged_pence %}{{ booking.amount_charged_pence|pounds }} to card{% else %}to the voucher{% endif %}</button>{% endif %}{% endif %}
                 <button class="button" type="submit" data-variant="secondary">Decline</button>
               </div>
             </form>
