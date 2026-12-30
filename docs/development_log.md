@@ -572,6 +572,37 @@ Running the dependency check again for the testing doc found 11 known vulnerabil
 
 The suite stands at 804 tests, all passing.
 
+### 30 December 2026: refunding a cancellation to the card
+
+A customer who asks to cancel gets a voucher when staff approve it (4.22). A card refund instead is the exception, for a Manager, and until now there was no way to make one. Each waiting request on the cancellation queue now has a Refund to card button beside Decline, for staff holding `refund_booking`, which is Managers by default. It uses the same note to the customer as approving and declining. Front of House see the queue as before, without the button, and a request they send to its address is refused.
+
+<img src="screenshots/refunds/queue-manager-phone.png" alt="The cancellation queue on a phone as a Manager: a request for The Lighthouse Keeper, £18.50 paid with £8.50 of it by voucher, If approved: voucher for £18.50, If refunded: £10.00 back to the card and £8.50 back on their voucher, with no fee, then Approve, issue voucher, Refund £10.00 to card and Decline" width="300"> <img src="screenshots/refunds/queue-front-of-house-phone.png" alt="The same queue as Front of House: the same requests with only Approve, issue voucher and Decline, and no If refunded line" width="300">
+
+What the card paid goes back in full. The cancellation fee is only ever taken off a voucher, and a refund is already a Manager's decision, so a refund takes no fee. The seats go back on sale at once, the booking becomes refunded, and the refund is logged under the Manager with their note. The customer is emailed what goes back where.
+
+A booking paid partly with a voucher is refunded in two parts (journey 15, "Part-paid by voucher"). The card share goes back to the card through Stripe, and the voucher share goes back on the voucher, or on a new voucher if that one has expired. A booking the voucher paid for in full sends nothing to Stripe. A voucher that staff have deactivated still gets its share back but stays deactivated, so the refund doesn't quietly undo their decision.
+
+<img src="screenshots/refunds/refunded-phone.png" alt="After refunding: Done, Refunded RGL-PRZJS: £10.00 goes back to the card and £8.50 is back on their voucher. One request is left waiting, and Recent decisions shows the refund with the note" width="300"> <img src="screenshots/refunds/refund-email.png" alt="The refund email: Your refund is on its way, the screening and reference, We're refunding £10.00 to the card you paid with, card refunds usually take 5 to 10 working days, the £8.50 paid by voucher has gone back on the voucher with its code, and the staff note" width="300">
+
+Some bookings can't be refunded through the site. One paid at the venue went through its own card terminal, and one marked paid by hand has no Stripe payment behind it. For those, the button isn't offered, and a refund sent anyway is refused with nothing changed and a message to use the terminal or issue a voucher.
+
+<img src="screenshots/refunds/queue-manager-desktop.png" alt="The cancellation queue on a desktop as a Manager, with the staff menu down the side and the three buttons in a row under each request">
+
+One fault turned up in the browser. On the request paid partly by voucher, the button said "Refund £10.00 to card" and nothing else, so it read as though the customer would get £10.00 back out of £18.50. Staff who can refund now see an "If refunded" line under "If approved", saying what goes back to the card, what goes back on the voucher, that there's no fee and that the seats are released. It has a test for each wording.
+
+I checked the queue as a Manager and as Front of House at 390 and 1280 pixels, and after a refund at 390, in Chromium: no axe violations and no sideways scrolling. My first desktop screenshot turned out to be the login's "Too many attempts" page, because the screenshot script had logged in too often, so the script now stops if it isn't on the queue. The email was checked by eye. 4.13 and 4.22 describe what was built, and the [failure modes table](testing.md#failure-modes) has a row for a refund the site can't make.
+
+Still not done, and not claimed: staff cancelling or refunding any booking at any time, not only one the customer asked about, which needs a staff page for a single booking. The goodwill refund after a screening, refunding part of a booking and moving a booking's seats come with it. A refund through Stripe's real test mode waits for the other end-to-end payment checks. The suite, run in two halves:
+
+```text
+Ran 615 tests in 467.138s
+OK
+Ran 674 tests in 303.721s
+OK
+```
+
+That's 1289 tests, all passing.
+
 ### To be completed during development
 
 </details>
