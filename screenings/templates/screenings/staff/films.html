@@ -1,0 +1,33 @@
+{% extends 'staff_base.html' %}
+
+{% block title %}Films{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1>Films</h1>
+  <section class="flow">
+    <h2 id="catalogue">In the catalogue</h2>
+    {% if films %}
+      <div class="table-wrapper" role="region" aria-labelledby="catalogue" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">Film</th><th scope="col">Rating</th><th scope="col">Runtime</th><th scope="col">On sale</th><th scope="col">Added</th><th scope="col">Change</th></tr></thead>
+        <tbody>
+          {% for film in films %}
+            <tr>
+              <th scope="row" id="film-{{ film.pk }}">{{ film.title }}</th>
+              <td>{{ film.age_rating|default:"Not set" }}</td>
+              <td class="nowrap">{{ film.duration_minutes }} minutes</td>
+              <td>{% if film.is_active %}On sale{% else %}Not on sale{% endif %}</td>
+              <td>{% if film.tmdb_id %}From TMDb{% else %}By hand{% endif %}</td>
+              <td><a href="{% url 'admin:screenings_film_change' film.pk %}" aria-describedby="film-{{ film.pk }}">Change</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    {% else %}
+      <p>There are no films yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

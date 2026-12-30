@@ -31,6 +31,7 @@ urlpatterns = [
     path('staff/accounts/', include('accounts.staff_urls')),
     path('staff/venue/', include('venue.staff_urls')),
     path('staff/membership/', include('membership.staff_urls')),
+    path('staff/screenings/', include('screenings.staff_urls')),
     path('staff/', include('staff.urls')),
     path('', include('bookings.urls')),
     path('', include('screenings.urls')),
