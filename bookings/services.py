@@ -23,6 +23,7 @@ from .emails import (
     queue_booking_confirmation,
     queue_cancellation_approved,
     queue_cancellation_declined,
+    queue_cancellation_refunded,
     queue_late_payment_refund,
 )
 from .models import (
@@ -509,6 +510,73 @@ def approve_cancellation(cancellation, staff, note, food_note=''):
                    booking=booking, voucher=voucher)
         queue_cancellation_approved(cancellation, voucher)
     return cancellation
+
+
+class CardRefundNotPossible(Exception):
+    """The site can't refund this booking's card payment: it was paid
+    at the venue's own terminal, or marked paid with no Stripe payment
+    behind it."""
+
+
+def card_refund_possible(booking):
+    """Whether a refund can go back through Stripe. A booking the
+    voucher paid in full has nothing to send, so it can."""
+    if booking.amount_charged_pence == 0:
+        return True
+    return (booking.amount_charged_pence is not None
+            and booking.payment_method == Booking.PaymentMethod.CARD_ONLINE
+            and bool(booking.stripe_payment_intent_id))
+
+
+def refund_cancellation(cancellation, staff, note, food_note=''):
+    """A Manager refunds a customer's request to the card instead of
+    giving a voucher, the exception in 4.22. What the card paid goes
+    back in full, with no cancellation fee, and what a voucher paid goes
+    back on the voucher. The seats go back on sale, the booking is
+    refunded, and the refund is logged with the reason. The view checks
+    refund_booking. Raises CardRefundNotPossible, changing nothing, if
+    the payment can't be refunded here."""
+    with transaction.atomic():
+        cancellation = decide(cancellation, staff, note,
+                              Cancellation.Status.APPROVED)
+        booking = cancellation.booking
+        if not card_refund_possible(booking):
+            raise CardRefundNotPossible()
+        cancel_started_food(booking, staff, food_note)
+        cancellation.outcome = Cancellation.Outcome.REFUND
+        cancellation.save()
+        release_seats(booking)
+        booking.status = Booking.Status.REFUNDED
+        booking.save(update_fields=['status'])
+        if booking.amount_charged_pence:
+            queue_refund(booking, booking.stripe_payment_intent_id,
+                         booking.amount_charged_pence,
+                         'Cancelled at the customer\'s request',
+                         created_by=staff)
+        voucher = give_voucher_share_back(booking)
+        log_action(staff, AuditLogEntry.Action.REFUND, note,
+                   booking=booking, voucher=voucher)
+        queue_cancellation_refunded(cancellation, voucher)
+    return cancellation
+
+
+def give_voucher_share_back(booking):
+    """Put what a voucher paid for a refunded booking back on it, or on
+    a new voucher if it has expired (4.13), and return that voucher, or
+    None if no voucher paid."""
+    if not booking.voucher_applied_pence:
+        return None
+    voucher = Voucher.objects.select_for_update().get(
+        pk=booking.voucher_used_id)
+    if voucher.expires_at <= timezone.now():
+        return Voucher.objects.create(
+            initial_value_pence=booking.voucher_applied_pence,
+            remaining_value_pence=booking.voucher_applied_pence,
+            source=Voucher.Source.BOOKING_CANCELLED, source_booking=booking,
+        )
+    voucher.remaining_value_pence += booking.voucher_applied_pence
+    voucher.save(update_fields=['remaining_value_pence'])
+    return voucher
 
 
 def reference_code(query):

@@ -13,13 +13,16 @@ from bookings.models import (
     Booking,
     Cancellation,
     OutboundEmail,
+    Refund,
     SeatBooking,
 )
 from bookings.services import (
     CancellationNotAllowed,
+    CardRefundNotPossible,
     approve_cancellation,
     cancellation_state,
     decline_cancellation,
+    refund_cancellation,
     request_cancellation,
 )
 from bookings.tests.test_holds import make_screening
@@ -453,3 +456,146 @@ class ApproveWithFoodTests(ApproveCancellationTests):
              'Made already, written off'),
         )
         self.assertNotIn('written off', mail.outbox[0].body)
+
+
+class RefundCancellationTests(TestCase):
+    """A Manager refunding a request to the card instead of giving a
+    voucher, the exception in 4.22 (journey 15, "Card refund")."""
+
+    setUp = ApproveCancellationTests.setUp
+
+    def refund(self, note='Moving away, so a voucher is no use'):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            stripe_payment_intent_id='pi_card',
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            return refund_cancellation(self.request, self.staff, note)
+
+    def test_what_the_card_paid_goes_back_to_it(self):
+        VenueSettings.objects.update(cancellation_fee_pence=300)
+        self.refund()
+        refund = Refund.objects.get()
+        self.assertEqual(
+            (refund.booking, refund.stripe_payment_intent_id,
+             refund.amount_pence, refund.status, refund.created_by),
+            (self.booking, 'pi_card', 1850, Refund.Status.SUCCEEDED,
+             self.staff),
+        )
+        self.request.refresh_from_db()
+        self.assertEqual(
+            (self.request.status, self.request.outcome,
+             self.request.fee_pence),
+            (Cancellation.Status.APPROVED, Cancellation.Outcome.REFUND, 0),
+        )
+        self.assertFalse(Voucher.objects.exists())
+
+    def test_the_booking_is_refunded_and_its_seats_go_back_on_sale(self):
+        self.refund()
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.REFUNDED)
+        self.sold.refresh_from_db()
+        self.assertIsNotNone(self.sold.released_at)
+
+    def test_it_is_logged_as_a_refund_with_the_reason(self):
+        self.refund()
+        entry = AuditLogEntry.objects.get()
+        self.assertEqual(
+            (entry.actor, entry.action_type, entry.related_booking,
+             entry.reason),
+            (self.staff, AuditLogEntry.Action.REFUND, self.booking,
+             'Moving away, so a voucher is no use'),
+        )
+
+    def test_a_reason_is_needed_to_refund(self):
+        with self.assertRaises(ValueError):
+            self.refund(note=' ')
+        self.assertFalse(Refund.objects.exists())
+
+    def paid_by_voucher(self, card_pence, voucher_pence, **voucher):
+        """The booking's £18.50 paid partly or wholly with a voucher
+        that had nothing left after it."""
+        voucher = Voucher.objects.create(
+            initial_value_pence=voucher_pence, remaining_value_pence=0,
+            source=Voucher.Source.BOOKING_CANCELLED, **voucher,
+        )
+        Booking.objects.filter(pk=self.booking.pk).update(
+            amount_charged_pence=card_pence, voucher_used=voucher,
+            voucher_applied_pence=voucher_pence,
+        )
+        return voucher
+
+    def test_a_part_voucher_payment_goes_back_to_card_and_voucher(self):
+        """Journey 15, "Part-paid by voucher"."""
+        voucher = self.paid_by_voucher(1000, 850)
+        self.refund()
+        self.assertEqual(Refund.objects.get().amount_pence, 1000)
+        voucher.refresh_from_db()
+        self.assertEqual(voucher.remaining_value_pence, 850)
+        self.assertEqual(AuditLogEntry.objects.get().related_voucher,
+                         voucher)
+
+    def test_an_expired_vouchers_share_goes_on_a_new_voucher(self):
+        old = self.paid_by_voucher(
+            1000, 850, expires_at=timezone.now() - timedelta(days=1),
+        )
+        self.refund()
+        new = Voucher.objects.exclude(pk=old.pk).get()
+        self.assertEqual(
+            (new.initial_value_pence, new.remaining_value_pence,
+             new.source, new.source_booking, new.is_usable),
+            (850, 850, Voucher.Source.BOOKING_CANCELLED, self.booking,
+             True),
+        )
+        old.refresh_from_db()
+        self.assertEqual(old.remaining_value_pence, 0)
+
+    def test_the_customer_is_told_what_goes_back_to_the_card(self):
+        self.refund()
+        sent, = mail.outbox
+        self.assertEqual(sent.to, ['customer@example.com'])
+        self.assertIn('£18.50', sent.body)
+        self.assertIn('Moving away, so a voucher is no use', sent.body)
+        self.assertNotIn('voucher for', sent.body)
+        self.assertEqual(self.booking.emails.get().kind,
+                         OutboundEmail.Kind.REFUND_ISSUED)
+
+    def test_the_email_gives_the_voucher_share_and_its_code(self):
+        voucher = self.paid_by_voucher(1000, 850)
+        self.refund()
+        sent, = mail.outbox
+        self.assertIn('£10.00', sent.body)
+        self.assertIn('£8.50', sent.body)
+        self.assertIn(voucher.code, sent.body)
+
+    def assert_refused(self):
+        with self.assertRaises(CardRefundNotPossible):
+            with self.captureOnCommitCallbacks(execute=True):
+                refund_cancellation(self.request, self.staff, 'Moving away')
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, Cancellation.Status.REQUESTED)
+        self.assertFalse(Refund.objects.exists())
+        self.assertFalse(AuditLogEntry.objects.exists())
+        self.assertEqual(mail.outbox, [])
+
+    def test_a_card_payment_at_the_venue_cant_be_refunded_here(self):
+        """It went through the venue's own terminal, which the site
+        can't refund (4.11)."""
+        Booking.objects.filter(pk=self.booking.pk).update(
+            payment_method=Booking.PaymentMethod.CARD_IN_PERSON,
+            stripe_payment_intent_id='pi_card',
+        )
+        self.assert_refused()
+
+    def test_a_booking_with_no_stripe_payment_cant_be_refunded(self):
+        """Marked paid by hand, so there's no payment to refund."""
+        Booking.objects.filter(pk=self.booking.pk).update(
+            amount_charged_pence=None,
+        )
+        self.assert_refused()
+
+    def test_a_booking_paid_wholly_by_voucher_sends_nothing_to_stripe(self):
+        voucher = self.paid_by_voucher(0, 1850)
+        self.refund()
+        self.assertFalse(Refund.objects.exists())
+        voucher.refresh_from_db()
+        self.assertEqual(voucher.remaining_value_pence, 1850)
