@@ -272,6 +272,7 @@ class FilmSaveTests(StaffFilmsTestCase):
         self.form = {
             'title': 'Nosferatu', 'synopsis': 'A gothic tale.',
             'duration_minutes': '132', 'age_rating': '15',
+            'age_rating_source': 'bbfc',
             'content_advice': 'Includes gory images', 'trailer_key': 'abc',
             'is_active': 'on',
         }
@@ -286,9 +287,9 @@ class FilmSaveTests(StaffFilmsTestCase):
         film = Film.objects.get()
         self.assertEqual(
             (film.tmdb_id, film.title, film.synopsis, film.duration_minutes,
-             film.age_rating, film.content_advice, film.trailer_key,
-             film.poster_path, film.is_active),
-            (426063, 'Nosferatu', 'A gothic tale.', 132, '15',
+             film.age_rating, film.age_rating_source, film.content_advice,
+             film.trailer_key, film.poster_path, film.is_active),
+            (426063, 'Nosferatu', 'A gothic tale.', 132, '15', 'bbfc',
              'Includes gory images', 'abc', '/a.jpg', True))
         self.assertNotIn('tmdb-review-426063', self.client.session)
         self.assertIn('Nosferatu has been added.',
@@ -307,6 +308,30 @@ class FilmSaveTests(StaffFilmsTestCase):
         self.assertContains(response, 'value="Nosferatu (2024)"')
         self.assertContains(response, 'https://image.tmdb.org/t/p/w342/a.jpg')
         self.assertFalse(Film.objects.exists())
+
+    def test_where_the_rating_comes_from_has_to_be_chosen(self):
+        """Confirming a rating shows it was reviewed, not that it was
+        checked, so nothing is chosen for staff (4.15)."""
+        form = self.client.get(self.url).context['form']
+        self.assertIsNone(form['age_rating_source'].value())
+        response = self.add(age_rating_source='')
+        self.assertIn('Choose where the rating comes from.',
+                      self.text(response))
+        self.assertFalse(Film.objects.exists())
+
+    def test_a_rating_from_tmdb_has_to_be_one_it_lists(self):
+        response = self.add(age_rating='18', age_rating_source='tmdb')
+        self.assertIn("TMDb doesn't list 18 for the UK, so that rating "
+                      "can't be from TMDb.", self.text(response))
+        self.assertFalse(Film.objects.exists())
+        self.add(age_rating_source='tmdb')
+        self.assertEqual(Film.objects.get().age_rating_source, 'tmdb')
+
+    def test_a_film_the_bbfc_hasnt_classified_needs_no_rating(self):
+        self.add(age_rating='', age_rating_source='unclassified')
+        film = Film.objects.get()
+        self.assertEqual((film.age_rating, film.age_rating_source),
+                         ('', 'unclassified'))
 
     def test_an_expired_review_is_fetched_again_and_nothing_saved(self):
         session = self.client.session

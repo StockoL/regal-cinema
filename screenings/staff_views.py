@@ -86,6 +86,7 @@ def review_form(detail, data=None):
     return FilmReviewForm(
         data, trailers=trailer_choices(detail.videos),
         rating_note=rating_note(detail.certificates),
+        certificates=detail.certificates,
         initial={
             'title': detail.title, 'synopsis': detail.synopsis,
             'duration_minutes': detail.runtime,
