@@ -420,11 +420,13 @@ class Screening(models.Model):
     def capacity(self):
         return self.seats().count()
 
-    def calculate_ends_at(self):
+    def calculate_ends_at(self, runtime=None):
+        """When the screen is free again, with the film's runtime or
+        one proposed for it."""
         venue = get_settings()
         minutes = (
             venue.trailer_minutes
-            + self.film.duration_minutes
+            + (runtime or self.film.duration_minutes)
             + venue.turnaround_minutes
         )
         return self.date_time + timedelta(minutes=minutes)
