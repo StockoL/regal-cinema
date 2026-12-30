@@ -46,6 +46,29 @@ def takings(start, end, period):
     return [{**row, 'total': row['card'] + row['voucher']} for row in rows]
 
 
+def reconciliation(start, end):
+    """For each day with payments: bookings, card and voucher takings,
+    what Stripe kept and what the venue received, from what each booking
+    stored, and how many card payments are still waiting for Stripe to
+    say its fee (4.28). The totals are the sums over the same bookings
+    as the takings, and a test proves it."""
+    waiting = Q(amount_charged_pence__gt=0, stripe_fee_pence__isnull=True)
+    rows = (
+        paid_between(start, end)
+        .annotate(period=Trunc('paid_at', 'day', output_field=DateField(),
+                               tzinfo=timezone.get_current_timezone()))
+        .values('period')
+        .annotate(bookings=Count('pk'),
+                  card=Coalesce(Sum('amount_charged_pence'), 0),
+                  voucher=Coalesce(Sum('voucher_applied_pence'), 0),
+                  fee=Coalesce(Sum('stripe_fee_pence'), 0),
+                  net=Coalesce(Sum('stripe_net_pence'), 0),
+                  fee_unknown=Count('pk', filter=waiting))
+        .order_by('period')
+    )
+    return list(rows)
+
+
 # A booking still sold: paid, or paid and waiting on a cancellation
 # request. Cancelled and refunded ones have let their seats go.
 SOLD = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]

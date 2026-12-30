@@ -80,6 +80,26 @@
       </table>
       </div>
     </section>
+    <section class="flow" aria-labelledby="reconciliation">
+      <h2 id="reconciliation">Reconciliation</h2>
+      <p>By the day each booking was paid, to check against Stripe. Card is what the card was charged, Stripe fees what Stripe kept, and net what reached the venue.</p>
+      {% if reconciliation %}
+        <div class="table-wrapper" role="region" aria-labelledby="reconciliation" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Day</th><th scope="col">Bookings</th><th scope="col">Card</th><th scope="col">Voucher</th><th scope="col">Stripe fees</th><th scope="col">Net</th></tr></thead>
+          <tbody>
+            {% for row in reconciliation %}
+              <tr><th scope="row" class="nowrap">{{ row.period|date:"D j M Y" }}</th><td>{{ row.bookings }}</td><td>{{ row.card|pounds }}</td><td>{{ row.voucher|pounds }}</td><td>{{ row.fee|pounds }}</td><td>{{ row.net|pounds }}</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><th scope="row">Total</th><td>{{ reconciliation_total.bookings }}</td><td>{{ reconciliation_total.card|pounds }}</td><td>{{ reconciliation_total.voucher|pounds }}</td><td>{{ reconciliation_total.fee|pounds }}</td><td>{{ reconciliation_total.net|pounds }}</td></tr></tfoot>
+        </table>
+        </div>
+        {% if reconciliation_total.fee_unknown %}<p>{{ reconciliation_total.fee_unknown }} payment{{ reconciliation_total.fee_unknown|pluralize }} still waiting for {{ reconciliation_total.fee_unknown|pluralize:"its,their" }} fee from Stripe, so {{ reconciliation_total.fee_unknown|pluralize:"it isn't,they aren't" }} in the fees or the net yet.</p>{% endif %}
+      {% else %}
+        <p>Nothing was paid for on these dates.</p>
+      {% endif %}
+    </section>
     <section class="flow" aria-labelledby="attendance">
       <h2 id="attendance">Attendance</h2>
       <p>For each screening starting on these dates, the tickets still sold and how many were checked in at the door. Infants on a lap have no seat, so they aren't counted.</p>

@@ -4,6 +4,7 @@ from html import unescape
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.cache import cache
+from django.db.models import Sum
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -18,7 +19,7 @@ from screenings.models import (
 from membership.models import PromoCode
 from staff.reports import (
     attendance, attendance_by, discounts, food_sales, occupancy,
-    occupancy_by, ticket_mix, takings,
+    occupancy_by, reconciliation, ticket_mix, takings, totals,
 )
 
 
@@ -420,5 +421,56 @@ class OccupancyTests(ScreeningsInRange):
         page = text_of(self.page(start='2026-12-01',
                                  end='2026-12-31').content.decode())
         for text in ('Occupancy', '75%', 'No seats on sale', '50%'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+class ReconciliationTests(ReportsTestCase):
+    """Takings, fees and net by payment day, whose totals equal the sums
+    over the bookings they cover (4.28, journey 17, "Reconciliation")."""
+
+    def setUp(self):
+        super().setUp()
+        screening, _ = make_screening()
+        self.fee(paid(screening, (2026, 12, 1, 10, 0), 1550), 48)
+        self.fee(paid(screening, (2026, 12, 1, 20, 0), 900, voucher=650),
+                 34)
+        # Stripe hadn't said what it kept when this was paid.
+        paid(screening, (2026, 12, 3, 10, 0), 2000)
+        paid(screening, (2026, 12, 3, 11, 0), None, voucher=1200)
+        self.fee(paid(screening, (2026, 11, 30, 10, 0), 5000), 95)
+
+    def fee(self, booking, pence):
+        booking.stripe_fee_pence = pence
+        booking.stripe_net_pence = booking.amount_charged_pence - pence
+        booking.save()
+
+    def test_each_payment_day_with_its_fees_and_net(self):
+        rows = reconciliation(date(2026, 12, 1), date(2026, 12, 31))
+        self.assertEqual(
+            [(row['period'], row['bookings'], row['card'], row['voucher'],
+              row['fee'], row['net'], row['fee_unknown']) for row in rows],
+            [(date(2026, 12, 1), 2, 2450, 650, 82, 2368, 0),
+             (date(2026, 12, 3), 2, 2000, 1200, 0, 0, 1)])
+
+    def test_the_totals_equal_the_sums_over_the_bookings(self):
+        start, end = date(2026, 12, 1), date(2026, 12, 31)
+        rows = reconciliation(start, end)
+        covered = Booking.objects.filter(
+            paid_at__date__gte=start, paid_at__date__lte=end)
+        sums = covered.aggregate(card=Sum('amount_charged_pence'),
+                                 voucher=Sum('voucher_applied_pence'),
+                                 fee=Sum('stripe_fee_pence'),
+                                 net=Sum('stripe_net_pence'))
+        self.assertEqual(
+            totals(rows, 'bookings', 'card', 'voucher', 'fee', 'net'),
+            {'bookings': covered.count(), **sums})
+
+    def test_the_page_shows_the_reconciliation(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-12-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Reconciliation', 'Stripe fees', '£0.82', '£23.68',
+                     '1 payment still waiting for its fee'):
             with self.subTest(text):
                 self.assertIn(text, page)
