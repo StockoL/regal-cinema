@@ -710,3 +710,64 @@ class ExcelTests(PaymentsInDecember):
         self.assertContains(
             self.page(start='2026-12-01', end='2026-12-31'),
             'href="/staff/reports/excel/?start=2026-12-01&amp;end=2026-12-31"')
+
+
+class ExcelSalesTests(ReportsTestCase):
+    """The Tickets, Food and drink and Discounts sheets hold the same
+    rows as their sections of the page (4.28)."""
+
+    def setUp(self):
+        super().setUp()
+        self.join('Manager')
+        screening, seats = make_screening()
+        adult = TicketType.objects.get_or_create(name='Adult')[0]
+        booking = paid(screening, (2026, 12, 1, 10, 0), 1662, voucher=500)
+        booking.infant_count = 1
+        booking.promo_code = PromoCode.objects.create(code='SPRING',
+                                                      amount=25)
+        booking.promo_discount_pence = 450
+        booking.save()
+        for seat in seats:
+            SeatBooking.objects.create(
+                booking=booking, screening=screening, seat=seat,
+                ticket_type=adult, price_pence=675, vat_rate_percent=20)
+        OrderItem.objects.create(
+            booking=booking, quantity=2, unit_price_pence=350,
+            vat_rate_percent=20, product=Product.objects.create(
+                name='Popcorn', price_pence=350, category='snack'))
+        response = self.client.get(reverse('staff:reports_excel'),
+                                   {'start': '2026-12-01',
+                                    'end': '2026-12-31'})
+        self.book = load_workbook(BytesIO(response.content))
+
+    def rows(self, title):
+        return [list(row) for row in
+                self.book[title].iter_rows(values_only=True)]
+
+    def test_the_tickets_sheet(self):
+        self.assertEqual(self.rows('Tickets'), [
+            ['Tickets by type', None, None],
+            ['Ticket', 'Sold', 'Value'],
+            ['Adult', 2, Decimal('13.5')],
+            ['Under 2, on a lap', 1, Decimal('0')],
+            ['Total with seats', 2, Decimal('13.5')],
+        ])
+
+    def test_the_food_and_drink_sheet(self):
+        self.assertEqual(self.rows('Food and drink'), [
+            ['Food and drink', None, None],
+            ['Item', 'Sold', 'Value'],
+            ['Popcorn', 2, Decimal('7')],
+            ['Total', 2, Decimal('7')],
+        ])
+
+    def test_the_discounts_sheet(self):
+        self.assertEqual(self.rows('Discounts'), [
+            ['Discounts and vouchers', None, None],
+            ['What', 'Bookings', 'Amount'],
+            ['Promo codes', 1, Decimal('4.5')],
+            ["Members' ticket discount", 0, 'Not stored'],
+            ['Free tickets for members', 0, 'One ticket each'],
+            ["Members' food and drink discount", 0, Decimal('0')],
+            ['Paid by voucher', 1, Decimal('5')],
+        ])

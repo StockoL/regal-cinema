@@ -60,11 +60,55 @@ def takings_sheet(book, start, end):
                   takings_rows(rows, total), money=(2, 3, 4))
 
 
+def tickets_sheet(book, start, end):
+    tickets, infants = report.ticket_mix(start, end)
+    total = report.totals(tickets, 'tickets', 'value')
+    rows = [[row['ticket_type__name'], row['tickets'], pounds(row['value'])]
+            for row in tickets]
+    if infants:
+        rows.append(['Under 2, on a lap', infants, pounds(0)])
+    rows.append(['Total with seats', total['tickets'],
+                 pounds(total['value'])])
+    add_table(book.create_sheet('Tickets'), 'Tickets by type',
+              ['Ticket', 'Sold', 'Value'], rows, money=(2,))
+
+
+def food_sheet(book, start, end):
+    food = report.food_sales(start, end)
+    total = report.totals(food, 'quantity', 'value')
+    rows = [[row['product'], row['quantity'], pounds(row['value'])]
+            for row in food]
+    rows.append(['Total', total['quantity'], pounds(total['value'])])
+    add_table(book.create_sheet('Food and drink'), 'Food and drink',
+              ['Item', 'Sold', 'Value'], rows, money=(2,))
+
+
+def discounts_sheet(book, start, end):
+    figures = report.discounts(start, end)
+    rows = [
+        ['Promo codes', figures['promo_bookings'],
+         pounds(figures['promo_pence'])],
+        ["Members' ticket discount", figures['member_bookings'],
+         'Not stored'],
+        ['Free tickets for members', figures['free_tickets'],
+         'One ticket each'],
+        ["Members' food and drink discount",
+         figures['member_food_bookings'],
+         pounds(figures['member_food_pence'])],
+        ['Paid by voucher', figures['voucher_bookings'],
+         pounds(figures['voucher_pence'])],
+    ]
+    add_table(book.create_sheet('Discounts'), 'Discounts and vouchers',
+              ['What', 'Bookings', 'Amount'], rows, money=(2,))
+
+
 def workbook(start, end):
     """The workbook for a range of dates, as the bytes of an .xlsx file."""
     book = Workbook()
     book.remove(book.active)
-    takings_sheet(book, start, end)
+    for sheet in (takings_sheet, tickets_sheet, food_sheet,
+                  discounts_sheet):
+        sheet(book, start, end)
     out = BytesIO()
     book.save(out)
     return out.getvalue()
