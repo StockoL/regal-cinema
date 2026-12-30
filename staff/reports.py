@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from bookings.models import Booking, SeatBooking
 from concessions.models import OrderItem
+from screenings.models import Screening
 
 
 def day_bounds(start, end):
@@ -109,6 +110,37 @@ def discounts(start, end):
     figures['member_food_pence'] = sum(
         item.line_total_pence - item.charged_pence for item in items)
     return figures
+
+
+def no_show_percent(sold, checked_in):
+    """The share of tickets sold whose party never checked in, to the
+    nearest whole percent, or None when nothing was sold."""
+    if not sold:
+        return None
+    return round((sold - checked_in) * 100 / sold)
+
+
+def attendance(start, end):
+    """Each screening starting on these dates and not cancelled, with
+    its tickets still sold and how many of those were checked in. An
+    infant has no seat, so isn't counted (4.28)."""
+    first, after = day_bounds(start, end)
+    live = Q(seat_bookings__released_at__isnull=True,
+             seat_bookings__booking__status__in=SOLD)
+    screenings = (
+        Screening.objects.filter(date_time__gte=first, date_time__lt=after,
+                                 cancelled_at__isnull=True)
+        .select_related('film')
+        .annotate(sold=Count('seat_bookings', filter=live),
+                  checked_in=Count('seat_bookings', filter=live & Q(
+                      seat_bookings__booking__checked_in_at__isnull=False)))
+        .order_by('date_time')
+    )
+    return [{'screening': screening, 'sold': screening.sold,
+             'checked_in': screening.checked_in,
+             'no_show_percent': no_show_percent(screening.sold,
+                                                screening.checked_in)}
+            for screening in screenings]
 
 
 def totals(rows, *keys):

@@ -80,6 +80,24 @@
       </table>
       </div>
     </section>
+    <section class="flow" aria-labelledby="attendance">
+      <h2 id="attendance">Attendance</h2>
+      <p>For each screening starting on these dates, the tickets still sold and how many were checked in at the door. Infants on a lap have no seat, so they aren't counted.</p>
+      {% if attendance %}
+        <div class="table-wrapper" role="region" aria-labelledby="attendance" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Screening</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
+          <tbody>
+            {% for row in attendance %}
+              <tr><th scope="row">{{ row.screening.film.title }}, {{ row.screening.date_time|date:"D j M, H:i" }}</th><td>{{ row.sold }}</td><td>{{ row.checked_in }}</td><td>{% if row.no_show_percent is None %}None sold{% else %}{{ row.no_show_percent }}%{% endif %}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      {% else %}
+        <p>No screenings start on these dates.</p>
+      {% endif %}
+    </section>
   {% endif %}
 </div>
 {% endblock %}

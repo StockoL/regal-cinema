@@ -11,9 +11,11 @@ from bookings.models import Booking, SeatBooking
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
 from bookings.tests.test_views import text_of
-from screenings.models import Seat, TicketType
+from screenings.models import Screening, Seat, TicketType
 from membership.models import PromoCode
-from staff.reports import discounts, food_sales, ticket_mix, takings
+from staff.reports import (
+    attendance, discounts, food_sales, ticket_mix, takings,
+)
 
 
 class ReportsTestCase(TestCase):
@@ -273,5 +275,61 @@ class DiscountsTests(ReportsTestCase):
                      "Members' food and drink discount", '£1.05',
                      'Free tickets for members', 'Paid by voucher',
                      '£5.00'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+def another_showing(screening, when, **fields):
+    """The same film on the same screen at another local time."""
+    return Screening.objects.create(
+        film=screening.film, screen=screening.screen,
+        layout=screening.layout, ticket_class=screening.ticket_class,
+        date_time=timezone.make_aware(datetime(*when)), **fields)
+
+
+class AttendanceTests(ReportsTestCase):
+    """Tickets checked in against tickets sold for each screening in the
+    range, with the no-show rate (4.28, journey 17, "Attendance")."""
+
+    def setUp(self):
+        super().setUp()
+        self.screening, seats = make_screening()  # Sat 5 Dec, 19:00.
+        seats += [Seat.objects.create(
+            screen=seats[0].screen, layout=seats[0].layout,
+            area=Seat.Area.STALLS, number=n, row_index=1, column_index=n)
+            for n in (3, 4)]
+        adult = TicketType.objects.get_or_create(name='Adult')[0]
+        here = paid(self.screening, (2026, 12, 1, 10, 0), 1800)
+        here.checked_in_at = timezone.now()
+        here.save()
+        away = paid(self.screening, (2026, 12, 1, 11, 0), 900)
+        gone = paid(self.screening, (2026, 12, 1, 12, 0), 900,
+                    status=Booking.Status.REFUNDED)
+        for booking, seat, released in ((here, seats[0], None),
+                                        (here, seats[1], None),
+                                        (away, seats[2], None),
+                                        (gone, seats[3], timezone.now())):
+            SeatBooking.objects.create(
+                booking=booking, screening=self.screening, seat=seat,
+                ticket_type=adult, price_pence=900, vat_rate_percent=20,
+                released_at=released)
+        self.empty = another_showing(self.screening, (2026, 12, 6, 19, 0))
+        another_showing(self.screening, (2026, 12, 7, 19, 0),
+                        cancelled_at=timezone.now())
+        another_showing(self.screening, (2027, 1, 1, 19, 0))
+
+    def test_each_screening_in_the_range_has_a_row(self):
+        rows = attendance(date(2026, 12, 1), date(2026, 12, 31))
+        self.assertEqual(
+            [(row['screening'], row['sold'], row['checked_in'],
+              row['no_show_percent']) for row in rows],
+            [(self.screening, 3, 2, 33), (self.empty, 0, 0, None)])
+
+    def test_the_page_shows_attendance(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-12-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Attendance', 'Nosferatu, Sat 5 Dec, 19:00', '33%',
+                     'None sold'):
             with self.subTest(text):
                 self.assertIn(text, page)
