@@ -13,6 +13,7 @@ from bookings.models import (
     Booking,
     Cancellation,
     OutboundEmail,
+    Refund,
     SeatBooking,
 )
 from bookings.services import (
@@ -20,6 +21,7 @@ from bookings.services import (
     approve_cancellation,
     cancellation_state,
     decline_cancellation,
+    refund_cancellation,
     request_cancellation,
 )
 from bookings.tests.test_holds import make_screening
@@ -453,3 +455,57 @@ class ApproveWithFoodTests(ApproveCancellationTests):
              'Made already, written off'),
         )
         self.assertNotIn('written off', mail.outbox[0].body)
+
+
+class RefundCancellationTests(TestCase):
+    """A Manager refunding a request to the card instead of giving a
+    voucher, the exception in 4.22 (journey 15, "Card refund")."""
+
+    setUp = ApproveCancellationTests.setUp
+
+    def refund(self, note='Moving away, so a voucher is no use'):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            stripe_payment_intent_id='pi_card',
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            return refund_cancellation(self.request, self.staff, note)
+
+    def test_what_the_card_paid_goes_back_to_it(self):
+        VenueSettings.objects.update(cancellation_fee_pence=300)
+        self.refund()
+        refund = Refund.objects.get()
+        self.assertEqual(
+            (refund.booking, refund.stripe_payment_intent_id,
+             refund.amount_pence, refund.status, refund.created_by),
+            (self.booking, 'pi_card', 1850, Refund.Status.SUCCEEDED,
+             self.staff),
+        )
+        self.request.refresh_from_db()
+        self.assertEqual(
+            (self.request.status, self.request.outcome,
+             self.request.fee_pence),
+            (Cancellation.Status.APPROVED, Cancellation.Outcome.REFUND, 0),
+        )
+        self.assertFalse(Voucher.objects.exists())
+
+    def test_the_booking_is_refunded_and_its_seats_go_back_on_sale(self):
+        self.refund()
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.REFUNDED)
+        self.sold.refresh_from_db()
+        self.assertIsNotNone(self.sold.released_at)
+
+    def test_it_is_logged_as_a_refund_with_the_reason(self):
+        self.refund()
+        entry = AuditLogEntry.objects.get()
+        self.assertEqual(
+            (entry.actor, entry.action_type, entry.related_booking,
+             entry.reason),
+            (self.staff, AuditLogEntry.Action.REFUND, self.booking,
+             'Moving away, so a voucher is no use'),
+        )
+
+    def test_a_reason_is_needed_to_refund(self):
+        with self.assertRaises(ValueError):
+            self.refund(note=' ')
+        self.assertFalse(Refund.objects.exists())

@@ -511,6 +511,31 @@ def approve_cancellation(cancellation, staff, note, food_note=''):
     return cancellation
 
 
+def refund_cancellation(cancellation, staff, note, food_note=''):
+    """A Manager refunds a customer's request to the card instead of
+    giving a voucher, the exception in 4.22. What the card paid goes
+    back in full, with no cancellation fee, the seats go back on sale,
+    the booking is refunded, and the refund is logged with the reason.
+    The view checks refund_booking."""
+    with transaction.atomic():
+        cancellation = decide(cancellation, staff, note,
+                              Cancellation.Status.APPROVED)
+        booking = cancellation.booking
+        cancel_started_food(booking, staff, food_note)
+        cancellation.outcome = Cancellation.Outcome.REFUND
+        cancellation.save()
+        release_seats(booking)
+        booking.status = Booking.Status.REFUNDED
+        booking.save(update_fields=['status'])
+        queue_refund(booking, booking.stripe_payment_intent_id,
+                     booking.amount_charged_pence,
+                     'Cancelled at the customer\'s request',
+                     created_by=staff)
+        log_action(staff, AuditLogEntry.Action.REFUND, note,
+                   booking=booking)
+    return cancellation
+
+
 def reference_code(query):
     """What staff typed, as the five characters after RGL-: any case,
     with spaces or a hyphen, with or without the RGL."""
