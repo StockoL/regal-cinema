@@ -1,9 +1,12 @@
 from datetime import timedelta
 from html import unescape
+from importlib import import_module
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.cache import caches
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.loader import MigrationLoader
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
@@ -601,3 +604,29 @@ class PromoCodeChangesTests(TestCase):
                        '  ')
         self.assertFalse(PromoCode.objects.exists())
         self.assertFalse(AuditLogEntry.objects.exists())
+
+
+class PromoCodePermissionTests(TestCase):
+    """Managers add, change and see codes. Front of house doesn't (4.9)."""
+
+    CODENAMES = ['add_promocode', 'change_promocode', 'view_promocode']
+
+    def held_by(self, group):
+        return sorted(Group.objects.get(name=group).permissions.filter(
+            codename__in=self.CODENAMES).values_list('codename', flat=True))
+
+    def test_only_a_manager_holds_them(self):
+        self.assertEqual(self.held_by('Manager'), self.CODENAMES)
+        self.assertEqual(self.held_by('FrontOfHouse'), [])
+
+    def test_a_manager_group_made_before_codes_is_given_them(self):
+        """A venue's Manager group only got the permissions there were
+        when it was made, so the migration adds these."""
+        manager = Group.objects.get(name='Manager')
+        manager.permissions.remove(*manager.permissions.filter(
+            codename__in=self.CODENAMES))
+        migration = import_module(
+            'membership.migrations.0011_give_manager_promo_codes')
+        state = MigrationLoader(connection).project_state()
+        migration.give_manager_promo_codes(state.apps, None)
+        self.assertEqual(self.held_by('Manager'), self.CODENAMES)
