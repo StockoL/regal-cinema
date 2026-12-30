@@ -60,6 +60,16 @@ class StripeProvider(PaymentProvider):
             raise PaymentUnavailable(str(error)) from None
         return checkout_session(session)
 
+    def expire_checkout_session(self, session_id):
+        try:
+            self.client.v1.checkout.sessions.expire(session_id)
+        except (stripe.APIConnectionError, stripe.RateLimitError) as error:
+            raise PaymentUnavailable(str(error)) from None
+        except stripe.InvalidRequestError:
+            # Stripe only expires an open session. One that was paid or
+            # ran out already needs nothing.
+            pass
+
     def parse_webhook(self, payload, signature):
         try:
             event = self.client.construct_event(

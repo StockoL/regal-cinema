@@ -59,6 +59,19 @@ class FakeProviderTests(SimpleTestCase):
             self.provider.get_checkout_session(session.id).is_open
         )
 
+    def test_a_session_can_be_expired_before_it_runs_out(self):
+        session = create(self.provider)
+        self.provider.expire_checkout_session(session.id)
+        self.assertFalse(
+            self.provider.get_checkout_session(session.id).is_open
+        )
+
+    def test_expiring_a_paid_session_leaves_it_paid(self):
+        session = create(self.provider)
+        FakeProvider.pay(session.id, 'pi_fake_1')
+        self.provider.expire_checkout_session(session.id)
+        self.assertTrue(self.provider.get_checkout_session(session.id).paid)
+
     def test_it_can_be_told_it_cant_be_reached(self):
         """For the timeout failure mode (4.32)."""
         FakeProvider.fail_checkout = True

@@ -78,6 +78,11 @@ class PaymentProvider(ABC):
         raise PaymentUnavailable."""
 
     @abstractmethod
+    def expire_checkout_session(self, session_id):
+        """Stop the session taking payment, or raise PaymentUnavailable.
+        One already paid or expired is left as it is."""
+
+    @abstractmethod
     def parse_webhook(self, payload, signature):
         """Check the webhook's signature and return a WebhookEvent, or
         raise InvalidSignature."""
