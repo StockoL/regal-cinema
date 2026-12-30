@@ -1,7 +1,10 @@
 from datetime import timedelta
 from unittest import mock
 
+from django.contrib.auth import get_user_model
+from django.forms.models import model_to_dict
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from screenings.models import (
@@ -10,10 +13,8 @@ from screenings.models import (
 from screenings.services import RuntimeClash, save_film
 
 
-class RuntimeChangeTests(TestCase):
-    """A new runtime moves the end of every upcoming, uncancelled
-    screening of the film, or nothing at all if one would then overlap
-    another showing (architecture 4.1)."""
+class RuntimeTestCase(TestCase):
+    """A film on a screen, with tomorrow afternoon free."""
 
     def setUp(self):
         self.screen = Screen.objects.create(name='Screen 1')
@@ -29,6 +30,12 @@ class RuntimeChangeTests(TestCase):
         return Screening.objects.create(
             film=film or self.film, screen=self.screen, layout=self.layout,
             ticket_class=self.standard, date_time=start, **fields)
+
+
+class RuntimeChangeTests(RuntimeTestCase):
+    """A new runtime moves the end of every upcoming, uncancelled
+    screening of the film, or nothing at all if one would then overlap
+    another showing (architecture 4.1)."""
 
     def change_runtime(self, minutes):
         self.film.duration_minutes = minutes
@@ -101,3 +108,59 @@ class RuntimeChangeTests(TestCase):
         film = Film(title='Metropolis', duration_minutes=150)
         save_film(film)
         self.assertIsNotNone(film.pk)
+
+
+class FilmAdminRuntimeTests(RuntimeTestCase):
+    """The same rule on the film's admin page: a clash is a validation
+    error naming each pair, with the new runtime still filled in (4.1)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(get_user_model().objects.create_superuser(
+            email='manager@example.com', password='a-long-password'))
+        self.url = reverse('admin:screenings_film_change',
+                           args=[self.film.pk])
+
+    def change_runtime(self, minutes):
+        data = {key: value for key, value in model_to_dict(self.film).items()
+                if value is not None}
+        data['duration_minutes'] = minutes
+        return self.client.post(self.url, data)
+
+    def test_the_admin_saves_through_the_runtime_rule(self):
+        screening = self.show(self.tomorrow)
+        old_end = screening.ends_at
+        response = self.change_runtime(130)
+        self.assertEqual(response.status_code, 302)
+        screening.refresh_from_db()
+        self.assertEqual(screening.ends_at - old_end, timedelta(minutes=30))
+
+    def test_a_clash_is_shown_on_the_form(self):
+        screening = self.show(self.tomorrow)
+        other = self.show(screening.ends_at, film=Film.objects.create(
+            title='Metropolis', duration_minutes=150))
+        response = self.change_runtime(101)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'With 101 minutes, these showings')
+        for showing in (screening, other):
+            self.assertContains(response, '<a href="{}">'.format(reverse(
+                'admin:screenings_screening_change', args=[showing.pk])))
+        self.assertContains(response, 'value="101"')
+        self.film.refresh_from_db()
+        self.assertEqual(self.film.duration_minutes, 100)
+
+    def test_a_clash_found_only_by_the_database_is_explained(self):
+        screening = self.show(self.tomorrow)
+        self.show(screening.ends_at, film=Film.objects.create(
+            title='Metropolis', duration_minutes=150))
+        with mock.patch('screenings.admin.runtime_clashes',
+                        return_value=[]), \
+                mock.patch('screenings.services.runtime_clashes',
+                           return_value=[]):
+            response = self.change_runtime(101)
+        self.assertRedirects(response, self.url,
+                             fetch_redirect_response=False)
+        self.assertContains(self.client.get(self.url),
+                            'Another showing was scheduled')
+        self.film.refresh_from_db()
+        self.assertEqual(self.film.duration_minutes, 100)

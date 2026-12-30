@@ -1,6 +1,10 @@
-from django.contrib import admin
+from django import forms
+from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 from django.forms import BaseInlineFormSet
+from django.http import HttpResponseRedirect
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
 
 from .models import (
     Film,
@@ -13,15 +17,63 @@ from .models import (
     TicketClass,
     TicketType,
 )
-from .services import fill_prices
+from .services import RuntimeClash, fill_prices, runtime_clashes, save_film
+
+
+def screening_link(screening):
+    return format_html('<a href="{}">{}</a>', reverse(
+        'admin:screenings_screening_change', args=[screening.pk]), screening)
+
+
+def clash_message(runtime, clashes):
+    """Which showings a new runtime would make overlap, each linking
+    to its own page so staff can move it (4.1)."""
+    pairs = format_html_join('', '<li>{} would run into {}</li>', (
+        (screening_link(screening), screening_link(other))
+        for screening, other in clashes))
+    return format_html(
+        'With {} minutes, these showings would overlap:<ul>{}</ul>'
+        'Move them, then save again.', runtime, pairs)
+
+
+LATE_CLASH = ('Not saved. Another showing was scheduled while this was '
+              'being saved, and the new runtime would overlap it. Check '
+              'the screenings and save again.')
+
+
+class FilmAdminForm(forms.ModelForm):
+    class Meta:
+        model = Film
+        fields = '__all__'
+
+    def clean_duration_minutes(self):
+        runtime = self.cleaned_data['duration_minutes']
+        if self.instance.pk and 'duration_minutes' in self.changed_data:
+            clashes = runtime_clashes(self.instance, runtime)
+            if clashes:
+                raise ValidationError(clash_message(runtime, clashes))
+        return runtime
 
 
 @admin.register(Film)
 class FilmAdmin(admin.ModelAdmin):
+    form = FilmAdminForm
     list_display = ('title', 'age_rating', 'content_advice',
                     'duration_minutes', 'is_active')
     list_filter = ('is_active', 'age_rating')
     search_fields = ('title',)
+
+    def save_model(self, request, obj, form, change):
+        save_film(obj)
+
+    def changeform_view(self, request, *args, **kwargs):
+        # A clash only the database caught undoes the whole save,
+        # including the admin's own log entry.
+        try:
+            return super().changeform_view(request, *args, **kwargs)
+        except RuntimeClash:
+            self.message_user(request, LATE_CLASH, messages.ERROR)
+            return HttpResponseRedirect(request.get_full_path())
 
 
 SEAT_FIELDS = (
