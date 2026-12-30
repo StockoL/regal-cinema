@@ -116,6 +116,48 @@
       </div>
       <p>Memberships are paid by card too, so they're listed here to match the card total to Stripe, but they aren't in the takings above or taken off them. A second payment's refund returns money that was never counted as taken, so it isn't taken off the card takings.{% if refunds.unsettled_refunds %} {{ refunds.unsettled_refunds }} refund{{ refunds.unsettled_refunds|pluralize }} not made yet, pending or failed, {{ refunds.unsettled_refunds|pluralize:"isn't,aren't" }} counted: see <a href="{% url 'bookings_staff:attention' %}">Needs attention</a>.{% endif %}</p>
     </section>
+    <section class="flow" aria-labelledby="payment-cost">
+      <h2 id="payment-cost">Payment cost</h2>
+      <p>What Stripe kept as a share of what the card paid, on bookings paid on these dates. A payment counts once Stripe has said its fee. Refunds and disputes are under Reconciliation.</p>
+      {% if payment_cost.method %}
+        <div class="table-wrapper" role="region" aria-labelledby="cost-month" tabindex="0">
+        <table class="table">
+          <caption id="cost-month">By month</caption>
+          <thead><tr><th scope="col">Month</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
+          <tbody>
+            {% for row in payment_cost.month %}
+              <tr><th scope="row">{{ row.label|date:"F Y" }}</th>{% include 'staff/_cost_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="cost-size" tabindex="0">
+        <table class="table">
+          <caption id="cost-size">By order size</caption>
+          <thead><tr><th scope="col">Card payment</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
+          <tbody>
+            {% for row in payment_cost.size %}
+              <tr><th scope="row" class="nowrap">{{ row.label }}</th>{% include 'staff/_cost_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="cost-method" tabindex="0">
+        <table class="table">
+          <caption id="cost-method">By payment method</caption>
+          <thead><tr><th scope="col">Method</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
+          <tbody>
+            {% for row in payment_cost.method %}
+              <tr><th scope="row">{{ row.label }}</th>{% include 'staff/_cost_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% if payment_cost.waiting %}<p>{{ payment_cost.waiting }} card payment{{ payment_cost.waiting|pluralize }} still waiting for {{ payment_cost.waiting|pluralize:"its,their" }} fee from Stripe, so {{ payment_cost.waiting|pluralize:"it isn't,they aren't" }} counted here yet.</p>{% endif %}
+      {% else %}
+        <p>Nothing was paid by card on these dates.</p>
+      {% endif %}
+    </section>
     <section class="flow" aria-labelledby="attendance">
       <h2 id="attendance">Attendance</h2>
       <p>For each screening starting on these dates, the tickets still sold and how many were checked in at the door. Infants on a lap have no seat, so they aren't counted.</p>

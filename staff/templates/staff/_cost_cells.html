@@ -1,0 +1,1 @@
+{% load screenings_extras %}{% comment %}Card takings, Stripe fees and the rate for one row of the payment cost report.{% endcomment %}<td>{{ row.card|pounds }}</td>{% if row.fee is None %}<td colspan="2">No Stripe fee</td>{% else %}<td>{{ row.fee|pounds }}</td><td>{{ row.rate }}%</td>{% endif %}

@@ -20,7 +20,8 @@ from screenings.models import (
 from membership.models import MembershipPurchase, MembershipTier, PromoCode
 from staff.reports import (
     attendance, attendance_by, discounts, food_sales, memberships, occupancy,
-    occupancy_by, reconciliation, refunds_and_disputes, ticket_mix, takings,
+    occupancy_by, payment_cost, reconciliation, refunds_and_disputes,
+    ticket_mix, takings,
     totals,
 )
 
@@ -583,5 +584,63 @@ class MembershipTakingsTests(ReportsTestCase):
                                  end='2026-12-31').content.decode())
         for text in ('Memberships paid for', '£60.00',
                      'Membership refunds', '£30.00'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+class PaymentCostTests(ReportsTestCase):
+    """What Stripe kept as a share of the card takings, by month, order
+    size and payment method, on payments whose fee is known (4.28)."""
+
+    def setUp(self):
+        super().setUp()
+        screening, _ = make_screening()
+
+        def card(when, pence, fee=None, **fields):
+            booking = paid(screening, when, pence)
+            booking.stripe_fee_pence = fee
+            booking.stripe_net_pence = fee and pence - fee
+            for name, value in fields.items():
+                setattr(booking, name, value)
+            booking.save()
+
+        card((2026, 11, 20, 10, 0), 2000, 50)
+        card((2026, 12, 1, 10, 0), 800, 32)
+        card((2026, 12, 2, 10, 0), 1550, 43)
+        card((2026, 12, 3, 10, 0), 4500, 88)
+        card((2026, 12, 4, 10, 0), 1200)  # Its fee isn't known yet.
+        card((2026, 12, 5, 10, 0), 3000,
+             payment_method=Booking.PaymentMethod.CARD_IN_PERSON)
+        self.figures = payment_cost(date(2026, 11, 1), date(2026, 12, 31))
+
+    def rates(self, group):
+        return [(row['label'], row['card'], row['fee'], row['rate'])
+                for row in self.figures[group]]
+
+    def test_the_rate_by_month(self):
+        self.assertEqual(self.rates('month'), [
+            (date(2026, 11, 1), 2000, 50, 2.5),
+            (date(2026, 12, 1), 6850, 163, 2.4)])
+
+    def test_the_rate_by_order_size(self):
+        self.assertEqual(self.rates('size'), [
+            ('Under £10', 800, 32, 4.0),
+            ('£10 to £19.99', 1550, 43, 2.8),
+            ('£20 to £39.99', 2000, 50, 2.5),
+            ('£40 or more', 4500, 88, 2.0)])
+
+    def test_the_rate_by_payment_method(self):
+        self.assertEqual(self.rates('method'), [
+            ('Card online', 8850, 213, 2.4),
+            ('Card in person', 3000, None, None)])
+        self.assertEqual(self.figures['waiting'], 1)
+
+    def test_the_page_shows_the_payment_cost(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-11-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Payment cost', 'November 2026', '2.5%',
+                     '£40 or more', 'Card in person', 'No Stripe fee',
+                     '1 card payment still waiting'):
             with self.subTest(text):
                 self.assertIn(text, page)

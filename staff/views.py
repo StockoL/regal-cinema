@@ -87,6 +87,7 @@ def reports(request):
                 'fee_unknown'),
             refunds=report.refunds_and_disputes(start, end),
             memberships=report.memberships(start, end),
+            payment_cost=report.payment_cost(start, end),
         )
         occupancy = report.occupancy(attendance)
         context.update(occupancy=occupancy, occupancy_by={

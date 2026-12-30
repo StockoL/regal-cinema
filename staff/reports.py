@@ -124,6 +124,67 @@ def memberships(start, end):
     return figures
 
 
+# Order sizes by what the card paid: (label, up to but not including).
+ORDER_SIZES = [('Under £10', 1000), ('£10 to £19.99', 2000),
+               ('£20 to £39.99', 4000), ('£40 or more', None)]
+
+
+def fee_rate(card, fee):
+    """What Stripe kept as a percentage of the card takings, to one
+    decimal place, or None when there's no fee to compare."""
+    if fee is None or not card:
+        return None
+    return round(fee * 100 / card, 1)
+
+
+def payment_cost(start, end):
+    """The effective fee rate on bookings paid on these dates, by month,
+    by order size and by payment method. Online card payments count
+    once Stripe has said its fee, and how many are still waiting is
+    given too; other methods have no Stripe fee (4.28)."""
+    bookings = paid_between(start, end).filter(amount_charged_pence__gt=0)
+    online = Q(payment_method=Booking.PaymentMethod.CARD_ONLINE)
+    known = list(bookings.filter(online, stripe_fee_pence__isnull=False)
+                 .values('paid_at', 'amount_charged_pence',
+                         'stripe_fee_pence'))
+    groups = {'month': {}, 'size': {}}
+    for booking in known:
+        month = timezone.localdate(booking['paid_at']).replace(day=1)
+        size = next(label for label, below in ORDER_SIZES
+                    if below is None
+                    or booking['amount_charged_pence'] < below)
+        for group, label in (('month', month), ('size', size)):
+            sums = groups[group].setdefault(label, {'label': label,
+                                                    'card': 0, 'fee': 0})
+            sums['card'] += booking['amount_charged_pence']
+            sums['fee'] += booking['stripe_fee_pence']
+    sizes = [label for label, _ in ORDER_SIZES]
+    figures = {
+        'month': sorted(groups['month'].values(),
+                        key=lambda sums: sums['label']),
+        'size': sorted(groups['size'].values(),
+                       key=lambda sums: sizes.index(sums['label'])),
+        'method': [],
+        'waiting': bookings.filter(online,
+                                   stripe_fee_pence__isnull=True).count(),
+    }
+    for method in Booking.PaymentMethod:
+        if method == Booking.PaymentMethod.CARD_ONLINE:
+            card = sum(booking['amount_charged_pence'] for booking in known)
+            fee = sum(booking['stripe_fee_pence'] for booking in known)
+        else:
+            card = bookings.filter(payment_method=method).aggregate(
+                card=Coalesce(Sum('amount_charged_pence'), 0))['card']
+            fee = None
+        if card:
+            figures['method'].append({'label': method.label, 'card': card,
+                                      'fee': fee})
+    for group in ('month', 'size', 'method'):
+        for sums in figures[group]:
+            sums['rate'] = fee_rate(sums['card'], sums['fee'])
+    return figures
+
+
 # A booking still sold: paid, or paid and waiting on a cancellation
 # request. Cancelled and refunded ones have let their seats go.
 SOLD = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]
