@@ -455,7 +455,8 @@ def booking_confirming(request, reference):
     booking = (
         Booking.objects.filter(owner_filter(request), reference=reference)
         .exclude(status=Booking.Status.CANCELLED)
-        .select_related('screening__film', 'screening__screen')
+        .select_related('screening__film', 'screening__screen',
+                        'promo_code')
         .distinct().first()
     )
     if booking is None:
@@ -483,7 +484,8 @@ def booking_list(request):
     section says where their membership stands (journey 8, "Lapsed")."""
     bookings = (
         request.user.bookings.exclude(status=Booking.Status.PENDING)
-        .select_related('screening__film', 'screening__screen')
+        .select_related('screening__film', 'screening__screen',
+                        'promo_code')
         .prefetch_related(Prefetch(
             'seats',
             queryset=SeatBooking.objects.select_related('seat',

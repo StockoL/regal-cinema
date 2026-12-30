@@ -9,7 +9,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import Booking, SeatHold
+from accounts.personal_data import personal_data
+from bookings.models import Booking, OutboundEmail, SeatHold
 from bookings.services import (
     PromoChanged, apply_membership, basket_lines, promo_discount,
     start_booking, start_payment,
@@ -20,6 +21,7 @@ from bookings.tests.test_views import text_of
 from payments.fake import FakeProvider
 from membership.models import MembershipTier, PromoCode
 from membership.promos import PromoRefused, find_promo
+from membership.tests.test_redemption import settle
 from screenings.models import Film, Screening, Seat, TicketType
 
 
@@ -502,3 +504,53 @@ class PromoAtPayTests(TestCase):
         second.refresh_from_db()
         self.assertIsNone(second.promo_code)
         self.assertEqual(self.pay(second).amount_pence, 1550)
+
+
+class PromoShownAfterTests(TestCase):
+    """A paid booking shows the promo code and what it took off, from
+    what was stored at Pay, never worked out again (4.2)."""
+
+    def setUp(self):
+        page = test_views.TicketTypesTests('setUp')
+        page.client = self.client
+        page.setUp()
+        page.submit()  # An Adult at 900p and a Child at 650p.
+        self.booking = Booking.objects.get()
+        self.user = get_user_model().objects.create_user(
+            'customer@example.com', 'a-long-pw-1')
+        self.booking.user = self.user
+        self.booking.promo_code = PromoCode.objects.create(code='SPRING',
+                                                           amount=25)
+        self.booking.promo_discount_pence = 388
+        self.booking.save()
+        self.client.force_login(self.user)
+        settle(self.booking, 'pi_1', 1162)
+
+    def test_the_confirmation_and_my_bookings_show_the_code(self):
+        for url in (reverse('bookings:booking_confirming',
+                            args=[self.booking.reference]),
+                    reverse('bookings:booking_list')):
+            with self.subTest(url):
+                page = text_of(self.client.get(url).content.decode())
+                self.assertIn('Promo code SPRING £3.88 off tickets', page)
+                self.assertIn('Total paid £11.62', page)
+
+    def test_the_email_shows_the_code(self):
+        email = OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.CONFIRMATION)
+        for body in (email.text_body, text_of(email.html_body)):
+            with self.subTest(body=body[:20]):
+                self.assertIn('Promo code SPRING: £3.88 off tickets', body)
+
+    def test_the_data_download_includes_the_code(self):
+        booking, = personal_data(self.user)['bookings']
+        self.assertEqual(
+            (booking['promo_code'], booking['promo_discount_pence']),
+            ('SPRING', 388))
+
+    def test_a_booking_without_a_code_has_no_promo_line(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            promo_code=None, promo_discount_pence=0)
+        page = text_of(self.client.get(
+            reverse('bookings:booking_list')).content.decode())
+        self.assertNotIn('Promo code', page)
