@@ -21,8 +21,10 @@ from bookings.tests.test_views import text_of
 from payments.fake import FakeProvider
 from membership.models import MembershipTier, PromoCode
 from membership.promos import PromoRefused, find_promo
+from membership.services import save_promo
 from membership.tests.test_redemption import settle
 from screenings.models import Film, Screening, Seat, TicketType
+from staff.models import AuditLogEntry
 
 
 class PromoCodeModelTests(TestCase):
@@ -554,3 +556,48 @@ class PromoShownAfterTests(TestCase):
         page = text_of(self.client.get(
             reverse('bookings:booking_list')).content.decode())
         self.assertNotIn('Promo code', page)
+
+
+class PromoCodeChangesTests(TestCase):
+    """Staff add and change codes through one function, which writes an
+    audit entry each time (4.2, 4.9)."""
+
+    def setUp(self):
+        self.manager = get_user_model().objects.create_user(
+            'manager@example.com', 'a-long-pw-1', is_staff=True)
+
+    def test_adding_a_code_logs_it_with_the_reason(self):
+        promo = save_promo(PromoCode(code='spring', amount=25),
+                           self.manager, 'Spring half-term offer')
+        self.assertEqual(PromoCode.objects.get().code, 'SPRING')
+        entry = AuditLogEntry.objects.get()
+        self.assertEqual(
+            (entry.actor, entry.action_type, entry.reason),
+            (self.manager, AuditLogEntry.Action.PROMO_CODE_ADDED,
+             'SPRING: Spring half-term offer'))
+        self.assertEqual(promo.pk, PromoCode.objects.get().pk)
+
+    def test_changing_a_code_logs_it_as_a_change(self):
+        promo = save_promo(PromoCode(code='SPRING', amount=25),
+                           self.manager, 'Spring half-term offer')
+        promo.is_active = False
+        save_promo(promo, self.manager, 'Offer ended early')
+        entry = AuditLogEntry.objects.first()
+        self.assertEqual(
+            (entry.action_type, entry.reason),
+            (AuditLogEntry.Action.PROMO_CODE_CHANGED,
+             'SPRING: Offer ended early'))
+        self.assertFalse(PromoCode.objects.get().is_active)
+
+    def test_the_ticket_types_are_saved_with_the_code(self):
+        child = TicketType.objects.get_or_create(name='Child')[0]
+        promo = save_promo(PromoCode(code='KIDS', amount=50), self.manager,
+                           'Children half price', ticket_types=[child])
+        self.assertEqual(list(promo.ticket_types.all()), [child])
+
+    def test_a_change_without_a_reason_saves_nothing(self):
+        with self.assertRaises(ValueError):
+            save_promo(PromoCode(code='SPRING', amount=25), self.manager,
+                       '  ')
+        self.assertFalse(PromoCode.objects.exists())
+        self.assertFalse(AuditLogEntry.objects.exists())

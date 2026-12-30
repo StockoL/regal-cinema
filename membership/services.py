@@ -299,3 +299,19 @@ def withdraw_membership(purchase, staff, reason):
         log_action(staff, AuditLogEntry.Action.REFUND, reason,
                    user=purchase.user)
     return purchase
+
+
+def save_promo(promo, actor, reason, ticket_types=None):
+    """Add or change a promo code and log who did it and why. It's the
+    only way staff change a code, so every change has an audit entry
+    (4.2, 4.9). The entry names the code, as a code can be renamed."""
+    if not reason or not reason.strip():
+        raise ValueError('A promo code change needs a reason.')
+    action = (AuditLogEntry.Action.PROMO_CODE_CHANGED if promo.pk
+              else AuditLogEntry.Action.PROMO_CODE_ADDED)
+    with transaction.atomic():
+        promo.save()
+        if ticket_types is not None:
+            promo.ticket_types.set(ticket_types)
+        log_action(actor, action, f'{promo.code}: {reason.strip()}')
+    return promo
