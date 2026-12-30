@@ -1,15 +1,16 @@
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
 
-from bookings.models import Booking
+from bookings.models import Booking, SeatHold
 from bookings.tests.test_holds import make_screening
 from membership.models import PromoCode
 from membership.promos import PromoRefused, find_promo
-from screenings.models import Film
+from screenings.models import Film, TicketType
 
 
 class PromoCodeModelTests(TestCase):
@@ -81,14 +82,21 @@ class FindPromoTests(TestCase):
     """Whether a code applies, with a plain reason when it doesn't
     (journey 5, "Promo refused"; architecture 4.2)."""
 
+    def setUp(self):
+        self.screening, self.seats = make_screening()
+        self.customer = get_user_model().objects.create_user(
+            'jo@example.com', 'a-long-pw-1')
+        self.booking = Booking.objects.create(screening=self.screening,
+                                              user=self.customer)
+
     def assert_refused(self, typed, reason):
         with self.assertRaises(PromoRefused) as caught:
-            find_promo(typed)
+            find_promo(typed, self.booking)
         self.assertEqual(str(caught.exception), reason)
 
     def test_a_running_code_is_found_however_its_typed(self):
         code = PromoCode.objects.create(code='SPRING25', amount=25)
-        self.assertEqual(find_promo(' spring 25 '), code)
+        self.assertEqual(find_promo(' spring 25 ', self.booking), code)
 
     def test_nothing_typed_asks_for_a_code(self):
         self.assert_refused('  ', 'Enter a promo code.')
@@ -116,3 +124,57 @@ class FindPromoTests(TestCase):
             valid_until=timezone.now() - timedelta(days=1),
         )
         self.assert_refused('GONE', 'That code has expired.')
+
+    def used(self, promo, user=None, status=Booking.Status.PAID,
+             hold_minutes=None):
+        """Another booking that used the code."""
+        other = Booking.objects.create(screening=self.screening, user=user,
+                                       status=status, promo_code=promo)
+        if hold_minutes is not None:
+            SeatHold.objects.create(
+                booking=other, screening=self.screening,
+                seat=self.seats[0], session_key='other',
+                ticket_type=TicketType.objects.get(name='Adult'),
+                expires_at=timezone.now() + timedelta(minutes=hold_minutes),
+            )
+        return other
+
+    def test_a_code_used_up_by_paid_bookings_says_so(self):
+        promo = PromoCode.objects.create(code='TWO', amount=10, max_uses=2)
+        self.used(promo)
+        self.assertEqual(find_promo('TWO', self.booking), promo)
+        self.used(promo)
+        self.assert_refused('TWO', 'That code has been used up.')
+
+    def test_a_checkout_still_holding_its_seats_counts_as_a_use(self):
+        promo = PromoCode.objects.create(code='ONE', amount=10, max_uses=1)
+        self.used(promo, status=Booking.Status.PENDING, hold_minutes=5)
+        self.assert_refused('ONE', 'That code has been used up.')
+
+    def test_a_checkout_whose_seats_ran_out_doesnt_count(self):
+        promo = PromoCode.objects.create(code='ONE', amount=10, max_uses=1)
+        self.used(promo, status=Booking.Status.PENDING, hold_minutes=-5)
+        self.used(promo, status=Booking.Status.CANCELLED)
+        self.assertEqual(find_promo('ONE', self.booking), promo)
+
+    def test_the_booking_being_priced_isnt_counted_against_itself(self):
+        promo = PromoCode.objects.create(code='ONE', amount=10, max_uses=1,
+                                         max_uses_per_user=1)
+        self.booking.promo_code = promo
+        self.booking.save()
+        SeatHold.objects.create(
+            booking=self.booking, screening=self.screening,
+            seat=self.seats[1], session_key='mine',
+            ticket_type=TicketType.objects.get(name='Adult'),
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        self.assertEqual(find_promo('ONE', self.booking), promo)
+
+    def test_a_customer_who_has_used_it_is_told_so(self):
+        promo = PromoCode.objects.create(code='ONCE', amount=10,
+                                         max_uses_per_user=1)
+        self.used(promo, user=get_user_model().objects.create_user(
+            'sam@example.com', 'a-long-pw-1'))
+        self.assertEqual(find_promo('ONCE', self.booking), promo)
+        self.used(promo, user=self.customer)
+        self.assert_refused('ONCE', "You've already used this code.")
