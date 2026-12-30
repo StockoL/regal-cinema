@@ -10,7 +10,7 @@ from bookings.models import Booking, SeatHold
 from bookings.tests.test_holds import make_screening
 from membership.models import PromoCode
 from membership.promos import PromoRefused, find_promo
-from screenings.models import Film, TicketType
+from screenings.models import Film, Screening, TicketType
 
 
 class PromoCodeModelTests(TestCase):
@@ -178,3 +178,43 @@ class FindPromoTests(TestCase):
         self.assertEqual(find_promo('ONCE', self.booking), promo)
         self.used(promo, user=self.customer)
         self.assert_refused('ONCE', "You've already used this code.")
+
+    def test_a_code_for_another_film_names_its_film(self):
+        """The test screening is Nosferatu on Saturday 5 December."""
+        film = Film.objects.create(title='Metropolis', duration_minutes=150)
+        PromoCode.objects.create(code='METRO', amount=10, film=film)
+        self.assert_refused('METRO', 'That code is only for Metropolis.')
+        PromoCode.objects.create(code='NOSF', amount=10,
+                                 film=self.screening.film)
+        self.assertEqual(find_promo('NOSF', self.booking).code, 'NOSF')
+
+    def another_screening(self):
+        """The same film three days later."""
+        first = self.screening
+        return Screening.objects.create(
+            film=first.film, screen=first.screen, layout=first.layout,
+            ticket_class=first.ticket_class,
+            date_time=first.date_time + timedelta(days=3),
+        )
+
+    def test_a_code_for_another_showing_says_so(self):
+        promo = PromoCode.objects.create(code='SHOW', amount=10,
+                                         screening=self.screening)
+        self.assertEqual(find_promo('SHOW', self.booking), promo)
+        self.booking.screening = self.another_screening()
+        self.assert_refused('SHOW', 'That code is for a different showing.')
+
+    def test_a_code_for_other_days_names_them(self):
+        PromoCode.objects.create(
+            code='EARLY', amount=10,
+            weekdays=[PromoCode.Weekday.MONDAY, PromoCode.Weekday.TUESDAY],
+        )
+        self.assert_refused(
+            'EARLY', 'That code is only for Monday and Tuesday showings.')
+        PromoCode.objects.create(
+            code='WEEKEND', amount=10,
+            weekdays=[PromoCode.Weekday.FRIDAY, PromoCode.Weekday.SATURDAY,
+                      PromoCode.Weekday.SUNDAY],
+        )
+        self.assertEqual(find_promo('WEEKEND', self.booking).code,
+                         'WEEKEND')

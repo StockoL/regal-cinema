@@ -13,6 +13,14 @@ class PromoRefused(Exception):
     """A code that doesn't apply, with the reason in words."""
 
 
+def in_words(items):
+    """A list as it's said: "Monday", "Monday and Tuesday", "Monday,
+    Tuesday and Friday"."""
+    if len(items) == 1:
+        return items[0]
+    return f'{", ".join(items[:-1])} and {items[-1]}'
+
+
 def uses(promo, booking):
     """The other bookings that have used a code: paid ones, and pending
     ones still holding their seats. Worked out each time, never kept as
@@ -44,6 +52,16 @@ def find_promo(code, booking):
         raise PromoRefused(f'That code starts on {when.day} {when:%B %Y}.')
     if promo.valid_until and promo.valid_until <= now:
         raise PromoRefused('That code has expired.')
+    screening = booking.screening
+    if promo.film_id and promo.film_id != screening.film_id:
+        raise PromoRefused(f'That code is only for {promo.film.title}.')
+    if promo.screening_id and promo.screening_id != screening.pk:
+        raise PromoRefused('That code is for a different showing.')
+    weekday = timezone.localtime(screening.date_time).weekday()
+    if promo.weekdays and weekday not in promo.weekdays:
+        days = in_words([PromoCode.Weekday(day).label
+                         for day in sorted(promo.weekdays)])
+        raise PromoRefused(f'That code is only for {days} showings.')
     used = uses(promo, booking)
     if promo.max_uses is not None and used.count() >= promo.max_uses:
         raise PromoRefused('That code has been used up.')
