@@ -443,7 +443,7 @@ class RefreshTestCase(StaffFilmsTestCase):
         self.film = Film.objects.create(
             tmdb_id=426063, title='Nosferatu', duration_minutes=130,
             synopsis='A gothic tale of obsession.', poster_path='/old.jpg',
-            trailer_key='tea', age_rating='15',
+            trailer_key='tea', age_rating='15', age_rating_source='bbfc',
             content_advice='Includes gory images', is_active=False)
         FakeTmdb.add(detail(videos=(TEASER, TRAILER),
                             certificates=('18',)))
@@ -504,6 +504,21 @@ class RefreshScreenTests(RefreshTestCase):
              self.film.content_advice, self.film.is_active),
             ('15', 130, 'Includes gory images', False))
 
+    def test_where_the_rating_comes_from_is_kept_by_default(self):
+        response = self.client.get(self.url)
+        self.assertEqual(
+            response.context['form']['age_rating_source'].value(), 'keep')
+        self.assertIn('Keep as it is (Checked against the BBFC)',
+                      self.text(response))
+
+    def test_an_unknown_rating_source_has_to_be_chosen(self):
+        self.film.age_rating_source = ''
+        self.film.save()
+        form = self.client.get(self.url).context['form']
+        self.assertIsNone(form['age_rating_source'].value())
+        self.assertNotIn('keep', dict(form.fields['age_rating_source']
+                                      .choices))
+
     def test_tmdb_down_offers_a_retry(self):
         FakeTmdb.reachable = False
         response = self.client.get(self.url)
@@ -546,7 +561,8 @@ class RefreshSaveTests(RefreshTestCase):
             ticket_class=self.standard, date_time=start)
 
     def save(self, **choices):
-        data = {'trailer_key': 'keep', 'age_rating': '15', **choices}
+        data = {'trailer_key': 'keep', 'age_rating': '15',
+                'age_rating_source': 'keep', **choices}
         return self.client.post(self.url, data)
 
     def saved(self):
@@ -592,8 +608,41 @@ class RefreshSaveTests(RefreshTestCase):
                       self.text(self.client.get(response.url)))
 
     def test_the_rating_changes_only_when_staff_choose_another(self):
-        self.save(age_rating='18')
-        self.assertEqual(self.saved().age_rating, '18')
+        response = self.save(age_rating='18', age_rating_source='tmdb')
+        film = self.saved()
+        self.assertEqual((film.age_rating, film.age_rating_source),
+                         ('18', 'tmdb'))
+        self.assertIn('Nosferatu refreshed: rating and rating source '
+                      'changed.', self.text(self.client.get(response.url)))
+
+    def test_a_new_rating_cant_keep_the_old_source(self):
+        """A BBFC check of the old rating says nothing about the new
+        one (4.15)."""
+        response = self.save(age_rating='18')
+        self.assertIn('The rating has changed, so choose where it comes '
+                      'from.', self.text(response))
+        self.assertEqual(self.saved().age_rating, '15')
+
+    def test_an_unknown_source_cant_be_kept(self):
+        self.film.age_rating_source = ''
+        self.film.save()
+        self.client.get(self.url)
+        self.assertIn('Choose where the rating comes from.',
+                      self.text(self.save(age_rating_source='')))
+        self.save(age_rating_source='bbfc')
+        self.assertEqual(self.saved().age_rating_source, 'bbfc')
+
+    def test_a_rating_from_tmdb_has_to_be_one_it_lists(self):
+        response = self.save(age_rating_source='tmdb')
+        self.assertIn("TMDb doesn't list 15 for the UK, so that rating "
+                      "can't be from TMDb.", self.text(response))
+        self.assertEqual(self.saved().age_rating_source, 'bbfc')
+
+    def test_a_film_the_bbfc_hasnt_classified_needs_no_rating(self):
+        self.save(age_rating='', age_rating_source='unclassified')
+        film = self.saved()
+        self.assertEqual((film.age_rating, film.age_rating_source),
+                         ('', 'unclassified'))
 
     def test_a_trailer_tmdb_didnt_send_is_refused(self):
         response = self.save(trailer_key='someone-elses')

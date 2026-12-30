@@ -181,8 +181,10 @@ def refresh_form(film, detail, data=None):
         trailers=trailer_choices(detail.videos),
         keep_label=f'Keep the current one ({film.trailer_key})'
         if film.trailer_key else 'Keep having no trailer',
-        rating_note=note,
-        initial={'trailer_key': 'keep', 'age_rating': film.age_rating})
+        rating_note=note, certificates=detail.certificates, film=film,
+        initial={'trailer_key': 'keep', 'age_rating': film.age_rating,
+                 'age_rating_source': 'keep' if film.age_rating_source
+                 else None})
 
 
 def show_refresh(request, film, detail, form):
@@ -211,6 +213,9 @@ def take_refresh(film, detail, chosen):
     if chosen['age_rating'] != film.age_rating:
         film.age_rating = chosen['age_rating']
         changed.append('rating')
+    if chosen['age_rating_source'] not in ('keep', film.age_rating_source):
+        film.age_rating_source = chosen['age_rating_source']
+        changed.append('rating source')
     return changed
 
 
