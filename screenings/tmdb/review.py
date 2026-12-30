@@ -3,10 +3,11 @@ UK certificate is advice for staff, never a decision: only a single
 certificate the site recognises is filled in."""
 
 from dataclasses import asdict
+from datetime import datetime
 
 from django.utils.text import get_text_list
 
-from ..models import Film
+from ..models import TMDB_TRACKED, Film
 from .base import FilmDetail, Video
 
 RATINGS = set(Film.AgeRating.values)
@@ -60,17 +61,34 @@ def suggested_trailer(videos):
     return ''
 
 
-def to_session(detail):
-    """A FilmDetail as plain data the session can keep."""
-    return asdict(detail)
+def to_session(detail, fetched_at):
+    """A FilmDetail as plain data the session can keep, with when TMDb
+    sent it."""
+    return {**asdict(detail), 'fetched_at': fetched_at.isoformat()}
+
+
+def fetched_at(data):
+    return datetime.fromisoformat(data['fetched_at'])
 
 
 def from_session(data):
+    data = {key: value for key, value in data.items() if key != 'fetched_at'}
     return FilmDetail(**{
         **data,
         'videos': tuple(Video(**video) for video in data['videos']),
         'certificates': tuple(data['certificates']),
     })
+
+
+def supplied_fields(detail, trailer_key):
+    """The tracked fields a new film takes from TMDb: those it sent, even
+    if staff tidied them, and the trailer if one was chosen, as only
+    TMDb's are offered. What staff filled in where TMDb sent nothing is
+    ours (4.15)."""
+    sent = {'title': detail.title, 'synopsis': detail.synopsis,
+            'duration_minutes': detail.runtime,
+            'poster_path': detail.poster_path, 'trailer_key': trailer_key}
+    return [field for field in TMDB_TRACKED if sent[field]]
 
 
 # The fields a refresh can take from TMDb, and their labels.

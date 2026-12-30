@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.text import get_text_list
 from django.views.decorators.http import require_http_methods
 
@@ -14,8 +15,9 @@ from .tmdb import get_tmdb
 from .tmdb.base import TmdbNotConfigured, TmdbUnavailable
 from .services import RuntimeClash, save_film
 from .tmdb.review import (
-    TAKEABLE, comparison, from_session, rating_note, suggested_rating,
-    suggested_trailer, to_session, trailer_choices,
+    TAKEABLE, comparison, fetched_at, from_session, rating_note,
+    suggested_rating, suggested_trailer, supplied_fields, to_session,
+    trailer_choices,
 )
 
 # Searches use the site's TMDb token, so a stuck button or a script
@@ -103,10 +105,15 @@ def show_review(request, detail, form):
     })
 
 
-def add_reviewed_film(request, tmdb_id, detail, form):
-    """Save the film as staff confirmed it. Someone else adding the same
-    film first is caught by its unique TMDb id (4.15 step 4)."""
+def add_reviewed_film(request, tmdb_id, kept, form):
+    """Save the film as staff confirmed it, with when TMDb sent it and
+    which fields are TMDb's. Someone else adding the same film first is
+    caught by its unique TMDb id (4.15 step 4)."""
+    detail = from_session(kept)
     film = Film(tmdb_id=detail.tmdb_id, poster_path=detail.poster_path,
+                tmdb_fetched_at=fetched_at(kept),
+                tmdb_fields=supplied_fields(
+                    detail, form.cleaned_data['trailer_key']),
                 **form.cleaned_data)
     try:
         with transaction.atomic():
@@ -141,7 +148,7 @@ def film_review(request, tmdb_id):
         detail = from_session(kept)
         form = review_form(detail, request.POST)
         if form.is_valid():
-            return add_reviewed_film(request, tmdb_id, detail, form)
+            return add_reviewed_film(request, tmdb_id, kept, form)
         return show_review(request, detail, form)
     try:
         detail = get_tmdb().film(tmdb_id)
@@ -151,7 +158,7 @@ def film_review(request, tmdb_id):
     except TmdbUnavailable:
         return render(request, 'screenings/staff/film_review.html',
                       {'problem': 'unavailable'})
-    request.session[review_key(tmdb_id)] = to_session(detail)
+    request.session[review_key(tmdb_id)] = to_session(detail, timezone.now())
     return show_review(request, detail, review_form(detail))
 
 
@@ -260,5 +267,5 @@ def film_refresh(request, pk):
     except TmdbUnavailable:
         return render(request, 'screenings/staff/film_refresh.html',
                       {'film': film, 'problem': 'unavailable'})
-    request.session[refresh_key(film)] = to_session(detail)
+    request.session[refresh_key(film)] = to_session(detail, timezone.now())
     return show_refresh(request, film, detail, refresh_form(film, detail))

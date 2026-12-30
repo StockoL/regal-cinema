@@ -341,6 +341,30 @@ class FilmSaveTests(StaffFilmsTestCase):
             fetch_redirect_response=False)
         self.assertEqual(Film.objects.count(), 1)
 
+    def fetch(self, **fields):
+        FakeTmdb.add(detail(videos=(TEASER, TRAILER), **fields))
+        self.fetched = timezone.now() - timedelta(minutes=20)
+        with mock.patch('django.utils.timezone.now',
+                        return_value=self.fetched):
+            self.client.get(self.url)
+
+    def test_the_fetch_time_and_tmdb_fields_are_recorded(self):
+        """When TMDb was asked, not when the film was saved. A field
+        TMDb sent stays TMDb's even when staff tidy it (4.15)."""
+        self.fetch()
+        self.add(title='Nosferatu (2024)')
+        film = Film.objects.get()
+        self.assertEqual(film.tmdb_fetched_at, self.fetched)
+        self.assertEqual(film.tmdb_fields, [
+            'title', 'synopsis', 'duration_minutes', 'poster_path',
+            'trailer_key'])
+
+    def test_what_staff_filled_in_where_tmdb_sent_nothing_is_ours(self):
+        self.fetch(synopsis='', runtime=None)
+        self.add(trailer_key='')
+        self.assertEqual(Film.objects.get().tmdb_fields,
+                         ['title', 'poster_path'])
+
 
 class ManualEntryTests(StaffFilmsTestCase):
     """An event with no TMDb entry is added by hand, with every field
