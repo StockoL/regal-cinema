@@ -8,7 +8,7 @@ from django.db.models import Count, DateField, Q, Sum
 from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
-from bookings.models import Booking, SeatBooking
+from bookings.models import Booking, Refund, SeatBooking
 from concessions.models import OrderItem
 from screenings.models import Screening
 from screenings.services import layout_seats
@@ -67,6 +67,43 @@ def reconciliation(start, end):
         .order_by('period')
     )
     return list(rows)
+
+
+# Refunds of a second payment for a booking, money that was never
+# counted as taken (4.32).
+SECOND_PAYMENT = [Refund.DUPLICATE_PAYMENT, Refund.OUT_OF_DATE_PAYMENT]
+
+
+def refunds_and_disputes(start, end):
+    """Booking refunds made on these dates and disputes opened on them.
+    A refund keeps only when it was made, not when Stripe confirmed it,
+    so that's its date. Refunds of second payments are kept apart, and
+    pending or failed ones are counted but not added in (4.28)."""
+    first, after = day_bounds(start, end)
+    refunds = Refund.objects.filter(
+        booking__isnull=False, created_at__gte=first, created_at__lt=after)
+    done = Q(status=Refund.Status.SUCCEEDED)
+    second = Q(reason__in=SECOND_PAYMENT)
+    figures = refunds.aggregate(
+        refunds=Count('pk', filter=done & ~second),
+        refunded_pence=Coalesce(Sum('amount_pence', filter=done & ~second),
+                                0),
+        second_refunds=Count('pk', filter=done & second),
+        second_refunded_pence=Coalesce(
+            Sum('amount_pence', filter=done & second), 0),
+        unsettled_refunds=Count('pk', filter=~done),
+    )
+    figures.update(Booking.objects.filter(
+        disputed_at__gte=first, disputed_at__lt=after,
+    ).aggregate(
+        disputes=Count('pk'),
+        disputed_pence=Coalesce(Sum('amount_charged_pence'), 0),
+        disputes_closed=Count('pk', filter=Q(dispute_closed_at__isnull=False)),
+    ))
+    card = paid_between(start, end).aggregate(
+        card=Coalesce(Sum('amount_charged_pence'), 0))['card']
+    figures['card_less_refunds_pence'] = card - figures['refunded_pence']
+    return figures
 
 
 # A booking still sold: paid, or paid and waiting on a cancellation

@@ -80,9 +80,13 @@ def reports(request):
             group: report.attendance_by(attendance, group)
             for group in ('film', 'day', 'all')})
         ledger = report.reconciliation(start, end)
-        context.update(reconciliation=ledger, reconciliation_total=(
-            report.totals(ledger, 'bookings', 'card', 'voucher', 'fee',
-                          'net', 'fee_unknown')))
+        context.update(
+            reconciliation=ledger,
+            reconciliation_total=report.totals(
+                ledger, 'bookings', 'card', 'voucher', 'fee', 'net',
+                'fee_unknown'),
+            refunds=report.refunds_and_disputes(start, end),
+        )
         occupancy = report.occupancy(attendance)
         context.update(occupancy=occupancy, occupancy_by={
             group: report.occupancy_by(occupancy, group)

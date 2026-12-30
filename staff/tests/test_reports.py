@@ -9,7 +9,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import Booking, SeatBooking
+from accounts.models import get_system_user
+from bookings.models import Booking, Refund, SeatBooking
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
 from bookings.tests.test_views import text_of
@@ -19,7 +20,8 @@ from screenings.models import (
 from membership.models import PromoCode
 from staff.reports import (
     attendance, attendance_by, discounts, food_sales, occupancy,
-    occupancy_by, reconciliation, ticket_mix, takings, totals,
+    occupancy_by, reconciliation, refunds_and_disputes, ticket_mix, takings,
+    totals,
 )
 
 
@@ -472,5 +474,62 @@ class ReconciliationTests(ReportsTestCase):
                                  end='2026-12-31').content.decode())
         for text in ('Reconciliation', 'Stripe fees', '£0.82', '£23.68',
                      '1 payment still waiting for its fee'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+class RefundsAndDisputesTests(ReportsTestCase):
+    """Refunds by the date they were made and disputes by the date they
+    were opened, with second payments' refunds kept apart as that money
+    was never counted as taken (4.28)."""
+
+    def setUp(self):
+        super().setUp()
+        screening, _ = make_screening()
+        self.booking = paid(screening, (2026, 12, 1, 10, 0), 2000)
+        self.refund(1000, (2026, 12, 2, 10, 0))
+        self.refund(1500, (2026, 12, 3, 10, 0),
+                    reason=Refund.DUPLICATE_PAYMENT)
+        self.refund(500, (2026, 12, 4, 10, 0), status=Refund.Status.FAILED)
+        self.refund(700, (2026, 11, 30, 10, 0))  # Before the range.
+        disputed = paid(screening, (2026, 11, 20, 10, 0), 1800)
+        disputed.disputed_at = timezone.make_aware(
+            datetime(2026, 12, 5, 10, 0))
+        disputed.dispute_closed_at = timezone.make_aware(
+            datetime(2026, 12, 20, 10, 0))
+        disputed.save()
+        still = paid(screening, (2026, 12, 6, 10, 0), 900)
+        still.disputed_at = timezone.make_aware(datetime(2026, 12, 9, 9, 0))
+        still.save()
+
+    def refund(self, pence, when, reason='Cancelled at the customer\'s '
+               'request', status=Refund.Status.SUCCEEDED):
+        refund = Refund.objects.create(
+            booking=self.booking, amount_pence=pence, reason=reason,
+            stripe_payment_intent_id='pi_1', status=status,
+            created_by=get_system_user())
+        Refund.objects.filter(pk=refund.pk).update(
+            created_at=timezone.make_aware(datetime(*when)))
+
+    def test_refunds_and_disputes_in_the_range(self):
+        self.assertEqual(
+            refunds_and_disputes(date(2026, 12, 1), date(2026, 12, 31)), {
+                'refunds': 1, 'refunded_pence': 1000,
+                'second_refunds': 1, 'second_refunded_pence': 1500,
+                'unsettled_refunds': 1,
+                'disputes': 2, 'disputed_pence': 2700,
+                'disputes_closed': 1,
+                'card_less_refunds_pence': 1900,
+            })
+
+    def test_the_page_shows_refunds_and_disputes(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-12-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Refunds to customers', '£10.00',
+                     'Refunds of second payments', '£15.00',
+                     'Disputes opened', '£27.00', '1 closed',
+                     'Card takings less refunds', '£19.00',
+                     '1 refund not made yet'):
             with self.subTest(text):
                 self.assertIn(text, page)

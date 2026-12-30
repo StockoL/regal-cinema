@@ -99,6 +99,20 @@
       {% else %}
         <p>Nothing was paid for on these dates.</p>
       {% endif %}
+      <h3 id="refunds">Refunds and disputes</h3>
+      <p>Refunds are dated when they were made, as a refund doesn't store when Stripe confirmed it, and disputes when the customer's bank opened them.</p>
+      <div class="table-wrapper" role="region" aria-labelledby="refunds" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">What</th><th scope="col">How many</th><th scope="col">Amount</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Refunds to customers</th><td>{{ refunds.refunds }}</td><td>{{ refunds.refunded_pence|pounds }}</td></tr>
+          <tr><th scope="row">Refunds of second payments</th><td>{{ refunds.second_refunds }}</td><td>{{ refunds.second_refunded_pence|pounds }}</td></tr>
+          <tr><th scope="row">Disputes opened</th><td>{{ refunds.disputes }}, {{ refunds.disputes_closed }} closed</td><td>{{ refunds.disputed_pence|pounds }}</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Card takings less refunds</th><td></td><td>{{ refunds.card_less_refunds_pence|pounds }}</td></tr></tfoot>
+      </table>
+      </div>
+      <p>A second payment's refund returns money that was never counted as taken, so it isn't taken off the card takings.{% if refunds.unsettled_refunds %} {{ refunds.unsettled_refunds }} refund{{ refunds.unsettled_refunds|pluralize }} not made yet, pending or failed, {{ refunds.unsettled_refunds|pluralize:"isn't,aren't" }} counted: see <a href="{% url 'bookings_staff:attention' %}">Needs attention</a>.{% endif %}</p>
     </section>
     <section class="flow" aria-labelledby="attendance">
       <h2 id="attendance">Attendance</h2>
