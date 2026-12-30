@@ -243,3 +243,19 @@ class FindPromoTests(TestCase):
         self.booking.user = None
         self.assert_refused(
             'FRIENDS', 'That code is for members. Log in or join to use it.')
+
+    def test_a_code_for_other_ticket_types_says_so(self):
+        """It applies to the tickets it's for, so it's refused only when
+        none of them are (4.2)."""
+        SeatHold.objects.create(
+            booking=self.booking, screening=self.screening,
+            seat=self.seats[0], session_key='mine',
+            ticket_type=TicketType.objects.get(name='Adult'),
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        students = PromoCode.objects.create(code='STUDY', amount=20)
+        students.ticket_types.set([TicketType.objects.get(name='Student')])
+        self.assert_refused(
+            'STUDY', "That code doesn't apply to any of these tickets.")
+        students.ticket_types.add(TicketType.objects.get(name='Adult'))
+        self.assertEqual(find_promo('STUDY', self.booking), students)

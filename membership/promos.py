@@ -62,6 +62,11 @@ def find_promo(code, booking):
         days = in_words([PromoCode.Weekday(day).label
                          for day in sorted(promo.weekdays)])
         raise PromoRefused(f'That code is only for {days} showings.')
+    types = set(promo.ticket_types.values_list('pk', flat=True))
+    if types and not types & {hold.ticket_type_id
+                              for hold in booking.holds.all()}:
+        raise PromoRefused(
+            "That code doesn't apply to any of these tickets.")
     if promo.members_only and not (
             booking.user and booking.user.profile.current_tier()):
         raise PromoRefused(
