@@ -401,6 +401,57 @@ class StartPaymentTests(TestCase):
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.PENDING)
 
+    def second_booking_with(self, voucher):
+        """Another customer's checkout, for one Adult seat at £9.50,
+        with the same voucher."""
+        seat = Seat.objects.create(
+            screen=self.screening.screen, layout=self.screening.layout,
+            area=Seat.Area.STALLS, number=3, row_index=0, column_index=3,
+        )
+        other = start_booking(self.screening, [(seat, self.adult)], 0,
+                              'session-b')
+        other.voucher_used = voucher
+        other.save()
+        return other
+
+    def test_two_checkouts_cant_both_spend_one_voucher(self):
+        """The first to press Pay reserves the £10. The second pays by
+        card in full, and both confirm without the balance going short
+        (journey 5; 4.13)."""
+        voucher = make_voucher(initial_value_pence=1000,
+                               remaining_value_pence=1000)
+        self.booking.voucher_used = voucher
+        self.booking.save()
+        other = self.second_booking_with(voucher)
+        first = self.pay()
+        second = start_payment(other, 'https://site/ok', 'https://site/back')
+        self.assertEqual((first.amount_pence, second.amount_pence),
+                         (700, 950))
+        settle_payment(self.booking, 'pi_1', 700, session_id=first.id)
+        settle_payment(other, 'pi_2', 950, session_id=second.id)
+        self.booking.refresh_from_db()
+        other.refresh_from_db()
+        voucher.refresh_from_db()
+        self.assertEqual((self.booking.status, other.status),
+                         (Booking.Status.PAID, Booking.Status.PAID))
+        self.assertEqual((self.booking.voucher_applied_pence,
+                          other.voucher_applied_pence), (1000, 0))
+        self.assertEqual(voucher.remaining_value_pence, 0)
+
+    def test_a_reservation_lapses_with_its_seats(self):
+        voucher = make_voucher(initial_value_pence=1000,
+                               remaining_value_pence=1000)
+        self.booking.voucher_used = voucher
+        self.booking.save()
+        other = self.second_booking_with(voucher)
+        self.pay()
+        self.booking.holds.update(expires_at=timezone.now())
+        self.assertIsNone(start_payment(other, 'https://site/ok',
+                                        'https://site/back'))
+        other.refresh_from_db()
+        self.assertEqual(other.status, Booking.Status.PAID)
+        self.assertEqual(other.voucher_applied_pence, 950)
+
     def test_the_holds_last_as_long_as_the_session(self):
         session = self.pay()
         self.assertEqual(

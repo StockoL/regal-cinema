@@ -10,7 +10,8 @@ from django.utils import timezone
 
 from bookings.models import Booking, OutboundEmail, SeatBooking
 from bookings.services import (approve_cancellation, basket_fingerprint,
-                               request_cancellation, settle_payment)
+                               basket_total, request_cancellation,
+                               settle_payment)
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
@@ -21,14 +22,19 @@ from payments.fake import FakeProvider
 
 def settle(booking, intent, charged):
     """Report the booking's session paid for this amount, as Stripe
-    would once the customer had chosen Pay."""
+    would once the customer had chosen Pay, which reserved the rest on
+    the voucher."""
+    if booking.status == Booking.Status.PENDING and booking.voucher_used:
+        holds = list(booking.holds.all())
+        booking.voucher_applied_pence = basket_total(booking, holds) - charged
     booking.stripe_checkout_session_id = 'cs_paid'
     booking.checkout_amount_pence = charged
     booking.checkout_fingerprint = basket_fingerprint(booking,
                                                       booking.holds.all())
     booking.save(update_fields=['stripe_checkout_session_id',
                                 'checkout_amount_pence',
-                                'checkout_fingerprint'])
+                                'checkout_fingerprint',
+                                'voucher_applied_pence'])
     settle_payment(booking, intent, charged, session_id='cs_paid')
 
 
@@ -336,9 +342,10 @@ class VoucherConfirmTests(TestCase):
         self.settle()
         self.assertEqual(self.voucher.remaining_value_pence, 1500)
 
-    def test_a_balance_spent_elsewhere_meanwhile_never_goes_below_zero(self):
-        """The known two-checkout window (4.13): the booking takes what
-        is left, and no more."""
+    def test_a_balance_spent_after_the_reservation_lapsed_stays_above_zero(
+            self):
+        """The payment came after the seats' hold, and so the voucher's
+        reservation, had run out (4.13): it takes what's left, no more."""
         self.voucher.remaining_value_pence = 200
         self.voucher.save()
         self.settle()
