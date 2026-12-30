@@ -18,6 +18,7 @@ from bookings.models import (
 )
 from bookings.services import (
     CancellationNotAllowed,
+    CardRefundNotPossible,
     approve_cancellation,
     cancellation_state,
     decline_cancellation,
@@ -547,6 +548,31 @@ class RefundCancellationTests(TestCase):
         )
         old.refresh_from_db()
         self.assertEqual(old.remaining_value_pence, 0)
+
+    def assert_refused(self):
+        with self.assertRaises(CardRefundNotPossible):
+            with self.captureOnCommitCallbacks(execute=True):
+                refund_cancellation(self.request, self.staff, 'Moving away')
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, Cancellation.Status.REQUESTED)
+        self.assertFalse(Refund.objects.exists())
+        self.assertFalse(AuditLogEntry.objects.exists())
+
+    def test_a_card_payment_at_the_venue_cant_be_refunded_here(self):
+        """It went through the venue's own terminal, which the site
+        can't refund (4.11)."""
+        Booking.objects.filter(pk=self.booking.pk).update(
+            payment_method=Booking.PaymentMethod.CARD_IN_PERSON,
+            stripe_payment_intent_id='pi_card',
+        )
+        self.assert_refused()
+
+    def test_a_booking_with_no_stripe_payment_cant_be_refunded(self):
+        """Marked paid by hand, so there's no payment to refund."""
+        Booking.objects.filter(pk=self.booking.pk).update(
+            amount_charged_pence=None,
+        )
+        self.assert_refused()
 
     def test_a_booking_paid_wholly_by_voucher_sends_nothing_to_stripe(self):
         voucher = self.paid_by_voucher(0, 1850)

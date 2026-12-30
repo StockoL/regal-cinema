@@ -511,17 +511,36 @@ def approve_cancellation(cancellation, staff, note, food_note=''):
     return cancellation
 
 
+class CardRefundNotPossible(Exception):
+    """The site can't refund this booking's card payment: it was paid
+    at the venue's own terminal, or marked paid with no Stripe payment
+    behind it."""
+
+
+def card_refund_possible(booking):
+    """Whether a refund can go back through Stripe. A booking the
+    voucher paid in full has nothing to send, so it can."""
+    if booking.amount_charged_pence == 0:
+        return True
+    return (booking.amount_charged_pence is not None
+            and booking.payment_method == Booking.PaymentMethod.CARD_ONLINE
+            and bool(booking.stripe_payment_intent_id))
+
+
 def refund_cancellation(cancellation, staff, note, food_note=''):
     """A Manager refunds a customer's request to the card instead of
     giving a voucher, the exception in 4.22. What the card paid goes
     back in full, with no cancellation fee, and what a voucher paid goes
     back on the voucher. The seats go back on sale, the booking is
     refunded, and the refund is logged with the reason. The view checks
-    refund_booking."""
+    refund_booking. Raises CardRefundNotPossible, changing nothing, if
+    the payment can't be refunded here."""
     with transaction.atomic():
         cancellation = decide(cancellation, staff, note,
                               Cancellation.Status.APPROVED)
         booking = cancellation.booking
+        if not card_refund_possible(booking):
+            raise CardRefundNotPossible()
         cancel_started_food(booking, staff, food_note)
         cancellation.outcome = Cancellation.Outcome.REFUND
         cancellation.save()
