@@ -240,19 +240,28 @@ def refund_duplicate_payment(booking, payment_intent_id, amount_pence):
                         Refund.DUPLICATE_PAYMENT)
 
 
-def settle_payment(booking, payment_intent_id, amount_pence):
+def settle_payment(booking, payment_intent_id, amount_pence, *,
+                   session_id):
     """Act on Stripe's word that a booking's session was paid, whether
     it came by webhook or by asking Stripe (4.32). A pending booking is
-    confirmed, or refunded if its seats have gone. A settled booking
-    paid again by a different payment has that payment refunded. The
-    booking is locked first, so two reports of one payment act once.
-    Returns whether this call confirmed the booking."""
+    confirmed, or refunded if its seats have gone. A payment that isn't
+    for the booking's current session, or not for the amount agreed at
+    Pay, is refunded and the booking stays pending, so a booking is only
+    ever confirmed for what was paid. A settled booking paid again by a
+    different payment has that payment refunded. The booking is locked
+    first, so two reports of one payment act once. Returns whether this
+    call confirmed the booking."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
         if booking.status != Booking.Status.PENDING:
             if payment_intent_id != booking.stripe_payment_intent_id:
                 refund_duplicate_payment(booking, payment_intent_id,
                                          amount_pence)
+            return False
+        if (session_id != booking.stripe_checkout_session_id
+                or amount_pence != booking.checkout_amount_pence):
+            queue_refund(booking, payment_intent_id, amount_pence,
+                         Refund.OUT_OF_DATE_PAYMENT)
             return False
         # Recorded before confirming, so a refund can find the payment
         # even if the seats turn out to be lost.
@@ -296,7 +305,7 @@ def recheck_payment(booking, actor, reason):
         return False
     with transaction.atomic():
         if settle_payment(booking, session.payment_intent_id,
-                          session.amount_pence):
+                          session.amount_pence, session_id=session.id):
             log_action(actor, AuditLogEntry.Action.PAYMENT_CONFIRMED,
                        reason, booking=booking)
     return True

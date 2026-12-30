@@ -17,12 +17,12 @@ from staff.models import AuditLogEntry
 
 
 def completed(session_id, event_id='evt_1', payment_status='paid',
-              reference=None, payment_intent='pi_1'):
+              reference=None, payment_intent='pi_1', amount_total=950):
     return {
         'id': event_id, 'type': 'checkout.session.completed',
         'data': {'object': {
             'id': session_id, 'payment_status': payment_status,
-            'payment_intent': payment_intent, 'amount_total': 950,
+            'payment_intent': payment_intent, 'amount_total': amount_total,
             'client_reference_id': reference,
         }},
     }
@@ -41,6 +41,7 @@ class WebhookTests(TestCase):
                                       price_pence=950)
         self.booking = start_booking(screening, [(seat, adult)], 0, 'a')
         self.booking.stripe_checkout_session_id = 'cs_fake_1'
+        self.booking.checkout_amount_pence = 950
         self.booking.save()
 
     def send(self, event, signature=None):
@@ -110,11 +111,36 @@ class WebhookTests(TestCase):
         self.send(completed('cs_fake_1', payment_status='unpaid'))
         self.assertEqual(self.status(), Booking.Status.PENDING)
 
-    def test_a_payment_on_a_replaced_session_still_finds_its_booking(self):
+    def test_a_payment_on_a_replaced_session_is_refunded(self):
         """The basket changed after Pay, so the booking holds a newer
-        session, but the old one was paid. The reference finds it."""
-        self.send(completed('cs_fake_old', reference=self.booking.reference))
+        session, but the old one was paid. The reference finds the
+        booking, the payment is refunded and the booking isn't confirmed
+        for a basket nobody paid for (4.32)."""
+        with self.captureOnCommitCallbacks(execute=True):
+            self.send(completed('cs_fake_old',
+                                reference=self.booking.reference))
+        self.assertEqual(self.status(), Booking.Status.PENDING)
+        self.assertIsNone(self.booking.stripe_payment_intent_id)
+        refund = self.booking.refunds.get()
+        self.assertEqual(refund.reason, Refund.OUT_OF_DATE_PAYMENT)
+        self.assertEqual(FakeProvider.refunds[refund.stripe_refund_id],
+                         {'payment_intent_id': 'pi_1', 'amount_pence': 950})
+
+    def test_a_payment_for_a_different_amount_is_refunded(self):
+        """The session is the booking's own, but what was paid isn't
+        what was agreed at Pay, so nothing is confirmed (4.32)."""
+        self.booking.checkout_amount_pence = 1250
+        self.booking.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.send(completed('cs_fake_1'))
+        self.assertEqual(self.status(), Booking.Status.PENDING)
+        self.assertEqual(self.booking.refunds.get().reason,
+                         Refund.OUT_OF_DATE_PAYMENT)
+
+    def test_the_current_session_paid_in_full_confirms_it(self):
+        self.send(completed('cs_fake_1'))
         self.assertEqual(self.status(), Booking.Status.PAID)
+        self.assertFalse(self.booking.refunds.exists())
 
     def test_a_session_for_something_else_is_acknowledged(self):
         """A membership or gift voucher, once those exist (4.13)."""
@@ -164,6 +190,7 @@ class LatePaymentTests(TestCase):
                                       price_pence=950)
         self.booking = start_booking(screening, [(seat, adult)], 0, 'a')
         self.booking.stripe_checkout_session_id = 'cs_fake_1'
+        self.booking.checkout_amount_pence = 950
         self.booking.save()
         # The hold ran out and someone else bought the seat.
         self.booking.holds.all().delete()
@@ -223,6 +250,7 @@ class DuplicatePaymentTests(TestCase):
                                       price_pence=950)
         self.booking = start_booking(screening, [(seat, adult)], 0, 'a')
         self.booking.stripe_checkout_session_id = 'cs_fake_1'
+        self.booking.checkout_amount_pence = 950
         self.booking.save()
         self.send(completed('cs_fake_1'))
 
@@ -274,6 +302,7 @@ class PaymentFeeTests(TestCase):
                                       price_pence=950)
         self.booking = start_booking(screening, [(seat, adult)], 0, 'a')
         self.booking.stripe_checkout_session_id = 'cs_fake_1'
+        self.booking.checkout_amount_pence = 950
         self.booking.save()
 
     def send(self):

@@ -365,7 +365,8 @@ class StartPaymentTests(TestCase):
         session = self.pay()
         self.screening.prices.filter(ticket_type=self.adult).update(
             price_pence=1200)
-        settle_payment(self.booking, 'pi_1', session.amount_pence)
+        settle_payment(self.booking, 'pi_1', session.amount_pence,
+                       session_id=session.id)
         self.assertEqual(
             sorted(self.booking.seats.values_list('price_pence', flat=True)),
             [750, 950],

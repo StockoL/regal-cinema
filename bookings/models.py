@@ -337,6 +337,8 @@ class Refund(models.Model):
 
     # The reason given to an automatic refund of a second payment (4.32).
     DUPLICATE_PAYMENT = 'duplicate_payment'
+    # And to a payment on a session that no longer matches the booking.
+    OUT_OF_DATE_PAYMENT = 'out_of_date_payment'
 
     class Meta:
         constraints = [
@@ -374,6 +376,8 @@ class Refund(models.Model):
         """The reason as staff read it."""
         if self.reason == self.DUPLICATE_PAYMENT:
             return 'A second payment for a booking already paid'
+        if self.reason == self.OUT_OF_DATE_PAYMENT:
+            return 'A payment for a basket that changed after Pay'
         return self.reason
 
 

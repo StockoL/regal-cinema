@@ -96,6 +96,7 @@ class ConfirmingPageTests(TestCase):
         self.booking.refresh_from_db()
         payload = json.dumps(completed(
             self.booking.stripe_checkout_session_id,
+            amount_total=self.booking.checkout_amount_pence,
         )).encode()
         self.client.post(reverse('bookings:stripe_webhook'), payload,
                          content_type='application/json',

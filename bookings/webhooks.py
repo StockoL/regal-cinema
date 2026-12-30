@@ -45,7 +45,7 @@ def session_completed(session):
     booking = paid_for(session)
     if booking is not None:
         settle_payment(booking, session.get('payment_intent'),
-                       session.get('amount_total'))
+                       session.get('amount_total'), session_id=session['id'])
         return
     purchase = purchase_paid_by(session['id'])
     if purchase is not None:
@@ -56,7 +56,8 @@ def session_completed(session):
 def paid_for(session):
     """The booking a session paid for. Usually it holds that session, but
     if its basket changed after Pay it holds a newer one, so the booking
-    reference every session carries finds it instead (4.32)."""
+    reference every session carries finds it instead, and the payment
+    can be refunded against it (4.32)."""
     by_session = Booking.objects.filter(
         stripe_checkout_session_id=session['id']
     ).first()
