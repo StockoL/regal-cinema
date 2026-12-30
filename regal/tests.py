@@ -196,6 +196,17 @@ class FooterTests(TestCase):
         self.assertContains(after, 'Daily from 11:00<br>to the last film')
         self.assertContains(after, '1 Example Street<br>Sampleton')
 
+    def test_it_credits_tmdb_as_its_terms_ask(self):
+        """Film details and posters come from TMDb, whose terms ask for
+        this notice and its logo, less prominent than the site's own
+        (4.15)."""
+        response = self.client.get(reverse('screenings:screening_list'))
+        self.assertContains(
+            response, 'This website uses TMDB and the TMDB APIs but is not '
+                      'endorsed, certified, or otherwise approved by TMDB.')
+        self.assertContains(response, 'img/tmdb-logo')
+        self.assertContains(response, 'alt="TMDB"')
+
 
 class MissingPageTests(TestCase):
     """An address that doesn't exist says so and gives a way on, rather

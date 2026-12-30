@@ -38,3 +38,11 @@
 .site-footer__note {
   color: var(--color-text-muted);
 }
+
+/* TMDb's logo, which its terms ask for, kept smaller than the site's own
+   and sitting on the line of text beside it. */
+.site-footer__tmdb img {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: var(--space-3xs);
+}
