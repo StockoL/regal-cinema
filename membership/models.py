@@ -2,6 +2,7 @@ import secrets
 from datetime import timedelta
 
 from django.conf import settings
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.utils import timezone
 
@@ -168,3 +169,73 @@ class Voucher(models.Model):
     def is_usable(self):
         return (self.is_active and self.remaining_value_pence > 0
                 and self.expires_at > timezone.now())
+
+
+class PromoCode(models.Model):
+    """A code that takes money off each ticket, never food and drink,
+    with the rules for when it applies (4.2, 4.10). How often it has
+    been used is worked out from bookings, never stored."""
+
+    class Kind(models.TextChoices):
+        PERCENT = 'percent', 'Percentage off each ticket'
+        FIXED = 'fixed', 'Amount off each ticket'
+
+    class Weekday(models.IntegerChoices):
+        MONDAY = 0, 'Monday'
+        TUESDAY = 1, 'Tuesday'
+        WEDNESDAY = 2, 'Wednesday'
+        THURSDAY = 3, 'Thursday'
+        FRIDAY = 4, 'Friday'
+        SATURDAY = 5, 'Saturday'
+        SUNDAY = 6, 'Sunday'
+
+    code = models.CharField(max_length=30, unique=True)
+    kind = models.CharField(max_length=10, choices=Kind.choices,
+                            default=Kind.PERCENT)
+    # A percentage, or pence off each ticket.
+    amount = models.PositiveIntegerField()
+    valid_from = models.DateTimeField(null=True, blank=True)
+    valid_until = models.DateTimeField(null=True, blank=True)
+    max_uses = models.PositiveIntegerField(null=True, blank=True)
+    max_uses_per_user = models.PositiveIntegerField(null=True, blank=True)
+    film = models.ForeignKey('screenings.Film', on_delete=models.PROTECT,
+                             related_name='promo_codes', null=True,
+                             blank=True)
+    screening = models.ForeignKey(
+        'screenings.Screening', on_delete=models.PROTECT,
+        related_name='promo_codes', null=True, blank=True,
+    )
+    # Empty means every ticket type, or every day.
+    ticket_types = models.ManyToManyField('screenings.TicketType',
+                                          related_name='promo_codes',
+                                          blank=True)
+    weekdays = ArrayField(
+        models.PositiveSmallIntegerField(choices=Weekday.choices),
+        default=list, blank=True,
+    )
+    members_only = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gte=1) & (
+                    ~models.Q(kind='percent') | models.Q(amount__lte=100)
+                ),
+                name='promo_code_takes_something_off',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(valid_from__isnull=True)
+                | models.Q(valid_until__isnull=True)
+                | models.Q(valid_until__gt=models.F('valid_from')),
+                name='promo_code_ends_after_it_starts',
+            ),
+        ]
+
+    def __str__(self):
+        return self.code
+
+    def save(self, *args, **kwargs):
+        self.code = ''.join(self.code.split()).upper()
+        super().save(*args, **kwargs)
