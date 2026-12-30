@@ -62,6 +62,8 @@ class FilmAdmin(admin.ModelAdmin):
                     'duration_minutes', 'is_active')
     list_filter = ('is_active', 'age_rating')
     search_fields = ('title',)
+    # Set by importing and refreshing from TMDb, never typed (4.15).
+    readonly_fields = ('tmdb_fetched_at', 'tmdb_fields')
 
     def save_model(self, request, obj, form, change):
         save_film(obj)
