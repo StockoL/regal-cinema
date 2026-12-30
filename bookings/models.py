@@ -176,6 +176,13 @@ class Booking(models.Model):
         related_name='bookings', null=True, blank=True,
     )
     voucher_applied_pence = models.PositiveIntegerField(default=0)
+    # The promo code entered at checkout, and what it took off the
+    # tickets, a snapshot (4.2, 4.10 step 2).
+    promo_code = models.ForeignKey(
+        'membership.PromoCode', on_delete=models.PROTECT,
+        related_name='bookings', null=True, blank=True,
+    )
+    promo_discount_pence = models.PositiveIntegerField(default=0)
     # Under 2s, free and on a lap, so they have no seat (4.2).
     infant_count = models.PositiveSmallIntegerField(default=0)
     # How many seats the customer chose, so confirming can tell if a

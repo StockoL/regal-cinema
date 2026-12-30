@@ -5,6 +5,8 @@ from django.db.models import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
 
+from bookings.models import Booking
+from bookings.tests.test_holds import make_screening
 from membership.models import PromoCode
 from screenings.models import Film
 
@@ -51,3 +53,24 @@ class PromoCodeModelTests(TestCase):
         PromoCode.objects.create(code='NOSF', amount=10, film=film)
         with self.assertRaises(ProtectedError):
             film.delete()
+
+
+class BookingPromoCodeTests(TestCase):
+    """A booking records the code it used and what it took off, a
+    snapshot never worked out again (4.2)."""
+
+    def setUp(self):
+        screening, _ = make_screening()
+        self.code = PromoCode.objects.create(code='SPRING', amount=25)
+        self.booking = Booking.objects.create(screening=screening)
+
+    def test_a_booking_starts_with_no_code_and_nothing_off(self):
+        self.assertEqual((self.booking.promo_code,
+                          self.booking.promo_discount_pence), (None, 0))
+
+    def test_a_code_a_booking_used_cant_be_deleted(self):
+        self.booking.promo_code = self.code
+        self.booking.promo_discount_pence = 475
+        self.booking.save()
+        with self.assertRaises(ProtectedError):
+            self.code.delete()
