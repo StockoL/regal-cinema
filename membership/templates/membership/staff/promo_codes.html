@@ -1,0 +1,32 @@
+{% extends 'staff_base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Promo codes{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1 id="promo-codes">Promo codes</h1>
+  <p>A code takes money off each ticket, never food and drink, and doesn't add to a member's discount: each ticket gets whichever price is lower.</p>
+  {% if promos %}
+    <div class="table-wrapper" role="region" aria-labelledby="promo-codes" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">Code</th><th scope="col">Takes off</th><th scope="col">Runs</th><th scope="col">Limited to</th><th scope="col">Used</th><th scope="col">Status</th></tr></thead>
+      <tbody>
+        {% for promo in promos %}
+          <tr id="promo-{{ promo.pk }}">
+            <th scope="row">{{ promo.code }}</th>
+            <td>{% if promo.kind == 'percent' %}{{ promo.amount }}%{% else %}{{ promo.amount|pounds }}{% endif %} off each ticket</td>
+            <td>{% if promo.valid_from and promo.valid_until %}{{ promo.valid_from|date:"j M Y" }} to {{ promo.valid_until|date:"j M Y" }}{% elif promo.valid_from %}From {{ promo.valid_from|date:"j M Y" }}{% elif promo.valid_until %}Until {{ promo.valid_until|date:"j M Y" }}{% else %}Any time{% endif %}</td>
+            <td>{% if promo.limits %}{{ promo.limits|join:"; " }}{% else %}Nothing{% endif %}</td>
+            <td class="nowrap">{{ promo.used }}{% if promo.max_uses %} of {{ promo.max_uses }}{% endif %}</td>
+            <td>{% if promo.is_active %}On{% else %}Switched off{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% else %}
+    <p>There are no promo codes yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

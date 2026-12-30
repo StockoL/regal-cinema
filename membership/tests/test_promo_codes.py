@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from html import unescape
 from importlib import import_module
 
@@ -630,3 +630,71 @@ class PromoCodePermissionTests(TestCase):
         state = MigrationLoader(connection).project_state()
         migration.give_manager_promo_codes(state.apps, None)
         self.assertEqual(self.held_by('Manager'), self.CODENAMES)
+
+
+class PromoCodeListTests(TestCase):
+    """Managers see every code, what it takes off, when it runs, its
+    limits and how often it's been used (4.2)."""
+
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            'staff@example.com', 'a-long-pw-1', is_staff=True)
+        self.client.force_login(self.staff)
+        self.url = reverse('membership_staff:promo_codes')
+
+    def join(self, group):
+        self.staff.groups.add(Group.objects.get(name=group))
+
+    def page(self):
+        return text_of(self.client.get(self.url).content.decode())
+
+    def test_front_of_house_cant_see_the_codes(self):
+        self.join('FrontOfHouse')
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        menu = text_of(self.client.get(
+            reverse('staff:home')).content.decode())
+        self.assertNotIn('Promo codes', menu)
+
+    def test_a_manager_sees_each_code_and_its_rules(self):
+        self.join('Manager')
+        film = Film.objects.create(title='Nosferatu', duration_minutes=94)
+        child = TicketType.objects.get_or_create(name='Child')[0]
+        spring = PromoCode.objects.create(
+            code='SPRING', amount=25, max_uses=100,
+            valid_until=timezone.make_aware(datetime(2027, 3, 31, 23, 59)),
+            weekdays=[1, 0], members_only=True, film=film,
+            max_uses_per_user=1)
+        spring.ticket_types.add(child)
+        PromoCode.objects.create(code='SORRY', kind=PromoCode.Kind.FIXED,
+                                 amount=150, is_active=False)
+        page = self.page()
+        for text in ('SPRING', '25% off each ticket', 'Until 31 Mar 2027',
+                     'Nosferatu', 'Child tickets', 'Monday and Tuesday',
+                     'Members only', '1 per customer', '0 of 100', 'On',
+                     'SORRY', '£1.50 off each ticket', 'Any time',
+                     'Switched off'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+        self.assertIn('Promo codes', text_of(self.client.get(
+            reverse('staff:home')).content.decode()))
+
+    def test_uses_count_paid_bookings(self):
+        """A use counts once the booking is paid, or waiting on a
+        cancellation request. Pending ones aren't uses yet."""
+        self.join('Manager')
+        promo = PromoCode.objects.create(code='SPRING', amount=25)
+        screening, _ = make_screening()
+        for status in (Booking.Status.PAID,
+                       Booking.Status.CANCELLATION_REQUESTED,
+                       Booking.Status.PENDING, Booking.Status.CANCELLED):
+            Booking.objects.create(screening=screening, status=status,
+                                   promo_code=promo)
+        response = self.client.get(self.url)
+        self.assertEqual(response.context['promos'][0].used, 2)
+
+    def test_a_code_for_one_showing_names_it(self):
+        self.join('Manager')
+        screening, _ = make_screening()
+        PromoCode.objects.create(code='PREVIEW', amount=10,
+                                 screening=screening)
+        self.assertIn('Nosferatu, Sat 5 Dec, 19:00', self.page())

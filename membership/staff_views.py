@@ -1,0 +1,50 @@
+from django.db.models import Count, Q
+from django.shortcuts import render
+from django.utils.formats import date_format
+from django.utils.timezone import localtime
+
+from bookings.models import Booking
+from staff.views import staff_permission_required
+
+from .models import PromoCode
+from .promos import in_words
+
+
+def limits(promo):
+    """What a code is limited to, in words, for the staff list."""
+    found = []
+    if promo.film:
+        found.append(promo.film.title)
+    if promo.screening:
+        when = date_format(localtime(promo.screening.date_time),
+                           'D j M, H:i')
+        found.append(f'{promo.screening.film.title}, {when}')
+    types = [kind.name for kind in promo.ticket_types.all()]
+    if types:
+        found.append(f'{in_words(types)} tickets')
+    if promo.weekdays:
+        found.append(in_words([PromoCode.Weekday(day).label
+                               for day in sorted(promo.weekdays)]))
+    if promo.members_only:
+        found.append('Members only')
+    if promo.max_uses_per_user:
+        found.append(f'{promo.max_uses_per_user} per customer')
+    return found
+
+
+@staff_permission_required('membership.view_promocode')
+def promo_codes(request):
+    """Every promo code, newest first, with how often each has been
+    used: paid bookings, and those waiting on a cancellation request
+    (4.2)."""
+    promos = list(
+        PromoCode.objects.annotate(used=Count('bookings', filter=Q(
+            bookings__status__in=[Booking.Status.PAID,
+                                  Booking.Status.CANCELLATION_REQUESTED])))
+        .select_related('film', 'screening__film')
+        .prefetch_related('ticket_types').order_by('-created_at')
+    )
+    for promo in promos:
+        promo.limits = limits(promo)
+    return render(request, 'membership/staff/promo_codes.html',
+                  {'promos': promos})
