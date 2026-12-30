@@ -320,6 +320,13 @@ class StartPaymentTests(TestCase):
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.stripe_checkout_session_id, session.id)
 
+    def test_the_amount_the_session_charges_is_stored(self):
+        """So the payment can be checked against it (4.32)."""
+        session = self.pay()
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.checkout_amount_pence, 1700)
+        self.assertEqual(session.amount_pence, 1700)
+
     def test_when_the_session_started_is_stored(self):
         """So its age can be asked about when no webhook comes (4.32)."""
         before = timezone.now()

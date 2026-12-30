@@ -389,6 +389,7 @@ class ZeroTotalTests(TestCase):
         self.voucher.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.PAID)
         self.assertEqual(self.booking.amount_charged_pence, 0)
+        self.assertEqual(self.booking.checkout_amount_pence, 0)
         self.assertIsNone(self.booking.stripe_checkout_session_id)
         self.assertEqual(self.booking.voucher_applied_pence, 1550)
         self.assertEqual(self.voucher.remaining_value_pence, 450)

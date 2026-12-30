@@ -723,7 +723,9 @@ def start_payment(booking, success_url, cancel_url):
         try:
             with transaction.atomic():
                 booking.amount_charged_pence = 0
-                booking.save(update_fields=['amount_charged_pence'])
+                booking.checkout_amount_pence = 0
+                booking.save(update_fields=['amount_charged_pence',
+                                            'checkout_amount_pence'])
                 confirm_booking(booking)
         except SeatsLost:
             raise HoldsExpired() from None
@@ -762,6 +764,8 @@ def start_payment(booking, success_url, cancel_url):
             booking.checkout_started_at = timezone.now()
             booking.save(update_fields=['stripe_checkout_session_id',
                                         'checkout_started_at'])
+        booking.checkout_amount_pence = session.amount_pence
+        booking.save(update_fields=['checkout_amount_pence'])
         booking.holds.update(expires_at=session.expires_at)
     return session
 

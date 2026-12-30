@@ -125,6 +125,10 @@ class Booking(models.Model):
     # When that session was made, so one whose webhook never came can be
     # found by its age and checked with Stripe (4.32).
     checkout_started_at = models.DateTimeField(null=True, blank=True)
+    # What that session asks the card for, so a payment can be checked
+    # against the amount agreed at Pay before the booking is confirmed.
+    checkout_amount_pence = models.PositiveIntegerField(null=True,
+                                                        blank=True)
     # The payment, set once Stripe says it went through (4.13). A refund
     # goes back against the payment intent.
     stripe_payment_intent_id = models.CharField(
