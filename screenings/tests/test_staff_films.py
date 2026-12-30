@@ -336,3 +336,45 @@ class FilmSaveTests(StaffFilmsTestCase):
             'admin:screenings_film_change', args=[film.pk]),
             fetch_redirect_response=False)
         self.assertEqual(Film.objects.count(), 1)
+
+
+class ManualEntryTests(StaffFilmsTestCase):
+    """An event with no TMDb entry is added by hand, with every field
+    filled in and no TMDb id (architecture 4.15, journey 13 "No TMDb
+    entry")."""
+
+    def setUp(self):
+        super().setUp()
+        self.join('Manager')
+        self.add_url = reverse('admin:screenings_film_add')
+
+    def test_the_films_page_links_to_adding_by_hand(self):
+        response = self.page()
+        self.assertContains(
+            response, f'<a href="{self.add_url}">Add a film by hand</a>')
+
+    def test_no_token_points_to_adding_by_hand(self):
+        FakeTmdb.configured = False
+        review = reverse('screenings_staff:film_review', args=[426063])
+        for response in (self.page(title='Nosferatu'),
+                         self.client.get(review)):
+            with self.subTest(response.request['PATH_INFO']):
+                self.assertContains(
+                    response, f'<a href="{self.add_url}">added by hand</a>')
+
+    def test_every_field_can_be_filled_in_by_hand(self):
+        response = self.client.post(self.add_url, {
+            'title': 'NT Live: Hamlet', 'slug': '',
+            'synopsis': 'Filmed live on stage.',
+            'poster_path': '/hamlet.jpg', 'trailer_key': 'xyz',
+            'age_rating': '12A', 'content_advice': 'Includes violence',
+            'duration_minutes': '200', 'is_active': 'on', '_save': 'Save',
+        })
+        self.assertEqual(response.status_code, 302)
+        film = Film.objects.get()
+        self.assertEqual(
+            (film.tmdb_id, film.title, film.synopsis, film.poster_path,
+             film.trailer_key, film.age_rating, film.content_advice,
+             film.duration_minutes, film.is_active),
+            (None, 'NT Live: Hamlet', 'Filmed live on stage.', '/hamlet.jpg',
+             'xyz', '12A', 'Includes violence', 200, True))

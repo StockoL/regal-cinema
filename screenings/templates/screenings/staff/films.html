@@ -6,12 +6,13 @@
 <div class="wrapper region flow">
   <h1>Films</h1>
   <p>Search TMDb to add a film with its synopsis, poster and trailer filled in. Nothing is saved until you've checked it.</p>
+  {% if perms.screenings.add_film %}<p>An event with no TMDb entry, such as a live broadcast or a private hire's own film, can be added with every detail typed in. <a href="{% url 'admin:screenings_film_add' %}">Add a film by hand</a></p>{% endif %}
   <form class="flow" method="get" role="search">
     {{ form }}
     <button class="button" type="submit" data-variant="primary">Search TMDb</button>
   </form>
   {% if problem == 'not_configured' %}
-    <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>The film database isn't set up on this site. Films can still be added by hand.</p></div>
+    <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>The film database isn't set up on this site. Films can still be {% if perms.screenings.add_film %}<a href="{% url 'admin:screenings_film_add' %}">added by hand</a>{% else %}added by hand{% endif %}.</p></div>
   {% elif problem == 'unavailable' %}
     <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>Couldn't reach the film database, try again in a moment. <a href="?title={{ title|urlencode }}">Try again</a></p></div>
   {% elif problem == 'busy' %}
