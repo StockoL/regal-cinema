@@ -206,7 +206,7 @@ class SecondPaymentTests(ConfirmSetUp):
         staff.groups.add(Group.objects.get(name='FrontOfHouse'))
         self.client.force_login(staff)
         page = self.client.get(reverse('bookings_staff:attention'))
-        self.assertContains(page, 'Second payments refunded (1)')
+        self.assertContains(page, 'Payments refunded automatically (1)')
         self.assertContains(page, 'Premium Friend membership')
         self.assertContains(page, 'jo@example.com')
 

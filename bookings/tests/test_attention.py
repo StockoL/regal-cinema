@@ -169,11 +169,11 @@ class AttentionPageTests(TestCase):
         self.disputed(closed=True)
         self.assertNotContains(self.client.get(self.url), 'Open disputes')
 
-    def duplicate(self, days):
+    def duplicate(self, days, reason=Refund.DUPLICATE_PAYMENT):
         booking = self.disputed(closed=True)
         refund = Refund.objects.create(
             booking=booking, amount_pence=1900,
-            reason=Refund.DUPLICATE_PAYMENT, stripe_payment_intent_id='pi_8',
+            reason=reason, stripe_payment_intent_id='pi_8',
             status=Refund.Status.SUCCEEDED, created_by=get_system_user(),
         )
         Refund.objects.filter(pk=refund.pk).update(
@@ -186,7 +186,7 @@ class AttentionPageTests(TestCase):
         paid twice, in case they get in touch (4.32)."""
         refund = self.duplicate(days=6)
         response = self.client.get(self.url)
-        self.assertContains(response, 'Second payments refunded (1)')
+        self.assertContains(response, 'Payments refunded automatically (1)')
         self.assertContains(response, refund.booking.reference)
         self.assertContains(
             response, 'https://dashboard.stripe.com/test/payments/pi_8',
@@ -195,7 +195,18 @@ class AttentionPageTests(TestCase):
     def test_a_duplicate_payment_over_a_week_old_isnt_listed(self):
         self.duplicate(days=8)
         self.assertNotContains(self.client.get(self.url),
-                               'Second payments refunded')
+                               'Payments refunded automatically')
+
+    def test_a_payment_for_a_changed_basket_is_listed(self):
+        """The customer paid an old Checkout page after changing the
+        basket, so the money went back and the booking wasn't confirmed.
+        Staff should know in case they get in touch (4.32)."""
+        self.duplicate(days=1, reason=Refund.OUT_OF_DATE_PAYMENT)
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Payments refunded automatically (1)')
+        self.assertContains(
+            response, 'A payment for a basket that changed after Pay',
+        )
 
     def send_again(self, email):
         return self.client.post(
