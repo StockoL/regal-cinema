@@ -16,11 +16,13 @@ from bookings.services import (
     confirm_booking,
     hold_seats,
     release_seats,
+    settle_payment,
     start_booking,
     start_payment,
 )
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
+from membership.tests.test_redemption import make_voucher
 from payments.fake import FakeProvider
 from screenings.models import (
     ScreeningClosedArea,
@@ -318,6 +320,13 @@ class StartPaymentTests(TestCase):
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.stripe_checkout_session_id, session.id)
 
+    def test_the_amount_the_session_charges_is_stored(self):
+        """So the payment can be checked against it (4.32)."""
+        session = self.pay()
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.checkout_amount_pence, 1700)
+        self.assertEqual(session.amount_pence, 1700)
+
     def test_when_the_session_started_is_stored(self):
         """So its age can be asked about when no webhook comes (4.32)."""
         before = timezone.now()
@@ -334,6 +343,114 @@ class StartPaymentTests(TestCase):
         self.pay()
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.checkout_started_at, started)
+
+    def test_each_seat_keeps_the_price_the_session_charges(self):
+        """The price agreed at Pay is the price the seat is sold at,
+        whatever staff change while the customer is paying (4.13)."""
+        self.pay()
+        self.assertEqual(
+            dict(self.booking.holds.values_list('seat', 'price_pence')),
+            {self.seat_1.pk: 950, self.seat_2.pk: 750},
+        )
+
+    def test_a_price_changed_while_paying_doesnt_change_the_sale(self):
+        """Staff raise the Adult price after Pay. The seats are sold at
+        the prices the session charged, and the voucher pays only what
+        was agreed, keeping the 20p the card minimum left on it
+        (4.10, 4.13)."""
+        voucher = make_voucher(initial_value_pence=1690,
+                               remaining_value_pence=1690)
+        self.booking.voucher_used = voucher
+        self.booking.save()
+        session = self.pay()
+        self.screening.prices.filter(ticket_type=self.adult).update(
+            price_pence=1200)
+        settle_payment(self.booking, 'pi_1', session.amount_pence,
+                       session_id=session.id)
+        self.assertEqual(
+            sorted(self.booking.seats.values_list('price_pence', flat=True)),
+            [750, 950],
+        )
+        voucher.refresh_from_db()
+        self.assertEqual(voucher.remaining_value_pence, 20)
+
+    def test_a_basket_changed_after_pay_isnt_confirmed_on_it(self):
+        """A Child swapped for an Adult after Pay, then the earlier
+        session paid. Its session and amount still match, but not
+        what's being bought, so it's refunded (4.32)."""
+        session = self.pay()
+        self.booking.holds.filter(seat=self.seat_2).update(
+            ticket_type=self.adult)
+        settle_payment(self.booking, 'pi_1', session.amount_pence,
+                       session_id=session.id)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+        self.assertEqual(self.booking.refunds.get().amount_pence, 1700)
+
+    def test_food_added_after_pay_isnt_confirmed_on_it(self):
+        self.screening.date_time = timezone.now() + timedelta(days=1)
+        self.screening.save()
+        session = self.pay()
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=self.booking, product=cola,
+                                 quantity=1, unit_price_pence=300,
+                                 vat_rate_percent=20)
+        settle_payment(self.booking, 'pi_1', session.amount_pence,
+                       session_id=session.id)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
+    def second_booking_with(self, voucher):
+        """Another customer's checkout, for one Adult seat at £9.50,
+        with the same voucher."""
+        seat = Seat.objects.create(
+            screen=self.screening.screen, layout=self.screening.layout,
+            area=Seat.Area.STALLS, number=3, row_index=0, column_index=3,
+        )
+        other = start_booking(self.screening, [(seat, self.adult)], 0,
+                              'session-b')
+        other.voucher_used = voucher
+        other.save()
+        return other
+
+    def test_two_checkouts_cant_both_spend_one_voucher(self):
+        """The first to press Pay reserves the £10. The second pays by
+        card in full, and both confirm without the balance going short
+        (journey 5; 4.13)."""
+        voucher = make_voucher(initial_value_pence=1000,
+                               remaining_value_pence=1000)
+        self.booking.voucher_used = voucher
+        self.booking.save()
+        other = self.second_booking_with(voucher)
+        first = self.pay()
+        second = start_payment(other, 'https://site/ok', 'https://site/back')
+        self.assertEqual((first.amount_pence, second.amount_pence),
+                         (700, 950))
+        settle_payment(self.booking, 'pi_1', 700, session_id=first.id)
+        settle_payment(other, 'pi_2', 950, session_id=second.id)
+        self.booking.refresh_from_db()
+        other.refresh_from_db()
+        voucher.refresh_from_db()
+        self.assertEqual((self.booking.status, other.status),
+                         (Booking.Status.PAID, Booking.Status.PAID))
+        self.assertEqual((self.booking.voucher_applied_pence,
+                          other.voucher_applied_pence), (1000, 0))
+        self.assertEqual(voucher.remaining_value_pence, 0)
+
+    def test_a_reservation_lapses_with_its_seats(self):
+        voucher = make_voucher(initial_value_pence=1000,
+                               remaining_value_pence=1000)
+        self.booking.voucher_used = voucher
+        self.booking.save()
+        other = self.second_booking_with(voucher)
+        self.pay()
+        self.booking.holds.update(expires_at=timezone.now())
+        self.assertIsNone(start_payment(other, 'https://site/ok',
+                                        'https://site/back'))
+        other.refresh_from_db()
+        self.assertEqual(other.status, Booking.Status.PAID)
+        self.assertEqual(other.voucher_applied_pence, 950)
 
     def test_the_holds_last_as_long_as_the_session(self):
         session = self.pay()
@@ -372,6 +489,47 @@ class StartPaymentTests(TestCase):
         self.assertNotEqual(second.id, first.id)
         self.assertEqual(FakeProvider.sessions[second.id]['amount_pence'],
                          1900)
+        self.assertFalse(
+            FakeProvider.sessions[first.id]['session'].is_open)
+
+    def test_a_same_price_swap_gets_a_new_session_that_confirms(self):
+        """A Student swapped for a Child at the same price: the old
+        session is closed and the new one pays for the new basket."""
+        child = TicketType.objects.get(name='Child')
+        ScreeningPrice.objects.create(screening=self.screening,
+                                      ticket_type=child, price_pence=750)
+        first = self.pay()
+        self.booking.holds.filter(seat=self.seat_2).update(
+            ticket_type=child)
+        self.booking.refresh_from_db()
+        second = self.pay()
+        self.assertNotEqual(second.id, first.id)
+        self.assertFalse(
+            FakeProvider.sessions[first.id]['session'].is_open)
+        settle_payment(self.booking, 'pi_1', second.amount_pence,
+                       session_id=second.id)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+
+    def test_a_voucher_covering_it_all_closes_the_open_session(self):
+        first = self.pay()
+        self.booking.voucher_used = make_voucher(
+            initial_value_pence=1700, remaining_value_pence=1700)
+        self.booking.save()
+        self.assertIsNone(self.pay())
+        self.assertFalse(
+            FakeProvider.sessions[first.id]['session'].is_open)
+
+    def test_an_old_session_already_closed_doesnt_stop_pay(self):
+        first = self.pay()
+        FakeProvider.pay(first.id)
+        hold = self.booking.holds.get(seat=self.seat_2)
+        hold.ticket_type = self.adult
+        hold.save()
+        self.booking.refresh_from_db()
+        second = self.pay()
+        self.assertTrue(second.is_open)
+        self.assertTrue(FakeProvider.sessions[first.id]['session'].paid)
 
     def test_seats_whose_hold_ran_out_cant_be_paid_for(self):
         self.booking.holds.update(expires_at=timezone.now())

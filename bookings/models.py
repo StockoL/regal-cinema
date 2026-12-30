@@ -44,6 +44,9 @@ class SeatHold(models.Model):
         null=True, blank=True,
     )
     expires_at = models.DateTimeField()
+    # What this seat costs, fixed when the customer chooses Pay, so it's
+    # sold at the price the Checkout Session charged (4.13).
+    price_pence = models.PositiveIntegerField(null=True, blank=True)
 
     objects = SeatHoldQuerySet.as_manager()
 
@@ -122,6 +125,13 @@ class Booking(models.Model):
     # When that session was made, so one whose webhook never came can be
     # found by its age and checked with Stripe (4.32).
     checkout_started_at = models.DateTimeField(null=True, blank=True)
+    # What that session asks the card for, so a payment can be checked
+    # against the amount agreed at Pay before the booking is confirmed.
+    checkout_amount_pence = models.PositiveIntegerField(null=True,
+                                                        blank=True)
+    # A hash of the basket that amount was for, so a basket changed after
+    # Pay can't be confirmed on the earlier payment.
+    checkout_fingerprint = models.CharField(max_length=64, blank=True)
     # The payment, set once Stripe says it went through (4.13). A refund
     # goes back against the payment intent.
     stripe_payment_intent_id = models.CharField(
@@ -330,6 +340,8 @@ class Refund(models.Model):
 
     # The reason given to an automatic refund of a second payment (4.32).
     DUPLICATE_PAYMENT = 'duplicate_payment'
+    # And to a payment on a session that no longer matches the booking.
+    OUT_OF_DATE_PAYMENT = 'out_of_date_payment'
 
     class Meta:
         constraints = [
@@ -367,6 +379,8 @@ class Refund(models.Model):
         """The reason as staff read it."""
         if self.reason == self.DUPLICATE_PAYMENT:
             return 'A second payment for a booking already paid'
+        if self.reason == self.OUT_OF_DATE_PAYMENT:
+            return 'A payment for a basket that changed after Pay'
         return self.reason
 
 

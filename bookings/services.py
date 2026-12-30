@@ -2,10 +2,10 @@ import hashlib
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 
-from accounts.models import get_system_user
+from accounts.models import Profile, get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
 from membership.vouchers import VoucherRefused, find_voucher
@@ -141,11 +141,10 @@ class SeatsLost(Exception):
 
 def confirm_booking(booking):
     """Everything that happens together when a booking is paid, in one
-    transaction: its holds become SeatBooking rows at this screening's
-    prices less the booking's ticket discount, with the VAT rate
-    snapshotted, what the card didn't pay comes off its voucher, and the
-    booking is marked paid. Calling it again for a paid booking changes
-    nothing (4.32).
+    transaction: its holds become SeatBooking rows at the prices fixed
+    when Pay was chosen, with the VAT rate snapshotted, what was
+    reserved at Pay comes off its voucher, and the booking is marked
+    paid. Calling it again for a paid booking changes nothing (4.32).
     Raises SeatsLost, and saves nothing, if any seat has gone."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
@@ -154,7 +153,11 @@ def confirm_booking(booking):
         holds = list(booking.holds.select_related('ticket_type'))
         if len(holds) != booking.seat_count:
             raise SeatsLost()
-        prices = seat_prices(booking, holds)
+        # A hold only lacks a price if it never went through Pay, as
+        # when a test confirms directly.
+        prices = [hold.price_pence for hold in holds]
+        if None in prices:
+            prices = seat_prices(booking, holds)
         try:
             with transaction.atomic():
                 SeatBooking.objects.bulk_create([
@@ -169,9 +172,7 @@ def confirm_booking(booking):
         except IntegrityError:
             raise SeatsLost() from None
         booking.holds.all().delete()
-        food = sum(item.charged_pence for item in booking.order_items.all())
-        booking.voucher_applied_pence = take_voucher(booking,
-                                                     sum(prices) + food)
+        booking.voucher_applied_pence = take_voucher(booking)
         booking.status = Booking.Status.PAID
         booking.paid_at = timezone.now()
         booking.save(update_fields=['status', 'paid_at',
@@ -180,19 +181,19 @@ def confirm_booking(booking):
     return booking
 
 
-def take_voucher(booking, total):
-    """Take what the card didn't pay off the booking's voucher, inside
+def take_voucher(booking):
+    """Take what was reserved at Pay off the booking's voucher, inside
     confirmation's transaction (4.13 step 5), and return it. The voucher
-    is locked first and never goes below zero, so if two checkouts spent
-    the same balance, the second takes only what's left (the known
-    window in 4.13). One that expired while the customer was paying is
-    still taken, since it was good when they pressed Pay."""
+    is locked first and never goes below zero, so a payment that came
+    after its reservation lapsed takes only what's left. One that
+    expired while the customer was paying is still taken, since it was
+    good when they pressed Pay."""
     if booking.voucher_used_id is None:
         return 0
     voucher = Voucher.objects.select_for_update().get(
         pk=booking.voucher_used_id)
-    owed = max(total - (booking.amount_charged_pence or 0), 0)
-    applied = min(owed, voucher.remaining_value_pence)
+    applied = min(booking.voucher_applied_pence,
+                  voucher.remaining_value_pence)
     voucher.remaining_value_pence -= applied
     voucher.save(update_fields=['remaining_value_pence'])
     return applied
@@ -237,19 +238,51 @@ def refund_duplicate_payment(booking, payment_intent_id, amount_pence):
                         Refund.DUPLICATE_PAYMENT)
 
 
-def settle_payment(booking, payment_intent_id, amount_pence):
+def basket_fingerprint(booking, holds):
+    """A hash of everything the customer is buying: each seat with its
+    ticket type and fixed price, the food as charged and how it's
+    served, the infants and the voucher. Any change after Pay gives a
+    different hash (4.32)."""
+    basket = [
+        sorted((hold.seat_id, hold.ticket_type_id, hold.price_pence)
+               for hold in holds),
+        sorted((item.product_id, item.quantity, item.charged_pence)
+               for item in booking.order_items.all()),
+        booking.food_fulfilment, booking.infant_count,
+        booking.voucher_used_id,
+    ]
+    return hashlib.sha256(repr(basket).encode()).hexdigest()
+
+
+def settle_payment(booking, payment_intent_id, amount_pence, *,
+                   session_id):
     """Act on Stripe's word that a booking's session was paid, whether
     it came by webhook or by asking Stripe (4.32). A pending booking is
-    confirmed, or refunded if its seats have gone. A settled booking
-    paid again by a different payment has that payment refunded. The
-    booking is locked first, so two reports of one payment act once.
-    Returns whether this call confirmed the booking."""
+    confirmed, or refunded if its seats have gone. A payment that isn't
+    for the booking's current session, or not for the amount and basket
+    agreed at Pay, is refunded and the booking stays pending, so a
+    booking is only ever confirmed for what was paid. A settled booking paid again by a
+    different payment has that payment refunded. The booking is locked
+    first, so two reports of one payment act once. Returns whether this
+    call confirmed the booking."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
         if booking.status != Booking.Status.PENDING:
             if payment_intent_id != booking.stripe_payment_intent_id:
                 refund_duplicate_payment(booking, payment_intent_id,
                                          amount_pence)
+            return False
+        holds = list(booking.holds.all())
+        # Fewer holds than seats means seats were lost, which confirming
+        # finds and refunds as a late payment.
+        changed = (len(holds) == booking.seat_count
+                   and basket_fingerprint(booking, holds)
+                   != booking.checkout_fingerprint)
+        if (session_id != booking.stripe_checkout_session_id
+                or amount_pence != booking.checkout_amount_pence
+                or changed):
+            queue_refund(booking, payment_intent_id, amount_pence,
+                         Refund.OUT_OF_DATE_PAYMENT)
             return False
         # Recorded before confirming, so a refund can find the payment
         # even if the seats turn out to be lost.
@@ -293,7 +326,7 @@ def recheck_payment(booking, actor, reason):
         return False
     with transaction.atomic():
         if settle_payment(booking, session.payment_intent_id,
-                          session.amount_pence):
+                          session.amount_pence, session_id=session.id):
             log_action(actor, AuditLogEntry.Action.PAYMENT_CONFIRMED,
                        reason, booking=booking)
     return True
@@ -546,11 +579,14 @@ def release_seats(booking):
     booking.seats.live().update(released_at=timezone.now())
 
 
-def free_tickets_left(user, now=None):
+def free_tickets_left(user, now=None, booking=None):
     """How many of their tier's free tickets a member has left this
     membership year (4.4). It's worked out from their paid bookings,
     never stored: one that's cancelled or refunded stops counting, so
-    its ticket comes back. A booking still pending uses none."""
+    its ticket comes back. A pending booking that has reached Pay with
+    a free ticket holds it while its seats are held, so two checkouts
+    can't both have the last one. The booking being priced is left
+    out."""
     now = now or timezone.now()
     tier = user.profile.current_tier(now)
     if tier is None or not tier.free_tickets_per_year:
@@ -568,7 +604,16 @@ def free_tickets_left(user, now=None):
                     Booking.Status.CANCELLATION_REQUESTED],
         paid_at__gte=ends - MEMBERSHIP_LENGTH, paid_at__lt=ends,
     ).count()
-    return max(tier.free_tickets_per_year - used, 0)
+    # Its holds were priced at Pay and haven't run out.
+    at_pay = SeatHold.objects.live().filter(
+        price_pence__isnull=False).values('booking')
+    reserved = user.bookings.filter(
+        free_ticket_used=True, status=Booking.Status.PENDING,
+        pk__in=at_pay,
+    )
+    if booking is not None:
+        reserved = reserved.exclude(pk=booking.pk)
+    return max(tier.free_tickets_per_year - used - reserved.count(), 0)
 
 
 def apply_membership(booking):
@@ -582,7 +627,8 @@ def apply_membership(booking):
         'ticket_discount_percent': tier.ticket_discount_percent if tier else 0,
         'food_drink_discount_percent':
             (tier.food_drink_discount_percent or 0) if tier else 0,
-        'free_ticket_used': bool(tier) and free_tickets_left(booking.user) > 0,
+        'free_ticket_used': bool(tier) and free_tickets_left(
+            booking.user, booking=booking) > 0,
     }
     if any(getattr(booking, field) != value
            for field, value in snapshot.items()):
@@ -635,15 +681,31 @@ def basket_total(booking, holds):
 MINIMUM_CARD_PENCE = 30
 
 
+def voucher_reserved_elsewhere(voucher, booking):
+    """What other pending bookings reserved of this voucher at Pay and
+    still hold seats for (4.13). A reservation lapses with its holds,
+    so nothing has to clear it."""
+    holding = SeatHold.objects.live().values('booking')
+    return (Booking.objects
+            .filter(voucher_used=voucher, status=Booking.Status.PENDING,
+                    pk__in=holding)
+            .exclude(pk=booking.pk)
+            .aggregate(reserved=Sum('voucher_applied_pence'))['reserved']
+            or 0)
+
+
 def voucher_takes(booking, total):
     """How much of the booking's voucher comes off this total (4.10
-    step 3): its balance, up to the total. It never leaves less than
-    Stripe's minimum to pay by card, so in that case the voucher takes
-    a little less and keeps the difference."""
+    step 3): its balance less what other checkouts have reserved, up to
+    the total. It never leaves less than Stripe's minimum to pay by
+    card, so in that case the voucher takes a little less and keeps the
+    difference."""
     voucher = booking.voucher_used
     if voucher is None or not voucher.is_usable:
         return 0
-    takes = min(voucher.remaining_value_pence, total)
+    available = (voucher.remaining_value_pence
+                 - voucher_reserved_elsewhere(voucher, booking))
+    takes = max(min(available, total), 0)
     if 0 < total - takes < MINIMUM_CARD_PENCE:
         takes = max(total - MINIMUM_CARD_PENCE, 0)
     return takes
@@ -659,7 +721,9 @@ def drop_unusable_voucher(booking):
         booking.voucher_used = find_voucher(booking.voucher_used.code)
     except VoucherRefused as refused:
         booking.voucher_used = None
-        booking.save(update_fields=['voucher_used'])
+        booking.voucher_applied_pence = 0
+        booking.save(update_fields=['voucher_used',
+                                    'voucher_applied_pence'])
         return str(refused)
     return None
 
@@ -710,33 +774,52 @@ def start_payment(booking, success_url, cancel_url):
     reason = drop_unusable_voucher(booking)
     if reason:
         raise VoucherChanged(reason)
-    apply_membership(booking)
+    # The member is locked while the free ticket is decided and the
+    # seats priced, so two checkouts can't both take the last one (4.4).
+    with transaction.atomic():
+        if booking.user_id:
+            Profile.objects.select_for_update().get(user=booking.user_id)
+        apply_membership(booking)
+        for hold, price in basket_lines(booking, holds):
+            hold.price_pence = price
+        SeatHold.objects.bulk_update(holds, ['price_pence'])
     total = basket_total(booking, holds)
-    total -= voucher_takes(booking, total)
+    # The voucher is locked while its share is reserved, so two
+    # checkouts can't both count the same balance (4.13).
+    with transaction.atomic():
+        if booking.voucher_used_id:
+            booking.voucher_used = Voucher.objects.select_for_update().get(
+                pk=booking.voucher_used_id)
+        booking.voucher_applied_pence = voucher_takes(booking, total)
+        booking.save(update_fields=['voucher_applied_pence'])
+    total -= booking.voucher_applied_pence
+    fingerprint = basket_fingerprint(booking, holds)
+    provider = get_provider()
+    previous = booking.stripe_checkout_session_id
+    current = provider.get_checkout_session(previous) if previous else None
+    if current is not None and current.is_open:
+        # Back while the session is still open: return to it (4.13 step
+        # 7), unless what it would charge for has changed. Then it's
+        # closed, so only one session can ever take payment (4.32).
+        if (total and current.amount_pence == total
+                and fingerprint == booking.checkout_fingerprint):
+            return current
+        provider.expire_checkout_session(previous)
     if total == 0:
         try:
             with transaction.atomic():
                 booking.amount_charged_pence = 0
-                booking.save(update_fields=['amount_charged_pence'])
+                booking.checkout_amount_pence = 0
+                booking.save(update_fields=['amount_charged_pence',
+                                            'checkout_amount_pence'])
                 confirm_booking(booking)
         except SeatsLost:
             raise HoldsExpired() from None
         return None
-    provider = get_provider()
-    previous = booking.stripe_checkout_session_id
-    if previous:
-        # Back while the session is still open: return to it (4.13 step
-        # 7). Confirming sells whatever is held, so only the total has
-        # to match.
-        current = provider.get_checkout_session(previous)
-        if current.is_open and current.amount_pence == total:
-            return current
     # The previous session is part of the key, so a session that expired
     # or closed is followed by a new one, not handed back by Stripe.
-    basket = sorted((hold.seat_id, hold.ticket_type_id) for hold in holds)
     key = hashlib.sha256(
-        f'{booking.pk}:{basket}:{booking.infant_count}:{total}:{previous}'
-        .encode()
+        f'{booking.pk}:{fingerprint}:{total}:{previous}'.encode()
     ).hexdigest()
     tickets = 'ticket' if len(holds) == 1 else 'tickets'
     food = ' with food and drink' if booking.order_items.exists() else ''
@@ -756,6 +839,10 @@ def start_payment(booking, success_url, cancel_url):
             booking.checkout_started_at = timezone.now()
             booking.save(update_fields=['stripe_checkout_session_id',
                                         'checkout_started_at'])
+        booking.checkout_amount_pence = session.amount_pence
+        booking.checkout_fingerprint = fingerprint
+        booking.save(update_fields=['checkout_amount_pence',
+                                    'checkout_fingerprint'])
         booking.holds.update(expires_at=session.expires_at)
     return session
 

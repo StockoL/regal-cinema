@@ -359,7 +359,8 @@ def render_checkout(request, booking, **extra):
 def booking_voucher(request, reference):
     """Enter a voucher code on the order check, or take it off (journey
     5). It's kept on the pending booking, and nothing comes off its
-    balance until payment is confirmed (4.13)."""
+    balance until payment is confirmed (4.13). Any share reserved at an
+    earlier Pay goes, and Pay reserves again."""
     booking = owned_pending_booking(request, reference)
     if request.POST.get('remove'):
         booking.voucher_used = None
@@ -371,7 +372,8 @@ def booking_voucher(request, reference):
             return render_checkout(request, apply_membership(booking),
                                    voucher_error=str(refused),
                                    voucher_code=code)
-    booking.save(update_fields=['voucher_used'])
+    booking.voucher_applied_pence = 0
+    booking.save(update_fields=['voucher_used', 'voucher_applied_pence'])
     return redirect('bookings:booking_checkout', reference=reference)
 
 

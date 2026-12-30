@@ -115,6 +115,25 @@ class StripeProviderTests(SimpleTestCase):
         with self.assertRaises(PaymentUnavailable):
             StripeProvider().get_checkout_session('cs_test_1')
 
+    def test_it_asks_stripe_to_expire_a_session(self):
+        StripeProvider().expire_checkout_session('cs_test_1')
+        self.sessions.expire.assert_called_with('cs_test_1')
+
+    def test_a_session_stripe_wont_expire_is_left_alone(self):
+        """Already paid or expired: Stripe refuses, and that's fine."""
+        self.sessions.expire.side_effect = stripe.InvalidRequestError(
+            'Only Checkout Sessions with a status of open can be expired.',
+            None,
+        )
+        StripeProvider().expire_checkout_session('cs_test_1')
+
+    def test_expiring_when_stripe_cant_be_reached_says_so(self):
+        self.sessions.expire.side_effect = stripe.APIConnectionError(
+            'Request timed out.'
+        )
+        with self.assertRaises(PaymentUnavailable):
+            StripeProvider().expire_checkout_session('cs_test_1')
+
     def test_a_paid_session_is_read_with_its_payment(self):
         self.sessions.retrieve.return_value = SimpleNamespace(
             id='cs_test_1', url=None, expires_at=int(EXPIRES.timestamp()),

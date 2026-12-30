@@ -63,6 +63,12 @@ class FakeProvider(PaymentProvider):
             raise PaymentUnavailable('The fake provider was told to time out.')
         return self.sessions[session_id]['session']
 
+    def expire_checkout_session(self, session_id):
+        if self.fail_checkout:
+            raise PaymentUnavailable('The fake provider was told to time out.')
+        if self.sessions[session_id]['session'].is_open:
+            self.expire(session_id)
+
     @classmethod
     def expire(cls, session_id):
         """What Stripe does when a session runs out unpaid."""

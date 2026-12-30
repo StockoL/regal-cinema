@@ -9,7 +9,7 @@ from django.utils import timezone
 from bookings.models import Booking
 from bookings.services import (
     apply_membership, basket_lines, basket_total, confirm_booking,
-    free_tickets_left,
+    free_tickets_left, settle_payment, start_booking, start_payment,
 )
 from bookings.tests.test_holds import make_screening
 from bookings.tests import test_views
@@ -17,7 +17,7 @@ from concessions.models import OrderItem, Product
 from membership.models import (MEMBERSHIP_LENGTH, MembershipPurchase,
                                MembershipTier)
 from payments.fake import FakeProvider
-from screenings.models import ScreeningPrice
+from screenings.models import ScreeningPrice, Seat
 
 User = get_user_model()
 
@@ -198,6 +198,20 @@ class FreeTicketTests(TestCase):
             free_ticket_used=True,
             paid_at=timezone.now() - timedelta(days=days_ago))
 
+    def book_in_another_tab(self):
+        """The same member's second checkout, for an Adult and a Child
+        on two other seats."""
+        seat = self.page.seats[0]
+        others = [Seat.objects.create(
+            screen=seat.screen, layout=seat.layout, area=seat.area,
+            number=number, row_index=seat.row_index, column_index=number,
+        ) for number in (8, 9)]
+        types = self.page.types
+        return start_booking(
+            self.screening,
+            [(others[0], types['Adult']), (others[1], types['Child'])],
+            0, 'another-tab', user=self.user)
+
     def prices(self, booking):
         holds = booking.holds.select_related('ticket_type').order_by(
             'seat__column_index')
@@ -240,6 +254,37 @@ class FreeTicketTests(TestCase):
         booking = self.book()
         self.assertEqual(free_tickets_left(self.user), 2)
         confirm_booking(booking)
+        self.assertEqual(free_tickets_left(self.user), 1)
+
+    def test_two_checkouts_cant_both_have_the_last_free_ticket(self):
+        """The first to press Pay holds it. The second is charged in
+        full, and both confirm with only one free ticket used (4.4)."""
+        self.used_one()
+        first = self.book()
+        second = apply_membership(self.book_in_another_tab())
+        self.assertTrue(first.free_ticket_used)
+        self.assertTrue(second.free_ticket_used)  # Shown, not yet held.
+        sessions = [start_payment(booking, 'https://site/ok',
+                                  'https://site/back')
+                    for booking in (first, second)]
+        self.assertEqual([s.amount_pence for s in sessions], [810, 1395])
+        for n, (booking, session) in enumerate(zip((first, second),
+                                                   sessions)):
+            settle_payment(booking, f'pi_{n}', session.amount_pence,
+                           session_id=session.id)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual((first.status, second.status),
+                         (Booking.Status.PAID, Booking.Status.PAID))
+        self.assertFalse(second.free_ticket_used)
+        self.assertEqual(free_tickets_left(self.user), 0)
+
+    def test_a_held_free_ticket_comes_back_when_the_seats_go(self):
+        self.used_one()
+        first = self.book()
+        start_payment(first, 'https://site/ok', 'https://site/back')
+        self.assertEqual(free_tickets_left(self.user), 0)
+        first.holds.update(expires_at=timezone.now())
         self.assertEqual(free_tickets_left(self.user), 1)
 
     def test_a_tier_without_free_tickets_gives_none(self):
