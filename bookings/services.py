@@ -751,6 +751,18 @@ def start_payment(booking, success_url, cancel_url):
     SeatHold.objects.bulk_update(holds, ['price_pence'])
     total = basket_total(booking, holds)
     total -= voucher_takes(booking, total)
+    fingerprint = basket_fingerprint(booking, holds)
+    provider = get_provider()
+    previous = booking.stripe_checkout_session_id
+    current = provider.get_checkout_session(previous) if previous else None
+    if current is not None and current.is_open:
+        # Back while the session is still open: return to it (4.13 step
+        # 7), unless what it would charge for has changed. Then it's
+        # closed, so only one session can ever take payment (4.32).
+        if (total and current.amount_pence == total
+                and fingerprint == booking.checkout_fingerprint):
+            return current
+        provider.expire_checkout_session(previous)
     if total == 0:
         try:
             with transaction.atomic():
@@ -762,21 +774,10 @@ def start_payment(booking, success_url, cancel_url):
         except SeatsLost:
             raise HoldsExpired() from None
         return None
-    provider = get_provider()
-    previous = booking.stripe_checkout_session_id
-    if previous:
-        # Back while the session is still open: return to it (4.13 step
-        # 7). Confirming sells whatever is held, so only the total has
-        # to match.
-        current = provider.get_checkout_session(previous)
-        if current.is_open and current.amount_pence == total:
-            return current
     # The previous session is part of the key, so a session that expired
     # or closed is followed by a new one, not handed back by Stripe.
-    basket = sorted((hold.seat_id, hold.ticket_type_id) for hold in holds)
     key = hashlib.sha256(
-        f'{booking.pk}:{basket}:{booking.infant_count}:{total}:{previous}'
-        .encode()
+        f'{booking.pk}:{fingerprint}:{total}:{previous}'.encode()
     ).hexdigest()
     tickets = 'ticket' if len(holds) == 1 else 'tickets'
     food = ' with food and drink' if booking.order_items.exists() else ''
@@ -797,7 +798,7 @@ def start_payment(booking, success_url, cancel_url):
             booking.save(update_fields=['stripe_checkout_session_id',
                                         'checkout_started_at'])
         booking.checkout_amount_pence = session.amount_pence
-        booking.checkout_fingerprint = basket_fingerprint(booking, holds)
+        booking.checkout_fingerprint = fingerprint
         booking.save(update_fields=['checkout_amount_pence',
                                     'checkout_fingerprint'])
         booking.holds.update(expires_at=session.expires_at)

@@ -438,6 +438,47 @@ class StartPaymentTests(TestCase):
         self.assertNotEqual(second.id, first.id)
         self.assertEqual(FakeProvider.sessions[second.id]['amount_pence'],
                          1900)
+        self.assertFalse(
+            FakeProvider.sessions[first.id]['session'].is_open)
+
+    def test_a_same_price_swap_gets_a_new_session_that_confirms(self):
+        """A Student swapped for a Child at the same price: the old
+        session is closed and the new one pays for the new basket."""
+        child = TicketType.objects.get(name='Child')
+        ScreeningPrice.objects.create(screening=self.screening,
+                                      ticket_type=child, price_pence=750)
+        first = self.pay()
+        self.booking.holds.filter(seat=self.seat_2).update(
+            ticket_type=child)
+        self.booking.refresh_from_db()
+        second = self.pay()
+        self.assertNotEqual(second.id, first.id)
+        self.assertFalse(
+            FakeProvider.sessions[first.id]['session'].is_open)
+        settle_payment(self.booking, 'pi_1', second.amount_pence,
+                       session_id=second.id)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+
+    def test_a_voucher_covering_it_all_closes_the_open_session(self):
+        first = self.pay()
+        self.booking.voucher_used = make_voucher(
+            initial_value_pence=1700, remaining_value_pence=1700)
+        self.booking.save()
+        self.assertIsNone(self.pay())
+        self.assertFalse(
+            FakeProvider.sessions[first.id]['session'].is_open)
+
+    def test_an_old_session_already_closed_doesnt_stop_pay(self):
+        first = self.pay()
+        FakeProvider.pay(first.id)
+        hold = self.booking.holds.get(seat=self.seat_2)
+        hold.ticket_type = self.adult
+        hold.save()
+        self.booking.refresh_from_db()
+        second = self.pay()
+        self.assertTrue(second.is_open)
+        self.assertTrue(FakeProvider.sessions[first.id]['session'].paid)
 
     def test_seats_whose_hold_ran_out_cant_be_paid_for(self):
         self.booking.holds.update(expires_at=timezone.now())
