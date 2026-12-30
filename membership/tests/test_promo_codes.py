@@ -8,6 +8,7 @@ from django.utils import timezone
 from bookings.models import Booking
 from bookings.tests.test_holds import make_screening
 from membership.models import PromoCode
+from membership.promos import PromoRefused, find_promo
 from screenings.models import Film
 
 
@@ -74,3 +75,44 @@ class BookingPromoCodeTests(TestCase):
         self.booking.save()
         with self.assertRaises(ProtectedError):
             self.code.delete()
+
+
+class FindPromoTests(TestCase):
+    """Whether a code applies, with a plain reason when it doesn't
+    (journey 5, "Promo refused"; architecture 4.2)."""
+
+    def assert_refused(self, typed, reason):
+        with self.assertRaises(PromoRefused) as caught:
+            find_promo(typed)
+        self.assertEqual(str(caught.exception), reason)
+
+    def test_a_running_code_is_found_however_its_typed(self):
+        code = PromoCode.objects.create(code='SPRING25', amount=25)
+        self.assertEqual(find_promo(' spring 25 '), code)
+
+    def test_nothing_typed_asks_for_a_code(self):
+        self.assert_refused('  ', 'Enter a promo code.')
+
+    def test_an_unknown_code_says_so(self):
+        self.assert_refused(
+            'NOPE', "There's no promo code like that. Check it and try "
+                    "again.")
+
+    def test_a_code_switched_off_isnt_running(self):
+        PromoCode.objects.create(code='OFF', amount=10, is_active=False)
+        self.assert_refused('OFF', "That code isn't running at the "
+                                   "moment.")
+
+    def test_a_code_not_started_says_when_it_starts(self):
+        PromoCode.objects.create(
+            code='LATER', amount=10,
+            valid_from=timezone.make_aware(timezone.datetime(2030, 3, 1)),
+        )
+        self.assert_refused('LATER', 'That code starts on 1 March 2030.')
+
+    def test_an_expired_code_says_so(self):
+        PromoCode.objects.create(
+            code='GONE', amount=10,
+            valid_until=timezone.now() - timedelta(days=1),
+        )
+        self.assert_refused('GONE', 'That code has expired.')
