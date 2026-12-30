@@ -1,6 +1,7 @@
 from django.contrib import messages
+from django.db import IntegrityError, transaction
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_http_methods
 
 from regal.ratelimit import over_limit
 from staff.views import staff_permission_required
@@ -9,9 +10,10 @@ from .forms import FilmReviewForm, FilmSearchForm
 from .models import TMDB_IMAGES, Film
 from .tmdb import get_tmdb
 from .tmdb.base import TmdbNotConfigured, TmdbUnavailable
+from .services import save_film
 from .tmdb.review import (
-    rating_note, suggested_rating, suggested_trailer, to_session,
-    trailer_choices,
+    from_session, rating_note, suggested_rating, suggested_trailer,
+    to_session, trailer_choices,
 )
 
 # Searches use the site's TMDb token, so a stuck button or a script
@@ -65,16 +67,78 @@ def review_key(tmdb_id):
     return f'tmdb-review-{tmdb_id}'
 
 
-@require_GET
+def added_film(tmdb_id):
+    return Film.objects.filter(tmdb_id=tmdb_id).first()
+
+
+def go_to_added(request, film):
+    messages.info(request, f'{film.title} has already been added.')
+    return redirect('admin:screenings_film_change', film.pk)
+
+
+def review_form(detail, data=None):
+    """The review form for what TMDb sent, filled in with its
+    suggestions. Only its own trailers can be chosen."""
+    return FilmReviewForm(
+        data, trailers=trailer_choices(detail.videos),
+        rating_note=rating_note(detail.certificates),
+        initial={
+            'title': detail.title, 'synopsis': detail.synopsis,
+            'duration_minutes': detail.runtime,
+            'age_rating': suggested_rating(detail.certificates),
+            'trailer_key': suggested_trailer(detail.videos),
+            'is_active': True,
+        })
+
+
+def show_review(request, detail, form):
+    return render(request, 'screenings/staff/film_review.html', {
+        'detail': detail, 'form': form,
+        'poster': f'{TMDB_IMAGES}/w342/{detail.poster_path.lstrip("/")}'
+        if detail.poster_path else '',
+    })
+
+
+def add_reviewed_film(request, tmdb_id, detail, form):
+    """Save the film as staff confirmed it. Someone else adding the same
+    film first is caught by its unique TMDb id (4.15 step 4)."""
+    film = Film(tmdb_id=detail.tmdb_id, poster_path=detail.poster_path,
+                **form.cleaned_data)
+    try:
+        with transaction.atomic():
+            save_film(film)
+    except IntegrityError:
+        first = added_film(tmdb_id)
+        if first is None:
+            raise
+        request.session.pop(review_key(tmdb_id), None)
+        return go_to_added(request, first)
+    request.session.pop(review_key(tmdb_id), None)
+    messages.success(request, f'{film.title} has been added.')
+    return redirect('screenings_staff:films')
+
+
+@require_http_methods(['GET', 'POST'])
 @staff_permission_required('screenings.manage_films')
 def film_review(request, tmdb_id):
-    """What TMDb has for one film, filled in for staff to check. Nothing
-    is saved here. What TMDb sent is kept in the session, so saving
-    doesn't need TMDb again (4.15 steps 2 and 3, journey 13)."""
-    film = Film.objects.filter(tmdb_id=tmdb_id).first()
+    """What TMDb has for one film, filled in for staff to check, and
+    saved only when they add it. What TMDb sent is kept in the session,
+    so saving doesn't need TMDb again (4.15, journey 13)."""
+    film = added_film(tmdb_id)
     if film:
-        messages.info(request, f'{film.title} has already been added.')
-        return redirect('admin:screenings_film_change', film.pk)
+        return go_to_added(request, film)
+    if request.method == 'POST':
+        kept = request.session.get(review_key(tmdb_id))
+        if kept is None:
+            messages.warning(request, (
+                "That review had expired, so it's been fetched again. "
+                'Check it before adding.'))
+            return redirect(request.path)
+        detail = from_session(kept)
+        form = review_form(detail, request.POST)
+        if form.is_valid():
+            return add_reviewed_film(request, tmdb_id, detail, form)
+        return show_review(request, detail, form)
     try:
         detail = get_tmdb().film(tmdb_id)
     except TmdbNotConfigured:
@@ -84,18 +148,4 @@ def film_review(request, tmdb_id):
         return render(request, 'screenings/staff/film_review.html',
                       {'problem': 'unavailable'})
     request.session[review_key(tmdb_id)] = to_session(detail)
-    form = FilmReviewForm(
-        trailers=trailer_choices(detail.videos),
-        rating_note=rating_note(detail.certificates),
-        initial={
-            'title': detail.title, 'synopsis': detail.synopsis,
-            'duration_minutes': detail.runtime,
-            'age_rating': suggested_rating(detail.certificates),
-            'trailer_key': suggested_trailer(detail.videos),
-            'is_active': True,
-        })
-    return render(request, 'screenings/staff/film_review.html', {
-        'detail': detail, 'form': form,
-        'poster': f'{TMDB_IMAGES}/w342/{detail.poster_path.lstrip("/")}'
-        if detail.poster_path else '',
-    })
+    return show_review(request, detail, review_form(detail))

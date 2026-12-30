@@ -1,4 +1,5 @@
 from html import unescape
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -252,3 +253,86 @@ class FilmReviewTests(StaffFilmsTestCase):
         self.staff.groups.clear()
         self.join('FrontOfHouse')
         self.assertEqual(self.review().status_code, 403)
+
+
+class FilmSaveTests(StaffFilmsTestCase):
+    """Adding the film once staff have checked it, and only then
+    (architecture 4.15 step 4, journey 13 "Confirm")."""
+
+    def setUp(self):
+        super().setUp()
+        self.join('Manager')
+        FakeTmdb.add(detail(videos=(TEASER, TRAILER)))
+        self.url = reverse('screenings_staff:film_review', args=[426063])
+        self.client.get(self.url)
+        self.form = {
+            'title': 'Nosferatu', 'synopsis': 'A gothic tale.',
+            'duration_minutes': '132', 'age_rating': '15',
+            'content_advice': 'Includes gory images', 'trailer_key': 'abc',
+            'is_active': 'on',
+        }
+
+    def add(self, **changes):
+        return self.client.post(self.url, {**self.form, **changes})
+
+    def test_confirming_saves_the_film_locally(self):
+        response = self.add()
+        self.assertRedirects(response, reverse('screenings_staff:films'),
+                             fetch_redirect_response=False)
+        film = Film.objects.get()
+        self.assertEqual(
+            (film.tmdb_id, film.title, film.synopsis, film.duration_minutes,
+             film.age_rating, film.content_advice, film.trailer_key,
+             film.poster_path, film.is_active),
+            (426063, 'Nosferatu', 'A gothic tale.', 132, '15',
+             'Includes gory images', 'abc', '/a.jpg', True))
+        self.assertNotIn('tmdb-review-426063', self.client.session)
+        self.assertIn('Nosferatu has been added.',
+                      self.text(self.client.get(response.url)))
+        self.assertEqual(FakeTmdb.calls, [('film', 426063)])
+
+    def test_a_trailer_that_wasnt_offered_is_refused(self):
+        response = self.add(trailer_key='someone-elses')
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Film.objects.exists())
+
+    def test_a_missing_rating_is_explained_and_the_form_kept(self):
+        response = self.add(age_rating='', title='Nosferatu (2024)')
+        page = self.text(response)
+        self.assertIn('Choose the UK age rating.', page)
+        self.assertContains(response, 'value="Nosferatu (2024)"')
+        self.assertContains(response, 'https://image.tmdb.org/t/p/w342/a.jpg')
+        self.assertFalse(Film.objects.exists())
+
+    def test_an_expired_review_is_fetched_again_and_nothing_saved(self):
+        session = self.client.session
+        del session['tmdb-review-426063']
+        session.save()
+        response = self.add()
+        self.assertRedirects(response, self.url,
+                             fetch_redirect_response=False)
+        self.assertFalse(Film.objects.exists())
+        self.assertIn("That review had expired, so it's been fetched again.",
+                      self.text(self.client.get(self.url)))
+
+    def test_a_film_added_meanwhile_isnt_added_twice(self):
+        film = Film.objects.create(title='Nosferatu', duration_minutes=132,
+                                   tmdb_id=426063)
+        response = self.add()
+        self.assertRedirects(response, reverse(
+            'admin:screenings_film_change', args=[film.pk]),
+            fetch_redirect_response=False)
+        self.assertEqual(Film.objects.count(), 1)
+
+    def test_two_people_adding_at_once_get_one_film(self):
+        """The second to save passed the check before the first saved,
+        so the database's unique TMDb id stops it."""
+        film = Film.objects.create(title='Nosferatu', duration_minutes=132,
+                                   tmdb_id=426063)
+        with mock.patch('screenings.staff_views.added_film',
+                        side_effect=[None, film]):
+            response = self.add()
+        self.assertRedirects(response, reverse(
+            'admin:screenings_film_change', args=[film.pk]),
+            fetch_redirect_response=False)
+        self.assertEqual(Film.objects.count(), 1)
