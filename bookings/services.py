@@ -514,9 +514,10 @@ def approve_cancellation(cancellation, staff, note, food_note=''):
 def refund_cancellation(cancellation, staff, note, food_note=''):
     """A Manager refunds a customer's request to the card instead of
     giving a voucher, the exception in 4.22. What the card paid goes
-    back in full, with no cancellation fee, the seats go back on sale,
-    the booking is refunded, and the refund is logged with the reason.
-    The view checks refund_booking."""
+    back in full, with no cancellation fee, and what a voucher paid goes
+    back on the voucher. The seats go back on sale, the booking is
+    refunded, and the refund is logged with the reason. The view checks
+    refund_booking."""
     with transaction.atomic():
         cancellation = decide(cancellation, staff, note,
                               Cancellation.Status.APPROVED)
@@ -527,13 +528,33 @@ def refund_cancellation(cancellation, staff, note, food_note=''):
         release_seats(booking)
         booking.status = Booking.Status.REFUNDED
         booking.save(update_fields=['status'])
-        queue_refund(booking, booking.stripe_payment_intent_id,
-                     booking.amount_charged_pence,
-                     'Cancelled at the customer\'s request',
-                     created_by=staff)
+        if booking.amount_charged_pence:
+            queue_refund(booking, booking.stripe_payment_intent_id,
+                         booking.amount_charged_pence,
+                         'Cancelled at the customer\'s request',
+                         created_by=staff)
         log_action(staff, AuditLogEntry.Action.REFUND, note,
-                   booking=booking)
+                   booking=booking, voucher=give_voucher_share_back(booking))
     return cancellation
+
+
+def give_voucher_share_back(booking):
+    """Put what a voucher paid for a refunded booking back on it, or on
+    a new voucher if it has expired (4.13), and return that voucher, or
+    None if no voucher paid."""
+    if not booking.voucher_applied_pence:
+        return None
+    voucher = Voucher.objects.select_for_update().get(
+        pk=booking.voucher_used_id)
+    if voucher.expires_at <= timezone.now():
+        return Voucher.objects.create(
+            initial_value_pence=booking.voucher_applied_pence,
+            remaining_value_pence=booking.voucher_applied_pence,
+            source=Voucher.Source.BOOKING_CANCELLED, source_booking=booking,
+        )
+    voucher.remaining_value_pence += booking.voucher_applied_pence
+    voucher.save(update_fields=['remaining_value_pence'])
+    return voucher
 
 
 def reference_code(query):

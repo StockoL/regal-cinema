@@ -509,3 +509,48 @@ class RefundCancellationTests(TestCase):
         with self.assertRaises(ValueError):
             self.refund(note=' ')
         self.assertFalse(Refund.objects.exists())
+
+    def paid_by_voucher(self, card_pence, voucher_pence, **voucher):
+        """The booking's £18.50 paid partly or wholly with a voucher
+        that had nothing left after it."""
+        voucher = Voucher.objects.create(
+            initial_value_pence=voucher_pence, remaining_value_pence=0,
+            source=Voucher.Source.BOOKING_CANCELLED, **voucher,
+        )
+        Booking.objects.filter(pk=self.booking.pk).update(
+            amount_charged_pence=card_pence, voucher_used=voucher,
+            voucher_applied_pence=voucher_pence,
+        )
+        return voucher
+
+    def test_a_part_voucher_payment_goes_back_to_card_and_voucher(self):
+        """Journey 15, "Part-paid by voucher"."""
+        voucher = self.paid_by_voucher(1000, 850)
+        self.refund()
+        self.assertEqual(Refund.objects.get().amount_pence, 1000)
+        voucher.refresh_from_db()
+        self.assertEqual(voucher.remaining_value_pence, 850)
+        self.assertEqual(AuditLogEntry.objects.get().related_voucher,
+                         voucher)
+
+    def test_an_expired_vouchers_share_goes_on_a_new_voucher(self):
+        old = self.paid_by_voucher(
+            1000, 850, expires_at=timezone.now() - timedelta(days=1),
+        )
+        self.refund()
+        new = Voucher.objects.exclude(pk=old.pk).get()
+        self.assertEqual(
+            (new.initial_value_pence, new.remaining_value_pence,
+             new.source, new.source_booking, new.is_usable),
+            (850, 850, Voucher.Source.BOOKING_CANCELLED, self.booking,
+             True),
+        )
+        old.refresh_from_db()
+        self.assertEqual(old.remaining_value_pence, 0)
+
+    def test_a_booking_paid_wholly_by_voucher_sends_nothing_to_stripe(self):
+        voucher = self.paid_by_voucher(0, 1850)
+        self.refund()
+        self.assertFalse(Refund.objects.exists())
+        voucher.refresh_from_db()
+        self.assertEqual(voucher.remaining_value_pence, 1850)
