@@ -14,18 +14,18 @@
   </form>
   {% if start %}
     <p>Showing {{ start|date:"j F Y" }} to {{ end|date:"j F Y" }}. <a href="{% url 'staff:reports_excel' %}?start={{ start|date:"Y-m-d" }}&amp;end={{ end|date:"Y-m-d" }}">Download as Excel</a>, a sheet for each report.</p>
-    <section class="flow" aria-labelledby="takings">
+    <section class="flow">
       <h2 id="takings">Takings</h2>
       <p>By the day each booking was paid, including bookings cancelled or refunded since. Refunds are counted on their own dates.</p>
       {% if takings.day %}
-        {% include 'staff/_takings.html' with id='takings-day' caption='By day' heading='Day' rows=takings.day label_format='D j M Y' total=takings_total %}
-        {% include 'staff/_takings.html' with id='takings-week' caption='By week' heading='Week' prefix='Week of' rows=takings.week label_format='j M Y' total=takings_total %}
-        {% include 'staff/_takings.html' with id='takings-month' caption='By month' heading='Month' rows=takings.month label_format='F Y' total=takings_total %}
+        {% include 'staff/_takings.html' with id='takings-day' caption='Takings by day' heading='Day' rows=takings.day label_format='D j M Y' total=takings_total %}
+        {% include 'staff/_takings.html' with id='takings-week' caption='Takings by week' heading='Week' prefix='Week of' rows=takings.week label_format='j M Y' total=takings_total %}
+        {% include 'staff/_takings.html' with id='takings-month' caption='Takings by month' heading='Month' rows=takings.month label_format='F Y' total=takings_total %}
       {% else %}
         <p>Nothing was paid for on these dates.</p>
       {% endif %}
     </section>
-    <section class="flow" aria-labelledby="ticket-mix">
+    <section class="flow">
       <h2 id="ticket-mix">Tickets by type</h2>
       <p>Tickets on bookings paid on these dates, leaving out seats let go since, at the price each was sold for.</p>
       {% if tickets or infants %}
@@ -45,7 +45,7 @@
         <p>No tickets were sold on these dates.</p>
       {% endif %}
     </section>
-    <section class="flow" aria-labelledby="food-sales">
+    <section class="flow">
       <h2 id="food-sales">Food and drink</h2>
       <p>Ordered with bookings paid on these dates and still sold, most sold first, at what was charged after any member's discount.</p>
       {% if food %}
@@ -64,7 +64,7 @@
         <p>No food or drink was sold on these dates.</p>
       {% endif %}
     </section>
-    <section class="flow" aria-labelledby="discounts">
+    <section class="flow">
       <h2 id="discounts">Discounts and vouchers</h2>
       <p>On the same bookings as the takings, from what each booking stored when it was paid. A member's ticket discount isn't stored as an amount, because a ticket keeps only the price it sold for, so those bookings are counted instead.</p>
       <div class="table-wrapper" role="region" aria-labelledby="discounts" tabindex="0">
@@ -80,7 +80,7 @@
       </table>
       </div>
     </section>
-    <section class="flow" aria-labelledby="reconciliation">
+    <section class="flow">
       <h2 id="reconciliation">Reconciliation</h2>
       <p>By the day each booking was paid, to check against Stripe. Card is what the card was charged, Stripe fees what Stripe kept, and net what reached the venue.</p>
       {% if reconciliation %}
@@ -116,13 +116,13 @@
       </div>
       <p>Memberships are paid by card too, so they're listed here to match the card total to Stripe, but they aren't in the takings above or taken off them. A second payment's refund returns money that was never counted as taken, so it isn't taken off the card takings.{% if refunds.unsettled_refunds %} {{ refunds.unsettled_refunds }} refund{{ refunds.unsettled_refunds|pluralize }} not made yet, pending or failed, {{ refunds.unsettled_refunds|pluralize:"isn't,aren't" }} counted: see <a href="{% url 'bookings_staff:attention' %}">Needs attention</a>.{% endif %}</p>
     </section>
-    <section class="flow" aria-labelledby="payment-cost">
+    <section class="flow">
       <h2 id="payment-cost">Payment cost</h2>
       <p>What Stripe kept as a share of what the card paid, on bookings paid on these dates. A payment counts once Stripe has said its fee. Refunds and disputes are under Reconciliation.</p>
       {% if payment_cost.method %}
         <div class="table-wrapper" role="region" aria-labelledby="cost-month" tabindex="0">
         <table class="table">
-          <caption id="cost-month">By month</caption>
+          <caption id="cost-month">Payment cost by month</caption>
           <thead><tr><th scope="col">Month</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
           <tbody>
             {% for row in payment_cost.month %}
@@ -133,7 +133,7 @@
         </div>
         <div class="table-wrapper" role="region" aria-labelledby="cost-size" tabindex="0">
         <table class="table">
-          <caption id="cost-size">By order size</caption>
+          <caption id="cost-size">Payment cost by order size</caption>
           <thead><tr><th scope="col">Card payment</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
           <tbody>
             {% for row in payment_cost.size %}
@@ -144,7 +144,7 @@
         </div>
         <div class="table-wrapper" role="region" aria-labelledby="cost-method" tabindex="0">
         <table class="table">
-          <caption id="cost-method">By payment method</caption>
+          <caption id="cost-method">Payment cost by payment method</caption>
           <thead><tr><th scope="col">Method</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
           <tbody>
             {% for row in payment_cost.method %}
@@ -158,7 +158,7 @@
         <p>Nothing was paid by card on these dates.</p>
       {% endif %}
     </section>
-    <section class="flow" aria-labelledby="attendance">
+    <section class="flow">
       <h2 id="attendance">Attendance</h2>
       <p>For each screening starting on these dates, the tickets still sold and how many were checked in at the door. Infants on a lap have no seat, so they aren't counted.</p>
       {% if attendance %}
@@ -175,7 +175,7 @@
         </div>
         <div class="table-wrapper" role="region" aria-labelledby="attendance-film" tabindex="0">
         <table class="table">
-          <caption id="attendance-film">By film</caption>
+          <caption id="attendance-film">Attendance by film</caption>
           <thead><tr><th scope="col">Film</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
           <tbody>
             {% for row in attendance_by.film %}
@@ -186,7 +186,7 @@
         </div>
         <div class="table-wrapper" role="region" aria-labelledby="attendance-day" tabindex="0">
         <table class="table">
-          <caption id="attendance-day">By day</caption>
+          <caption id="attendance-day">Attendance by day</caption>
           <thead><tr><th scope="col">Day</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
           <tbody>
             {% for row in attendance_by.day %}
@@ -199,7 +199,7 @@
         <p>No screenings start on these dates.</p>
       {% endif %}
     </section>
-    <section class="flow" aria-labelledby="occupancy">
+    <section class="flow">
       <h2 id="occupancy">Occupancy</h2>
       <p>Seats still sold against the seats each screening could sell: the screen's seats in use for its layout, less any area closed for it.</p>
       {% if occupancy %}
@@ -216,7 +216,7 @@
         </div>
         <div class="table-wrapper" role="region" aria-labelledby="occupancy-film" tabindex="0">
         <table class="table">
-          <caption id="occupancy-film">By film</caption>
+          <caption id="occupancy-film">Occupancy by film</caption>
           <thead><tr><th scope="col">Film</th><th scope="col">Sold</th><th scope="col">Seats</th><th scope="col">Full</th></tr></thead>
           <tbody>
             {% for row in occupancy_by.film %}
@@ -227,7 +227,7 @@
         </div>
         <div class="table-wrapper" role="region" aria-labelledby="occupancy-day" tabindex="0">
         <table class="table">
-          <caption id="occupancy-day">By day</caption>
+          <caption id="occupancy-day">Occupancy by day</caption>
           <thead><tr><th scope="col">Day</th><th scope="col">Sold</th><th scope="col">Seats</th><th scope="col">Full</th></tr></thead>
           <tbody>
             {% for row in occupancy_by.day %}

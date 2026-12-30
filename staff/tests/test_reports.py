@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from html import unescape
@@ -379,7 +380,8 @@ class AttendanceTests(ScreeningsInRange):
         page = text_of(self.page(start='2026-12-01',
                                  end='2026-12-31').content.decode())
         for text in ('Attendance', 'Nosferatu, Sat 5 Dec, 19:00', '33%',
-                     'None sold', 'By film', 'By day', 'Sat 5 Dec 2026',
+                     'None sold', 'Attendance by film', 'Attendance by day',
+                     'Sat 5 Dec 2026',
                      '25%'):
             with self.subTest(text):
                 self.assertIn(text, page)
@@ -878,3 +880,22 @@ class ExcelScreeningTests(ScreeningsInRange):
         ])
         self.assertIn(['Nosferatu', 3, 8, 0.38, None], rows)
         self.assertIn([datetime(2026, 12, 5), 4, 8, 0.5, None], rows)
+
+
+class LandmarkNameTests(ScreeningsInRange):
+    """Every table region on the page has a name of its own, so a screen
+    reader's list of landmarks can tell them apart (README 4.17)."""
+
+    def test_no_two_regions_share_a_name(self):
+        self.join('Manager')
+        html = self.page(start='2026-12-01',
+                         end='2026-12-31').content.decode()
+        self.assertNotRegex(html, r'<section[^>]*aria-labelledby')
+        names = []
+        for label in re.findall(
+                r'role="region" aria-labelledby="([a-z-]+)"', html):
+            element = re.search(
+                rf'<(\w+)[^>]* id="{label}"[^>]*>(.*?)</\1>', html, re.S)
+            names.append(text_of(element.group(2)))
+        self.assertGreater(len(names), 10)
+        self.assertEqual(len(names), len(set(names)), names)
