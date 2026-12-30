@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.forms.models import model_to_dict
 from django.test import TestCase
 from django.urls import reverse
@@ -108,6 +109,15 @@ class RuntimeChangeTests(RuntimeTestCase):
         film = Film(title='Metropolis', duration_minutes=150)
         save_film(film)
         self.assertIsNotNone(film.pk)
+
+    def test_a_duplicate_new_film_isnt_called_a_runtime_clash(self):
+        """Two staff adding the same TMDb film is a different problem
+        from a runtime clash, so the database error is left alone."""
+        Film.objects.create(title='Metropolis', duration_minutes=150,
+                            tmdb_id=19)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            save_film(Film(title='Metropolis', duration_minutes=150,
+                           tmdb_id=19))
 
 
 class FilmAdminRuntimeTests(RuntimeTestCase):

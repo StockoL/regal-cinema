@@ -113,12 +113,17 @@ def save_film(film):
     screening in the same transaction, or nothing is saved if one would
     then overlap another showing (4.1). The film's screenings are
     locked while that's checked, and the overlap constraint catches a
-    showing scheduled anywhere else in the meantime."""
+    showing scheduled anywhere else in the meantime. A new film has no
+    screenings yet, so it's simply saved, and any database error is
+    its own."""
+    if film.pk is None:
+        film.save()
+        return
     try:
         with transaction.atomic():
             saved = Film.objects.select_for_update().filter(
                 pk=film.pk).values_list('duration_minutes', flat=True)
-            if film.pk is None or saved.get() == film.duration_minutes:
+            if saved.get() == film.duration_minutes:
                 film.save()
                 return
             upcoming = list(upcoming_screenings(film).select_for_update())
