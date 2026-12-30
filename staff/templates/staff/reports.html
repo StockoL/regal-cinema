@@ -45,6 +45,25 @@
         <p>No tickets were sold on these dates.</p>
       {% endif %}
     </section>
+    <section class="flow" aria-labelledby="food-sales">
+      <h2 id="food-sales">Food and drink</h2>
+      <p>Ordered with bookings paid on these dates and still sold, most sold first, at what was charged after any member's discount.</p>
+      {% if food %}
+        <div class="table-wrapper" role="region" aria-labelledby="food-sales" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Item</th><th scope="col">Sold</th><th scope="col">Value</th></tr></thead>
+          <tbody>
+            {% for row in food %}
+              <tr><th scope="row">{{ row.product }}</th><td>{{ row.quantity }}</td><td>{{ row.value|pounds }}</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><th scope="row">Total</th><td>{{ food_total.quantity }}</td><td>{{ food_total.value|pounds }}</td></tr></tfoot>
+        </table>
+        </div>
+      {% else %}
+        <p>No food or drink was sold on these dates.</p>
+      {% endif %}
+    </section>
   {% endif %}
 </div>
 {% endblock %}

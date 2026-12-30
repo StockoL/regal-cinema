@@ -71,4 +71,7 @@ def reports(request):
         context.update(tickets=tickets, infants=infants,
                        tickets_total=report.totals(tickets, 'tickets',
                                                    'value'))
+        food = report.food_sales(start, end)
+        context.update(food=food, food_total=report.totals(
+            food, 'quantity', 'value'))
     return render(request, 'staff/reports.html', context)

@@ -9,6 +9,7 @@ from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
 from bookings.models import Booking, SeatBooking
+from concessions.models import OrderItem
 
 
 def day_bounds(start, end):
@@ -63,6 +64,26 @@ def ticket_mix(start, end):
     infants = (paid_between(start, end).filter(status__in=SOLD)
                .aggregate(infants=Coalesce(Sum('infant_count'), 0)))
     return list(rows), infants['infants']
+
+
+def food_sales(start, end):
+    """Food and drink on bookings paid on these dates and still sold, by
+    product, most sold first, at what was charged after each booking's
+    food and drink discount. That discount is rounded per item, so the
+    sum is taken here rather than in the database (4.10)."""
+    first, after = day_bounds(start, end)
+    items = OrderItem.objects.filter(
+        booking__paid_at__gte=first, booking__paid_at__lt=after,
+        booking__status__in=SOLD,
+    ).select_related('product', 'booking')
+    sold = {}
+    for item in items:
+        row = sold.setdefault(item.product_id, {
+            'product': item.product.name, 'quantity': 0, 'value': 0})
+        row['quantity'] += item.quantity
+        row['value'] += item.charged_pence
+    return sorted(sold.values(),
+                  key=lambda row: (-row['quantity'], row['product']))
 
 
 def totals(rows, *keys):

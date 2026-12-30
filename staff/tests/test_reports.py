@@ -9,9 +9,10 @@ from django.utils import timezone
 
 from bookings.models import Booking, SeatBooking
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from bookings.tests.test_views import text_of
 from screenings.models import Seat, TicketType
-from staff.reports import ticket_mix, takings
+from staff.reports import food_sales, ticket_mix, takings
 
 
 class ReportsTestCase(TestCase):
@@ -180,5 +181,51 @@ class TicketMixTests(ReportsTestCase):
                                  end='2026-12-31').content.decode())
         for text in ('Tickets by type', 'Child', '£15.50',
                      'Under 2, on a lap'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+class FoodSalesTests(ReportsTestCase):
+    """Food and drink sold on bookings still sold, most sold first, at
+    what was charged after any member's discount (journey 17, "Paid
+    only")."""
+
+    def setUp(self):
+        super().setUp()
+        screening, _ = make_screening()
+        popcorn = Product.objects.create(name='Popcorn', price_pence=350,
+                                         category='snack')
+        wine = Product.objects.create(name='Red wine', price_pence=650,
+                                      category='drink')
+        member = paid(screening, (2026, 12, 1, 10, 0), 0)
+        member.food_drink_discount_percent = 10
+        member.save()
+        self.order(member, popcorn, 2)
+        other = paid(screening, (2026, 12, 3, 10, 0), 0,
+                     status=Booking.Status.CANCELLATION_REQUESTED)
+        self.order(other, popcorn, 1)
+        self.order(other, wine, 1)
+        gone = paid(screening, (2026, 12, 4, 10, 0), 0,
+                    status=Booking.Status.CANCELLED)
+        self.order(gone, wine, 5)
+        self.order(Booking.objects.create(screening=screening), wine, 5)
+
+    def order(self, booking, product, quantity):
+        OrderItem.objects.create(
+            booking=booking, product=product, quantity=quantity,
+            unit_price_pence=product.price_pence, vat_rate_percent=20)
+
+    def test_each_product_with_its_quantity_and_takings(self):
+        rows = food_sales(date(2026, 12, 1), date(2026, 12, 31))
+        self.assertEqual(
+            [(row['product'], row['quantity'], row['value'])
+             for row in rows],
+            [('Popcorn', 3, 980), ('Red wine', 1, 650)])
+
+    def test_the_page_shows_the_food_and_drink(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-12-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Food and drink', 'Popcorn', '£9.80', '£16.30'):
             with self.subTest(text):
                 self.assertIn(text, page)
