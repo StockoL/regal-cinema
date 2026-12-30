@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.timezone import localtime
 
@@ -35,6 +36,18 @@ def limits(promo):
     return found
 
 
+def status(promo, now):
+    """Whether a code works now, in a word or two. A code switched on
+    but outside its dates doesn't, so it isn't called on."""
+    if not promo.is_active:
+        return 'Switched off'
+    if promo.valid_until and promo.valid_until <= now:
+        return 'Ended'
+    if promo.valid_from and promo.valid_from > now:
+        return f"Starts {date_format(localtime(promo.valid_from), 'j M Y')}"
+    return 'On'
+
+
 @staff_permission_required('membership.view_promocode')
 def promo_codes(request):
     """Every promo code, newest first, with how often each has been
@@ -47,8 +60,10 @@ def promo_codes(request):
         .select_related('film', 'screening__film')
         .prefetch_related('ticket_types').order_by('-created_at')
     )
+    now = timezone.now()
     for promo in promos:
         promo.limits = limits(promo)
+        promo.status = status(promo, now)
     return render(request, 'membership/staff/promo_codes.html',
                   {'promos': promos})
 

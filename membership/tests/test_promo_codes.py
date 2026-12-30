@@ -699,6 +699,25 @@ class PromoCodeListTests(TestCase):
                                  screening=screening)
         self.assertIn('Nosferatu, Sat 5 Dec, 19:00', self.page())
 
+    def test_the_status_says_when_a_code_has_ended_or_not_started(self):
+        """A code switched on but outside its dates doesn't work, so the
+        list doesn't call it on."""
+        self.join('Manager')
+        now = timezone.now()
+        PromoCode.objects.create(code='OLD', amount=10,
+                                 valid_until=now - timedelta(days=1))
+        PromoCode.objects.create(
+            code='SOON', amount=10,
+            valid_from=timezone.make_aware(datetime(2099, 3, 1, 9, 0)))
+        PromoCode.objects.create(code='NOW', amount=10)
+        PromoCode.objects.create(code='OFF', amount=10, is_active=False,
+                                 valid_until=now - timedelta(days=1))
+        statuses = {promo.code: promo.status for promo in
+                    self.client.get(self.url).context['promos']}
+        self.assertEqual(statuses, {
+            'OLD': 'Ended', 'SOON': 'Starts 1 Mar 2099', 'NOW': 'On',
+            'OFF': 'Switched off'})
+
 
 class PromoCodeAddTests(TestCase):
     """A manager adds a code on its own page, saying why (4.2, 4.9)."""
