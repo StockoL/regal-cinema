@@ -37,7 +37,7 @@ class StaffFilmsTestCase(TestCase):
 
 
 class FilmsPageTests(StaffFilmsTestCase):
-    """The films in the catalogue, for staff who manage films
+    """The films in the catalogue, and a search of TMDb to add one
     (architecture 4.15, journey 13)."""
 
     def test_front_of_house_cant_manage_films(self):
@@ -60,3 +60,63 @@ class FilmsPageTests(StaffFilmsTestCase):
         self.assertIn('Films', self.text(self.client.get(
             reverse('staff:home'))))
         self.assertEqual(FakeTmdb.calls, [])
+
+    def test_a_search_lists_poster_title_and_year(self):
+        """Journey 13, "Search"."""
+        self.join('Manager')
+        response = self.page(title='Nosferatu')
+        page = self.text(response)
+        self.assertIn('Nosferatu (2024)', page)
+        self.assertIn('Nosferatu (1922)', page)
+        self.assertContains(response,
+                            'https://image.tmdb.org/t/p/w92/a.jpg')
+        self.assertEqual(FakeTmdb.calls, [('search', 'Nosferatu')])
+
+    def test_a_film_already_added_is_linked_not_offered_again(self):
+        self.join('Manager')
+        film = Film.objects.create(title='Nosferatu', duration_minutes=132,
+                                   tmdb_id=426063)
+        response = self.page(title='Nosferatu')
+        self.assertIn('Already added', self.text(response))
+        self.assertContains(response, reverse(
+            'admin:screenings_film_change', args=[film.pk]))
+
+    def test_nothing_found_says_so(self):
+        self.join('Manager')
+        self.assertIn('TMDb has nothing called "Zzz".',
+                      self.text(self.page(title='Zzz')))
+
+    def test_an_empty_search_asks_for_a_title(self):
+        self.join('Manager')
+        self.assertIn('Enter a title to search for.',
+                      self.text(self.page(title='  ')))
+        self.assertEqual(FakeTmdb.calls, [])
+
+    def test_no_token_says_its_not_set_up(self):
+        self.join('Manager')
+        FakeTmdb.configured = False
+        page = self.text(self.page(title='Nosferatu'))
+        self.assertIn("The film database isn't set up on this site.", page)
+        self.assertIn('Films can still be added by hand.', page)
+        self.assertNotIn('Try again', page)
+
+    def test_tmdb_down_offers_a_retry(self):
+        """Journey 13, "TMDb unreachable": a specific message and a
+        retry."""
+        self.join('Manager')
+        FakeTmdb.reachable = False
+        response = self.page(title='Nosferatu')
+        page = self.text(response)
+        self.assertIn(
+            "Couldn't reach the film database, try again in a moment.", page)
+        self.assertContains(response, '?title=Nosferatu">Try again</a>')
+        self.assertNotIn("isn't set up", page)
+
+    def test_too_many_searches_are_slowed_down(self):
+        self.join('Manager')
+        for _ in range(30):
+            self.page(title='Nosferatu')
+        response = self.page(title='Nosferatu')
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('Too many searches', self.text(response))
+        self.assertEqual(len(FakeTmdb.calls), 30)

@@ -5,6 +5,35 @@
 {% block content %}
 <div class="wrapper region flow">
   <h1>Films</h1>
+  <p>Search TMDb to add a film with its synopsis, poster and trailer filled in. Nothing is saved until you've checked it.</p>
+  <form class="flow" method="get" role="search">
+    {{ form }}
+    <button class="button" type="submit" data-variant="primary">Search TMDb</button>
+  </form>
+  {% if problem == 'not_configured' %}
+    <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>The film database isn't set up on this site. Films can still be added by hand.</p></div>
+  {% elif problem == 'unavailable' %}
+    <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>Couldn't reach the film database, try again in a moment. <a href="?title={{ title|urlencode }}">Try again</a></p></div>
+  {% elif problem == 'busy' %}
+    <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>Too many searches in a short time. Wait a few minutes, then search again.</p></div>
+  {% elif results is not None %}
+    <section class="flow">
+      <h2>Matches for "{{ title }}"</h2>
+      {% if results %}
+        <ul class="flow" role="list">
+          {% for match in results %}
+            <li class="cluster">
+              {% if match.poster %}<img alt="" width="46" height="69" src="{{ match.poster }}" referrerpolicy="no-referrer" loading="lazy">{% endif %}
+              <span>{{ match.result.title }} ({% if match.result.year %}{{ match.result.year }}{% else %}year unknown{% endif %})</span>
+              {% if match.film_pk %}<span>Already added. <a href="{% url 'admin:screenings_film_change' match.film_pk %}">See the film</a></span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>TMDb has nothing called "{{ title }}".</p>
+      {% endif %}
+    </section>
+  {% endif %}
   <section class="flow">
     <h2 id="catalogue">In the catalogue</h2>
     {% if films %}
