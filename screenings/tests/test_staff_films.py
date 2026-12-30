@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from bookings.tests.test_views import text_of
 from screenings.models import (
-    Film, Screen, Screening, SeatingLayout, TicketClass,
+    TMDB_TRACKED, Film, Screen, Screening, SeatingLayout, TicketClass,
 )
 from screenings.tests.test_tmdb import detail
 from screenings.tmdb.base import Video
@@ -434,7 +434,7 @@ class ManualEntryTests(StaffFilmsTestCase):
 
 
 class RefreshTestCase(StaffFilmsTestCase):
-    """A Manager, and a film from TMDb whose runtime, poster and UK
+    """A Manager, and a film all from TMDb whose runtime, poster and UK
     certificate TMDb has since changed."""
 
     def setUp(self):
@@ -444,11 +444,17 @@ class RefreshTestCase(StaffFilmsTestCase):
             tmdb_id=426063, title='Nosferatu', duration_minutes=130,
             synopsis='A gothic tale of obsession.', poster_path='/old.jpg',
             trailer_key='tea', age_rating='15', age_rating_source='bbfc',
-            content_advice='Includes gory images', is_active=False)
+            content_advice='Includes gory images', is_active=False,
+            tmdb_fields=list(TMDB_TRACKED))
         FakeTmdb.add(detail(videos=(TEASER, TRAILER),
                             certificates=('18',)))
         self.url = reverse('screenings_staff:film_refresh',
                            args=[self.film.pk])
+
+    def provenance(self, fields):
+        self.film.tmdb_fields = fields
+        self.film.save()
+        return self.client.get(self.url).context['form']
 
 
 class RefreshScreenTests(RefreshTestCase):
@@ -484,13 +490,47 @@ class RefreshScreenTests(RefreshTestCase):
         self.assertEqual(
             self.client.session['tmdb-refresh-426063']['runtime'], 132)
 
-    def test_only_changed_fields_can_be_taken_and_none_are_ticked(self):
+    def test_each_changed_field_offers_three_choices_kept_as_it_is(self):
         form = self.client.get(self.url).context['form']
         self.assertEqual(
-            sorted(name for name in form.fields if name.startswith('use_')),
-            ['use_duration_minutes', 'use_poster_path'])
-        self.assertFalse(form['use_duration_minutes'].value())
+            sorted(name for name in form.fields if name.startswith('take_')),
+            ['take_duration_minutes', 'take_poster_path'])
+        self.assertEqual(
+            [label for _, label in form.fields['take_poster_path'].choices],
+            ["Use TMDb's new version", 'Keep the existing TMDb text',
+             'Keep ours: written by our staff'])
+        self.assertEqual(form['take_duration_minutes'].value(), 'kept')
         self.assertEqual(form['trailer_key'].value(), 'keep')
+
+    def test_a_field_of_ours_starts_as_ours(self):
+        form = self.provenance(['title', 'synopsis', 'trailer_key'])
+        self.assertEqual(form['take_poster_path'].value(), 'ours')
+
+    def test_a_field_nobody_knows_about_starts_unchosen(self):
+        form = self.provenance(None)
+        self.assertIsNone(form['take_poster_path'].value())
+
+    def test_a_field_tmdb_no_longer_has_can_only_be_kept(self):
+        FakeTmdb.add(detail(videos=(TEASER, TRAILER), synopsis=''))
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(dict(form.fields['take_synopsis'].choices),
+                         {'kept': 'Keep the existing TMDb text',
+                          'ours': 'Keep ours: written by our staff'})
+
+    def test_an_empty_field_can_take_tmdbs_or_stay_empty(self):
+        self.film.poster_path = ''
+        form = self.provenance(['title', 'synopsis', 'trailer_key'])
+        self.assertEqual(dict(form.fields['take_poster_path'].choices),
+                         {'new': "Use TMDb's new version",
+                          'ours': 'Leave it empty'})
+        self.assertEqual(form['take_poster_path'].value(), 'ours')
+
+    def test_a_trailer_tmdb_no_longer_lists_is_kept_as_tmdbs_or_ours(self):
+        self.film.trailer_key = 'gone'
+        form = self.provenance(list(TMDB_TRACKED))
+        self.assertEqual(form['trailer_key'].value(), 'kept')
+        self.assertIn(('ours', 'Keep ours: chosen by our staff (gone)'),
+                      form.fields['trailer_key'].choices)
 
     def test_the_confirmed_rating_stays_chosen(self):
         response = self.client.get(self.url)
@@ -562,7 +602,8 @@ class RefreshSaveTests(RefreshTestCase):
 
     def save(self, **choices):
         data = {'trailer_key': 'keep', 'age_rating': '15',
-                'age_rating_source': 'keep', **choices}
+                'age_rating_source': 'keep', 'take_duration_minutes': 'kept',
+                'take_poster_path': 'kept', **choices}
         return self.client.post(self.url, data)
 
     def saved(self):
@@ -583,7 +624,7 @@ class RefreshSaveTests(RefreshTestCase):
 
     def test_only_the_chosen_field_is_taken(self):
         old_end = self.screening.ends_at
-        response = self.save(use_duration_minutes='on')
+        response = self.save(take_duration_minutes='new')
         film = self.saved()
         self.assertEqual(
             (film.duration_minutes, film.poster_path, film.title,
@@ -600,7 +641,7 @@ class RefreshSaveTests(RefreshTestCase):
                       self.text(self.client.get(response.url)))
 
     def test_a_poster_and_trailer_can_be_taken_together(self):
-        response = self.save(use_poster_path='on', trailer_key='abc')
+        response = self.save(take_poster_path='new', trailer_key='abc')
         film = self.saved()
         self.assertEqual((film.poster_path, film.trailer_key),
                          ('/a.jpg', 'abc'))
@@ -644,6 +685,43 @@ class RefreshSaveTests(RefreshTestCase):
         self.assertEqual((film.age_rating, film.age_rating_source),
                          ('', 'unclassified'))
 
+    def test_keeping_ours_takes_a_field_from_tmdbs_content(self):
+        response = self.save(take_poster_path='ours')
+        film = self.saved()
+        self.assertEqual(film.poster_path, '/old.jpg')
+        self.assertNotIn('poster_path', film.tmdb_fields)
+        self.assertIn('Nosferatu refreshed: only the record of what came '
+                      'from TMDb changed.',
+                      self.text(self.client.get(response.url)))
+
+    def test_a_matching_field_of_ours_stays_ours(self):
+        self.provenance(['duration_minutes', 'poster_path', 'trailer_key'])
+        self.save()
+        self.assertEqual(self.saved().tmdb_fields,
+                         ['duration_minutes', 'poster_path', 'trailer_key'])
+
+    def test_unknown_fields_are_chosen_and_matching_ones_become_tmdbs(self):
+        self.provenance(None)
+        response = self.save(take_duration_minutes='', take_poster_path='')
+        self.assertIn('Choose which runtime to keep.', self.text(response))
+        self.assertIsNone(self.saved().tmdb_fields)
+        self.save(take_duration_minutes='new', take_poster_path='ours')
+        self.assertEqual(self.saved().tmdb_fields, [
+            'title', 'synopsis', 'duration_minutes', 'trailer_key'])
+
+    def test_a_trailer_tmdb_no_longer_lists_can_be_kept_as_ours(self):
+        self.film.trailer_key = 'gone'
+        self.provenance(list(TMDB_TRACKED))
+        self.save(trailer_key='ours')
+        film = self.saved()
+        self.assertEqual(film.trailer_key, 'gone')
+        self.assertNotIn('trailer_key', film.tmdb_fields)
+
+    def test_a_chosen_tmdb_trailer_becomes_tmdbs(self):
+        self.provenance(['title', 'synopsis'])
+        self.save(trailer_key='abc')
+        self.assertIn('trailer_key', self.saved().tmdb_fields)
+
     def test_a_trailer_tmdb_didnt_send_is_refused(self):
         response = self.save(trailer_key='someone-elses')
         self.assertEqual(response.status_code, 200)
@@ -653,7 +731,8 @@ class RefreshSaveTests(RefreshTestCase):
         self.show(Film.objects.create(title='Metropolis',
                                       duration_minutes=150),
                   self.screening.ends_at)
-        response = self.save(use_duration_minutes='on', use_poster_path='on')
+        response = self.save(take_duration_minutes='new',
+                             take_poster_path='new')
         self.assertEqual(response.status_code, 200)
         self.assertIn('With 132 minutes, these showings would overlap',
                       self.text(response))
@@ -667,7 +746,7 @@ class RefreshSaveTests(RefreshTestCase):
                   self.screening.ends_at)
         with mock.patch('screenings.services.runtime_clashes',
                         return_value=[]):
-            response = self.save(use_duration_minutes='on')
+            response = self.save(take_duration_minutes='new')
         self.assertRedirects(response, self.url,
                              fetch_redirect_response=False)
         self.assertIn('Not saved. Another showing was scheduled',
@@ -678,7 +757,7 @@ class RefreshSaveTests(RefreshTestCase):
         session = self.client.session
         del session['tmdb-refresh-426063']
         session.save()
-        response = self.save(use_duration_minutes='on')
+        response = self.save(take_duration_minutes='new')
         self.assertRedirects(response, self.url,
                              fetch_redirect_response=False)
         self.assertEqual(self.saved().duration_minutes, 130)

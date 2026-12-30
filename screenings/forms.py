@@ -1,6 +1,7 @@
 from django import forms
 
 from .models import Film
+from .tmdb.review import KEEP_OURS, KEEP_TMDB, USE_NEW
 
 
 class FilmSearchForm(forms.Form):
@@ -68,14 +69,16 @@ class FilmReviewForm(forms.Form):
 
 
 class FilmRefreshForm(forms.Form):
-    """Which of TMDb's changes to take for a film already saved. Nothing
-    is ticked, and the trailer, the confirmed rating and where it comes
-    from are kept, so saving without touching anything changes nothing.
-    Where the rating comes from has to be chosen again for a new rating,
-    or if nobody knows (4.15)."""
+    """What to keep of a film already saved, where TMDb's answer doesn't
+    match it: TMDb's new version, the old one as TMDb's, or the old one
+    as ours. Each starts on how it's recorded now, so saving without
+    touching anything changes nothing, but one nobody knows about has to
+    be chosen. So does where the rating comes from, for a new rating or
+    if nobody knows (4.15)."""
 
     trailer_key = forms.ChoiceField(
-        label='Trailer', widget=forms.RadioSelect, required=False)
+        label='Trailer', widget=forms.RadioSelect,
+        error_messages={'required': 'Choose a trailer, or no trailer.'})
     age_rating = forms.ChoiceField(
         label='UK age rating', required=False,
         choices=[('', 'Choose a rating')] + Film.AgeRating.choices)
@@ -84,16 +87,23 @@ class FilmRefreshForm(forms.Form):
         help_text=RATING_SOURCE_HELP,
         error_messages={'required': 'Choose where the rating comes from.'})
 
-    def __init__(self, *args, takeable, trailers, keep_label, rating_note,
+    def __init__(self, *args, takeable, trailers, rating_note,
                  certificates, film, **kwargs):
         super().__init__(*args, **kwargs)
         taken = {
-            f'use_{field}': forms.BooleanField(
-                label=f"Use TMDb's {label.lower()}", required=False)
-            for field, label in takeable
+            f'take_{field}': forms.ChoiceField(
+                label=label, widget=forms.RadioSelect,
+                choices=([(USE_NEW, "Use TMDb's new version")]
+                         if has_new else [])
+                + ([(KEEP_TMDB, 'Keep the existing TMDb text'),
+                    (KEEP_OURS, 'Keep ours: written by our staff')]
+                   if has_now else [(KEEP_OURS, 'Leave it empty')]),
+                error_messages={
+                    'required': f'Choose which {label.lower()} to keep.'})
+            for field, label, has_now, has_new in takeable
         }
         self.fields = {**taken, **self.fields}
-        self.fields['trailer_key'].choices = [('keep', keep_label)] + trailers
+        self.fields['trailer_key'].choices = trailers
         self.fields['age_rating'].help_text = rating_note
         self.certificates, self.film = certificates, film
         sources = Film.RatingSource.choices

@@ -15,9 +15,10 @@ from .tmdb import get_tmdb
 from .tmdb.base import TmdbNotConfigured, TmdbUnavailable
 from .services import RuntimeClash, save_film
 from .tmdb.review import (
-    TAKEABLE, comparison, fetched_at, from_session, rating_note,
+    KEEP_OURS, KEEP_TMDB, TAKEABLE, USE_NEW, comparison, fetched_at,
+    from_session, kept_default, new_values, rating_note, refreshed_fields,
     suggested_rating, suggested_trailer, supplied_fields, to_session,
-    trailer_choices,
+    trailer_choices, trailer_keep,
 )
 
 # Searches use the site's TMDb token, so a stuck button or a script
@@ -168,23 +169,25 @@ def refresh_key(film):
 
 
 def refresh_form(film, detail, data=None):
-    """The refresh form for what TMDb sent: a box for each changed field
-    staff can take, TMDb's trailers, and the rating as confirmed."""
+    """The refresh form for what TMDb sent: a choice for each field that
+    doesn't match, TMDb's trailers, and the rating as confirmed."""
     note = rating_note(detail.certificates)
     if film.age_rating:
         note += (f' The confirmed rating is {film.age_rating}, and it stays '
                  'unless you choose another.')
+    takeable = [(row['field'], row['label'], bool(row['now']),
+                 row['new'] not in ('', None))
+                for row in comparison(film, detail) if row['field']]
+    keep, kept_trailer = trailer_keep(film, detail)
     return FilmRefreshForm(
-        data,
-        takeable=[(row['field'], row['label'])
-                  for row in comparison(film, detail) if row['field']],
-        trailers=trailer_choices(detail.videos),
-        keep_label=f'Keep the current one ({film.trailer_key})'
-        if film.trailer_key else 'Keep having no trailer',
+        data, takeable=takeable,
+        trailers=keep + trailer_choices(detail.videos),
         rating_note=note, certificates=detail.certificates, film=film,
-        initial={'trailer_key': 'keep', 'age_rating': film.age_rating,
+        initial={'trailer_key': kept_trailer, 'age_rating': film.age_rating,
                  'age_rating_source': 'keep' if film.age_rating_source
-                 else None})
+                 else None, **{
+                     f'take_{field}': kept_default(film, field, has_now)
+                     for field, _, has_now, _ in takeable}})
 
 
 def show_refresh(request, film, detail, form):
@@ -197,17 +200,19 @@ def show_refresh(request, film, detail, form):
 
 
 def take_refresh(film, detail, chosen):
-    """Put what staff chose from TMDb's answer on the film, and say
-    what changed. Anything not chosen is left as it was."""
-    new = {'title': detail.title, 'synopsis': detail.synopsis,
-           'duration_minutes': detail.runtime,
-           'poster_path': detail.poster_path}
+    """Put what staff chose from TMDb's answer on the film, with which
+    fields are TMDb's now, and say what changed. Anything not chosen is
+    left as it was."""
+    fields = refreshed_fields(film, detail, chosen)
+    new = new_values(detail)
     changed = []
     for field, label in TAKEABLE:
-        if chosen.get(f'use_{field}'):
+        if chosen.get(f'take_{field}') == USE_NEW:
             setattr(film, field, new[field])
             changed.append(label.lower())
-    if chosen['trailer_key'] not in ('keep', film.trailer_key):
+    film.tmdb_fields = fields
+    if chosen['trailer_key'] not in ('keep', KEEP_TMDB, KEEP_OURS,
+                                     film.trailer_key):
         film.trailer_key = chosen['trailer_key']
         changed.append('trailer')
     if chosen['age_rating'] != film.age_rating:
@@ -223,8 +228,9 @@ def save_refresh(request, film, detail, form):
     """Save what staff chose through save_film, so a new runtime moves
     the upcoming screenings or, if one would clash, nothing is saved
     (4.1, 4.15)."""
+    before = film.tmdb_fields
     changed = take_refresh(film, detail, form.cleaned_data)
-    if changed:
+    if changed or film.tmdb_fields != before:
         try:
             save_film(film)
         except RuntimeClash as clash:
@@ -232,13 +238,16 @@ def save_refresh(request, film, detail, form):
             if not clash.clashes:
                 messages.error(request, LATE_CLASH)
                 return redirect(request.path)
-            form.add_error('use_duration_minutes', clash_message(
+            form.add_error('take_duration_minutes', clash_message(
                 detail.runtime, clash.clashes))
             return show_refresh(request, film, detail, form)
     request.session.pop(refresh_key(film), None)
     if changed:
         messages.success(request, f'{film.title} refreshed: '
                          f"{get_text_list(changed, 'and')} changed.")
+    elif film.tmdb_fields != before:
+        messages.success(request, f'{film.title} refreshed: only the '
+                         'record of what came from TMDb changed.')
     else:
         messages.info(request, 'Nothing was changed.')
     return redirect('screenings_staff:films')

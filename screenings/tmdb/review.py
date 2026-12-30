@@ -95,6 +95,65 @@ def supplied_fields(detail, trailer_key):
 TAKEABLE = [('title', 'Title'), ('synopsis', 'Synopsis'),
             ('duration_minutes', 'Runtime'), ('poster_path', 'Poster')]
 
+# What staff can do with a field TMDb's answer doesn't match: take
+# TMDb's new version, keep the old one as TMDb's, or keep it as ours.
+USE_NEW, KEEP_TMDB, KEEP_OURS = 'new', 'kept', 'ours'
+
+
+def new_values(detail):
+    return {'title': detail.title, 'synopsis': detail.synopsis,
+            'duration_minutes': detail.runtime,
+            'poster_path': detail.poster_path}
+
+
+def kept_default(film, field, has_now):
+    """The choice that leaves a field as it's recorded now. When nobody
+    knows whose it is, there's none, so staff have to choose (4.15)."""
+    if not has_now:
+        return KEEP_OURS
+    if film.tmdb_fields is None:
+        return None
+    return KEEP_TMDB if field in film.tmdb_fields else KEEP_OURS
+
+
+def trailer_keep(film, detail):
+    """The choices that keep the saved trailer, and which is chosen. One
+    TMDb still lists matches it, but one it doesn't list is kept either
+    as TMDb's or as ours."""
+    current = film.trailer_key
+    if not current:
+        return [('keep', 'Keep having no trailer')], 'keep'
+    if current in [video.key for video in youtube(detail.videos)]:
+        return [('keep', f'Keep the current one ({current})')], 'keep'
+    return [(KEEP_TMDB, f'Keep the existing TMDb trailer ({current})'),
+            (KEEP_OURS, f'Keep ours: chosen by our staff ({current})')], \
+        kept_default(film, 'trailer_key', True)
+
+
+def refreshed_fields(film, detail, chosen):
+    """Which tracked fields hold TMDb's content once staff's choices are
+    saved, worked out before they're applied. A field matching TMDb's
+    answer stays TMDb's, or becomes TMDb's if nobody knew, but one of
+    ours stays ours. A field staff chose for is whatever they chose
+    (4.15)."""
+    before = film.tmdb_fields
+    new = new_values(detail)
+    fields = set()
+    for field, _ in TAKEABLE:
+        choice = chosen.get(f'take_{field}')
+        now = getattr(film, field)
+        matching = (choice is None and now and now == new[field]
+                    and (before is None or field in before))
+        if choice in (USE_NEW, KEEP_TMDB) or matching:
+            fields.add(field)
+    trailer = chosen['trailer_key']
+    keys = [video.key for video in youtube(detail.videos)]
+    if (trailer == KEEP_TMDB or trailer in keys
+            or (trailer == 'keep' and film.trailer_key
+                and (before is None or 'trailer_key' in before))):
+        fields.add('trailer_key')
+    return [field for field in TMDB_TRACKED if field in fields]
+
 
 def status(now, new):
     if new in ('', None, ()):
@@ -102,16 +161,21 @@ def status(now, new):
     return 'Same' if now == new else 'Changed'
 
 
+def choosable(now, new):
+    """Whether staff choose what to keep: TMDb has changed it, or no
+    longer has what's saved."""
+    return status(now, new) == 'Changed' or (
+        status(now, new) == 'TMDb has none' and bool(now))
+
+
 def comparison(film, detail):
     """What's saved beside what TMDb has now, field by field, for the
-    refresh screen (4.15). field is set where staff can take TMDb's
-    value: only a changed one, and never the rating."""
-    new = {'title': detail.title, 'synopsis': detail.synopsis,
-           'duration_minutes': detail.runtime,
-           'poster_path': detail.poster_path}
+    refresh screen (4.15). field is set where staff choose what to keep:
+    a changed one, or one TMDb no longer has, and never the rating."""
+    new = new_values(detail)
     rows = [{
-        'field': field if status(getattr(film, field), new[field])
-        == 'Changed' else None,
+        'field': field if choosable(getattr(film, field), new[field])
+        else None,
         'label': label, 'now': getattr(film, field), 'new': new[field],
         'status': status(getattr(film, field), new[field]),
     } for field, label in TAKEABLE]
