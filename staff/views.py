@@ -1,9 +1,13 @@
+from datetime import timedelta
 from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
+
+from .forms import ReportRangeForm
 
 
 def staff_required(view):
@@ -40,3 +44,18 @@ def home(request):
     """The staff area's front page, offering the tools this member of
     staff's permissions allow."""
     return render(request, 'staff/home.html')
+
+
+@staff_permission_required('staff.view_sales_dashboard')
+def reports(request):
+    """The reports for a range of dates, the last 30 days unless others
+    are chosen. The range is in the address, so a report can be kept or
+    shared (4.28)."""
+    today = timezone.localdate()
+    form = ReportRangeForm(request.GET or {
+        'start': today - timedelta(days=29), 'end': today})
+    start = end = None
+    if form.is_valid():
+        start, end = form.cleaned_data['start'], form.cleaned_data['end']
+    return render(request, 'staff/reports.html',
+                  {'form': form, 'start': start, 'end': end})

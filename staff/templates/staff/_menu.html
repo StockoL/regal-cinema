@@ -21,6 +21,9 @@ convenience, and each page still checks the permission (4.9).{% endcomment %}
     {% if perms.membership.view_promocode %}
       <li><a href="{% url 'membership_staff:promo_codes' %}"{% if current == 'membership_staff:promo_codes' %} aria-current="page"{% endif %}>Promo codes</a></li>
     {% endif %}
+    {% if perms.staff.view_sales_dashboard %}
+      <li><a href="{% url 'staff:reports' %}"{% if current == 'staff:reports' %} aria-current="page"{% endif %}>Reports</a></li>
+    {% endif %}
     {% if perms.venue.pause_online_sales %}
       <li><a href="{% url 'venue_staff:online_sales' %}"{% if current == 'venue_staff:online_sales' %} aria-current="page"{% endif %}>Online sales</a></li>
     {% endif %}

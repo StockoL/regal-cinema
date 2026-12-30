@@ -1,0 +1,17 @@
+{% extends 'staff_base.html' %}
+
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1>Reports</h1>
+  <p>Every figure is worked out from the bookings themselves, so nothing here can drift from what was sold.</p>
+  <form class="flow" method="get" novalidate>
+    {{ form }}
+    <button class="button" type="submit" data-variant="primary">Show the reports</button>
+  </form>
+  {% if start %}
+    <p>Showing {{ start|date:"j F Y" }} to {{ end|date:"j F Y" }}.</p>
+  {% endif %}
+</div>
+{% endblock %}

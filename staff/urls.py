@@ -10,6 +10,7 @@ app_name = 'staff'
 
 urlpatterns = [
     path('', views.home, name='home'),
+    path('reports/', views.reports, name='reports'),
     # Its own login page, apart from the customer site (4.9).
     # Shares one count with the customer login (4.29).
     path('login/', rate_limit('login', limit=10, window=15 * 60)(
