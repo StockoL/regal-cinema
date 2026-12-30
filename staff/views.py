@@ -3,11 +3,13 @@ from functools import wraps
 
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
-from django.shortcuts import render
+from django.http import HttpResponse
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
 from . import reports as report
+from .excel import workbook
 from .forms import ReportRangeForm
 
 
@@ -47,14 +49,19 @@ def home(request):
     return render(request, 'staff/home.html')
 
 
+def report_range(request):
+    """The form for the dates in the address, or the last 30 days."""
+    today = timezone.localdate()
+    return ReportRangeForm(request.GET or {
+        'start': today - timedelta(days=29), 'end': today})
+
+
 @staff_permission_required('staff.view_sales_dashboard')
 def reports(request):
     """The reports for a range of dates, the last 30 days unless others
     are chosen. The range is in the address, so a report can be kept or
     shared (4.28)."""
-    today = timezone.localdate()
-    form = ReportRangeForm(request.GET or {
-        'start': today - timedelta(days=29), 'end': today})
+    form = report_range(request)
     context = {'form': form, 'start': None, 'end': None}
     if form.is_valid():
         start, end = form.cleaned_data['start'], form.cleaned_data['end']
@@ -94,3 +101,21 @@ def reports(request):
             group: report.occupancy_by(occupancy, group)
             for group in ('film', 'day', 'all')})
     return render(request, 'staff/reports.html', context)
+
+
+@staff_permission_required('staff.view_sales_dashboard')
+def reports_excel(request):
+    """The reports for the same dates as one Excel workbook (4.28). A
+    range that isn't one goes back to the page, which says why."""
+    form = report_range(request)
+    if not form.is_valid():
+        return redirect(f"{reverse('staff:reports')}?"
+                        f"{request.GET.urlencode()}")
+    start, end = form.cleaned_data['start'], form.cleaned_data['end']
+    response = HttpResponse(
+        workbook(start, end),
+        content_type='application/vnd.openxmlformats-officedocument.'
+                     'spreadsheetml.sheet')
+    response['Content-Disposition'] = (
+        f'attachment; filename="regal-reports-{start}-to-{end}.xlsx"')
+    return response

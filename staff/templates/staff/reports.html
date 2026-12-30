@@ -13,7 +13,7 @@
     <button class="button" type="submit" data-variant="primary">Show the reports</button>
   </form>
   {% if start %}
-    <p>Showing {{ start|date:"j F Y" }} to {{ end|date:"j F Y" }}.</p>
+    <p>Showing {{ start|date:"j F Y" }} to {{ end|date:"j F Y" }}. <a href="{% url 'staff:reports_excel' %}?start={{ start|date:"Y-m-d" }}&amp;end={{ end|date:"Y-m-d" }}">Download as Excel</a>, a sheet for each report.</p>
     <section class="flow" aria-labelledby="takings">
       <h2 id="takings">Takings</h2>
       <p>By the day each booking was paid, including bookings cancelled or refunded since. Refunds are counted on their own dates.</p>

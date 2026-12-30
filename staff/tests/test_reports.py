@@ -1,5 +1,7 @@
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from html import unescape
+from io import BytesIO
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -8,6 +10,7 @@ from django.db.models import Sum
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from openpyxl import load_workbook
 
 from accounts.models import get_system_user
 from bookings.models import Booking, Refund, SeatBooking
@@ -96,9 +99,8 @@ def paid(screening, when, card, voucher=0, status=Booking.Status.PAID):
         paid_at=timezone.make_aware(datetime(*when)))
 
 
-class TakingsTests(ReportsTestCase):
-    """Takings by the day, week and month they were paid, from what each
-    booking stored when it was paid (journey 17, "Live revenue")."""
+class PaymentsInDecember(ReportsTestCase):
+    """Four bookings paid in December, one before it and one unpaid."""
 
     def setUp(self):
         super().setUp()
@@ -112,6 +114,11 @@ class TakingsTests(ReportsTestCase):
         paid(screening, (2026, 12, 8, 9, 0), None, voucher=1200)
         paid(screening, (2026, 11, 30, 23, 59), 5000)  # Before the range.
         Booking.objects.create(screening=screening)  # Never paid.
+
+
+class TakingsTests(PaymentsInDecember):
+    """Takings by the day, week and month they were paid, from what each
+    booking stored when it was paid (journey 17, "Live revenue")."""
 
     def test_each_day_with_takings_has_a_row(self):
         rows = takings(date(2026, 12, 1), date(2026, 12, 31), 'day')
@@ -644,3 +651,62 @@ class PaymentCostTests(ReportsTestCase):
                      '1 card payment still waiting'):
             with self.subTest(text):
                 self.assertIn(text, page)
+
+
+class ExcelTests(PaymentsInDecember):
+    """The reports as one Excel workbook for the same range, a sheet per
+    report holding the same rows as the page (4.28, journey 17, "Excel
+    export"). Built on the takings tests' payments."""
+
+    def download(self, **params):
+        return self.client.get(reverse('staff:reports_excel'), params)
+
+    def sheet_rows(self, response, title):
+        book = load_workbook(BytesIO(response.content))
+        return [list(row) for row in book[title].iter_rows(values_only=True)]
+
+    def test_front_of_house_cant_download_the_reports(self):
+        self.join('FrontOfHouse')
+        self.assertEqual(self.download().status_code, 403)
+
+    def test_the_workbook_is_named_for_its_range(self):
+        self.join('Manager')
+        response = self.download(start='2026-12-01', end='2026-12-31')
+        self.assertEqual(
+            response['Content-Type'], 'application/vnd.openxmlformats-'
+            'officedocument.spreadsheetml.sheet')
+        self.assertEqual(
+            response['Content-Disposition'], 'attachment; filename='
+            '"regal-reports-2026-12-01-to-2026-12-31.xlsx"')
+
+    def test_the_takings_sheet_holds_the_pages_rows(self):
+        self.join('Manager')
+        rows = self.sheet_rows(
+            self.download(start='2026-12-01', end='2026-12-31'), 'Takings')
+        self.assertEqual(rows[:5], [
+            ['By day', None, None, None, None],
+            ['Day', 'Bookings', 'Card', 'Voucher', 'Total'],
+            [datetime(2026, 12, 1), 2, Decimal('24.5'), Decimal('6.5'),
+             Decimal('31')],
+            [datetime(2026, 12, 2), 1, Decimal('10'), Decimal('0'),
+             Decimal('10')],
+            [datetime(2026, 12, 8), 1, Decimal('0'), Decimal('12'),
+             Decimal('12')],
+        ])
+        self.assertIn(['Total', 4, Decimal('34.5'), Decimal('18.5'),
+                       Decimal('53')], rows)
+        self.assertIn(['By week', None, None, None, None], rows)
+        self.assertIn(['By month', None, None, None, None], rows)
+
+    def test_a_bad_range_goes_back_to_the_page(self):
+        self.join('Manager')
+        response = self.download(start='2026-12-31', end='2026-12-01')
+        self.assertRedirects(
+            response, reverse('staff:reports')
+            + '?start=2026-12-31&end=2026-12-01')
+
+    def test_the_page_links_to_the_download(self):
+        self.join('Manager')
+        self.assertContains(
+            self.page(start='2026-12-01', end='2026-12-31'),
+            'href="/staff/reports/excel/?start=2026-12-01&amp;end=2026-12-31"')
