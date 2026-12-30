@@ -834,3 +834,47 @@ class ExcelMoneyTests(ReportsTestCase):
         self.assertIn(['Card online', 15.5, 0.48,
                        0.031], rows)
         self.assertIn(['Payments waiting for a fee', 1, None, None], rows)
+
+
+class ExcelScreeningTests(ScreeningsInRange):
+    """The Attendance and Occupancy sheets hold the same rows as their
+    sections of the page (4.28). Each showing has four seats."""
+
+    def setUp(self):
+        super().setUp()
+        self.join('Manager')
+        response = self.client.get(reverse('staff:reports_excel'),
+                                   {'start': '2026-12-01',
+                                    'end': '2026-12-31'})
+        self.book = load_workbook(BytesIO(response.content))
+
+    def rows(self, title):
+        return [list(row) for row in
+                self.book[title].iter_rows(values_only=True)]
+
+    def test_the_attendance_sheet(self):
+        rows = self.rows('Attendance')
+        self.assertEqual(rows[:6], [
+            ['By screening'] + [None] * 4,
+            ['Film', 'Starts', 'Sold', 'Checked in', 'No-shows'],
+            ['Nosferatu', datetime(2026, 12, 5, 19, 0), 3, 2, 0.33],
+            ['Metropolis', datetime(2026, 12, 5, 22, 0), 1, 1, 0],
+            ['Nosferatu', datetime(2026, 12, 6, 19, 0), 0, 0, 'None sold'],
+            ['Total', None, 4, 3, 0.25],
+        ])
+        self.assertIn(['Metropolis', 1, 1, 0, None], rows)
+        self.assertIn([datetime(2026, 12, 6), 0, 0, 'None sold', None],
+                      rows)
+
+    def test_the_occupancy_sheet(self):
+        rows = self.rows('Occupancy')
+        self.assertEqual(rows[:6], [
+            ['By screening'] + [None] * 4,
+            ['Film', 'Starts', 'Sold', 'Seats', 'Full'],
+            ['Nosferatu', datetime(2026, 12, 5, 19, 0), 3, 4, 0.75],
+            ['Metropolis', datetime(2026, 12, 5, 22, 0), 1, 4, 0.25],
+            ['Nosferatu', datetime(2026, 12, 6, 19, 0), 0, 4, 0],
+            ['Total', None, 4, 12, 0.33],
+        ])
+        self.assertIn(['Nosferatu', 3, 8, 0.38, None], rows)
+        self.assertIn([datetime(2026, 12, 5), 4, 8, 0.5, None], rows)

@@ -6,6 +6,7 @@ from decimal import Decimal
 from io import BytesIO
 
 from openpyxl import Workbook
+from django.utils import timezone
 from openpyxl.styles import Font
 
 from . import reports as report
@@ -13,13 +14,15 @@ from . import reports as report
 MONEY = '£#,##0.00'
 DATE = 'd mmm yyyy'
 PERCENT = '0.0%'
+DATE_TIME = 'd mmm yyyy hh:mm'
 
 
 def pounds(pence):
     return Decimal(pence) / 100
 
 
-def add_table(sheet, title, headings, rows, money=(), percent=()):
+def add_table(sheet, title, headings, rows, money=(), percent=(),
+              times=()):
     """A titled table on a sheet, below anything already there, with
     its money columns (counted from 0) shown as pounds and its percent
     columns as percentages."""
@@ -37,6 +40,8 @@ def add_table(sheet, title, headings, rows, money=(), percent=()):
                 cell.number_format = MONEY
             elif index in percent:
                 cell.number_format = PERCENT
+            elif index in times:
+                cell.number_format = DATE_TIME
             elif index == 0 and not isinstance(cell.value, str):
                 cell.number_format = DATE
 
@@ -161,13 +166,58 @@ def payment_cost_sheet(book, start, end):
               [['Payments waiting for a fee', figures['waiting']]])
 
 
+def share(percent, none):
+    """A whole percent as a fraction for a percent cell, or the words
+    the page shows when there's nothing to compare."""
+    return none if percent is None else percent / 100
+
+
+def screening_sheet(book, title, rows, grouped, columns, none):
+    """A sheet of per-screening rows with their total, then by film and
+    by day, for attendance or occupancy. columns pairs each count and
+    the share's key with its heading on the page."""
+    sheet = book.create_sheet(title)
+    keys = [key for key, _ in columns]
+    headings = [heading for _, heading in columns]
+
+    def counts(row):
+        return [row[keys[0]], row[keys[1]], share(row[keys[2]], none)]
+
+    lines = [[row['screening'].film.title,
+              timezone.localtime(row['screening'].date_time).replace(
+                  tzinfo=None)] + counts(row) for row in rows]
+    lines += [['Total', None] + counts(row) for row in grouped['all']]
+    add_table(sheet, 'By screening', ['Film', 'Starts'] + headings, lines,
+              percent=(4,), times=(1,))
+    for group_title, label, group in (('By film', 'Film', 'film'),
+                                      ('By day', 'Day', 'day')):
+        add_table(sheet, group_title, [label] + headings,
+                  [[row['label']] + counts(row) for row in grouped[group]],
+                  percent=(3,))
+
+
+def screening_sheets(book, start, end):
+    attendance = report.attendance(start, end)
+    screening_sheet(book, 'Attendance', attendance, {
+        group: report.attendance_by(attendance, group)
+        for group in ('film', 'day', 'all')},
+        (('sold', 'Sold'), ('checked_in', 'Checked in'),
+         ('no_show_percent', 'No-shows')), 'None sold')
+    occupancy = report.occupancy(attendance)
+    screening_sheet(book, 'Occupancy', occupancy, {
+        group: report.occupancy_by(occupancy, group)
+        for group in ('film', 'day', 'all')},
+        (('sold', 'Sold'), ('bookable', 'Seats'), ('percent', 'Full')),
+        'No seats on sale')
+
+
 def workbook(start, end):
     """The workbook for a range of dates, as the bytes of an .xlsx file."""
     book = Workbook()
     book.remove(book.active)
     for sheet in (takings_sheet, tickets_sheet, food_sheet,
                   discounts_sheet, reconciliation_sheet,
-                  payment_cost_sheet):
+                  payment_cost_sheet, screening_sheets):
         sheet(book, start, end)
     out = BytesIO()
     book.save(out)
