@@ -19,6 +19,7 @@ from concessions.services import (
     set_food_order,
 )
 from membership.services import can_book, friends_open_at, priority_hours
+from membership.promos import PromoRefused, find_promo
 from membership.vouchers import VoucherRefused, find_voucher
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
@@ -43,6 +44,7 @@ from .services import (
     cancel_pending_booking,
     cancellation_state,
     drop_unusable_voucher,
+    promo_discount,
     request_cancellation,
     seat_plan,
     start_booking,
@@ -343,6 +345,7 @@ def render_checkout(request, booking, **extra):
         'food_on_sale': menu(booking).exists(),
         'held_until': min(expiries) if expiries else None,
         'total_pence': total,
+        'promo_pence': promo_discount(booking, holds),
         'voucher_pence': voucher_pence,
         'to_pay_pence': total - voucher_pence,
         'voucher_left_pence': (booking.voucher_used.remaining_value_pence
@@ -374,6 +377,27 @@ def booking_voucher(request, reference):
                                    voucher_code=code)
     booking.voucher_applied_pence = 0
     booking.save(update_fields=['voucher_used', 'voucher_applied_pence'])
+    return redirect('bookings:booking_checkout', reference=reference)
+
+
+@require_POST
+@rate_limit('promo-code', limit=10, window=10 * 60)
+def booking_promo(request, reference):
+    """Enter a promo code on the order check, or take it off (journey
+    5). It's kept on the pending booking, and each ticket takes the
+    lower of its member and promo prices (4.10)."""
+    booking = owned_pending_booking(request, reference)
+    if request.POST.get('remove'):
+        booking.promo_code = None
+    else:
+        code = request.POST.get('code', '')
+        try:
+            booking.promo_code = find_promo(code, booking)
+        except PromoRefused as refused:
+            return render_checkout(request, apply_membership(booking),
+                                   promo_error=str(refused),
+                                   promo_code=code)
+    booking.save(update_fields=['promo_code'])
     return redirect('bookings:booking_checkout', reference=reference)
 
 

@@ -1,15 +1,19 @@
 from datetime import timedelta
+from html import unescape
 
 from django.contrib.auth import get_user_model
+from django.core.cache import caches
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking, SeatHold
 from bookings.services import apply_membership, basket_lines, promo_discount
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
+from bookings.tests.test_views import text_of
 from membership.models import MembershipTier, PromoCode
 from membership.promos import PromoRefused, find_promo
 from screenings.models import Film, Screening, TicketType
@@ -329,3 +333,74 @@ class PromoPricingTests(TestCase):
     def test_a_free_ticket_stays_free(self):
         self.member(0, free_tickets=1)
         self.assertEqual(self.with_code(amount=25), ([675, 0], 225))
+
+
+class PromoEntryTests(TestCase):
+    """A customer enters a promo code on the order check, it's kept on
+    the pending booking, and the tickets show their promo prices
+    (journey 5, "Promo code" and "Promo refused")."""
+
+    def setUp(self):
+        caches['ratelimit'].clear()
+        page = test_views.TicketTypesTests('setUp')
+        page.client = self.client
+        page.setUp()
+        page.submit()  # An Adult at 900p and a Child at 650p.
+        self.booking = Booking.objects.get()
+        self.checkout = reverse('bookings:booking_checkout',
+                                args=[self.booking.reference])
+        self.url = reverse('bookings:booking_promo',
+                           args=[self.booking.reference])
+        self.promo = PromoCode.objects.create(code='SPRING', amount=25)
+
+    def words(self, response):
+        return unescape(text_of(response.content.decode()))
+
+    def test_the_order_check_asks_for_a_promo_code(self):
+        response = self.client.get(self.checkout)
+        self.assertContains(response, f'action="{self.url}"')
+        self.assertContains(response, '<label class="label" for="promo">'
+                                      'Promo code</label>', html=True)
+
+    def test_a_good_code_is_kept_and_the_tickets_cost_less(self):
+        response = self.client.post(self.url, {'code': 'spring'},
+                                    follow=True)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.promo_code, self.promo)
+        words = self.words(response)
+        self.assertIn('Promo code SPRING £3.88 off tickets', words)
+        self.assertIn('£6.75', words)
+        self.assertIn('£4.87', words)
+        self.assertIn('Total £11.62', words)
+        self.assertContains(response, 'Remove promo code')
+
+    def test_a_refused_code_says_why_and_keeps_what_was_typed(self):
+        response = self.client.post(self.url, {'code': 'nope'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("There's no promo code like that.",
+                      self.words(response))
+        self.assertContains(response, 'aria-describedby="promo-error"')
+        self.assertContains(response, 'value="nope"')
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.promo_code)
+
+    def test_a_code_can_be_taken_off(self):
+        self.client.post(self.url, {'code': 'SPRING'})
+        response = self.client.post(self.url, {'remove': 'yes'},
+                                    follow=True)
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.promo_code)
+        self.assertIn('Total £15.50', self.words(response))
+
+    def test_someone_elses_booking_is_not_found(self):
+        self.client.logout()
+        self.client.cookies.clear()
+        response = self.client.post(self.url, {'code': 'SPRING'})
+        self.assertEqual(response.status_code, 404)
+
+    def test_entering_codes_allows_ten_tries_in_ten_minutes(self):
+        """Architecture 4.29: a code can't be guessed by trying many."""
+        codes = [self.client.post(self.url, {'code': 'NOPE'}).status_code
+                 for _ in range(11)]
+        self.assertNotIn(429, codes[:10])
+        self.assertEqual(codes[10], 429)
