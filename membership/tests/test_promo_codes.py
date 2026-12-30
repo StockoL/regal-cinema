@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from bookings.models import Booking, SeatHold
 from bookings.tests.test_holds import make_screening
-from membership.models import PromoCode
+from membership.models import MembershipTier, PromoCode
 from membership.promos import PromoRefused, find_promo
 from screenings.models import Film, Screening, TicketType
 
@@ -218,3 +218,28 @@ class FindPromoTests(TestCase):
         )
         self.assertEqual(find_promo('WEEKEND', self.booking).code,
                          'WEEKEND')
+
+    def test_a_members_code_is_kept_for_members(self):
+        PromoCode.objects.create(code='FRIENDS', amount=20,
+                                 members_only=True)
+        reason = 'That code is for members. Log in or join to use it.'
+        self.assert_refused('FRIENDS', reason)
+        profile = self.customer.profile
+        profile.membership_tier = MembershipTier.objects.create(
+            name='Friend', annual_fee_pence=3000)
+        profile.membership_expires_at = timezone.now() - timedelta(days=1)
+        profile.save()
+        with self.subTest('lapsed'):
+            self.assert_refused('FRIENDS', reason)
+        profile.membership_expires_at = timezone.now() + timedelta(days=30)
+        profile.save()
+        with self.subTest('current'):
+            self.assertEqual(find_promo('FRIENDS', self.booking).code,
+                             'FRIENDS')
+
+    def test_a_visitor_cant_use_a_members_code(self):
+        PromoCode.objects.create(code='FRIENDS', amount=20,
+                                 members_only=True)
+        self.booking.user = None
+        self.assert_refused(
+            'FRIENDS', 'That code is for members. Log in or join to use it.')

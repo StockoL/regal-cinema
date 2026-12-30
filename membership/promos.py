@@ -62,6 +62,10 @@ def find_promo(code, booking):
         days = in_words([PromoCode.Weekday(day).label
                          for day in sorted(promo.weekdays)])
         raise PromoRefused(f'That code is only for {days} showings.')
+    if promo.members_only and not (
+            booking.user and booking.user.profile.current_tier()):
+        raise PromoRefused(
+            'That code is for members. Log in or join to use it.')
     used = uses(promo, booking)
     if promo.max_uses is not None and used.count() >= promo.max_uses:
         raise PromoRefused('That code has been used up.')
