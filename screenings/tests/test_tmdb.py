@@ -4,7 +4,7 @@ import requests
 from django.test import SimpleTestCase, override_settings
 
 from screenings.tmdb.base import (
-    SearchResult, TmdbNotConfigured, TmdbUnavailable,
+    FilmDetail, SearchResult, TmdbNotConfigured, TmdbUnavailable, Video,
 )
 from screenings.tmdb.client import TmdbClient
 
@@ -99,3 +99,82 @@ class TmdbClientTests(SimpleTestCase):
             with self.subTest(name):
                 with self.assertRaises(TmdbUnavailable):
                     self.search(reply)
+
+
+NOSFERATU = {
+    'id': 426063, 'title': 'Nosferatu', 'release_date': '2024-12-25',
+    'overview': 'A gothic tale of obsession.', 'runtime': 132,
+    'poster_path': '/a.jpg',
+    'videos': {'results': [
+        {'key': 'abc', 'name': 'Official Trailer', 'site': 'YouTube',
+         'type': 'Trailer', 'official': True, 'iso_639_1': 'en'},
+        {'key': 'def', 'name': 'A clip', 'site': 'Vimeo', 'type': 'Clip',
+         'official': False, 'iso_639_1': 'de'},
+        {'name': 'No key'},
+    ]},
+    'release_dates': {'results': [
+        {'iso_3166_1': 'US', 'release_dates': [{'certification': 'R'}]},
+        {'iso_3166_1': 'GB', 'release_dates': [
+            {'certification': '15', 'type': 3},
+            {'certification': '', 'type': 4},
+            {'certification': '15', 'type': 5},
+        ]},
+    ]},
+}
+
+
+@override_settings(TMDB_API_TOKEN='a-read-token')
+class TmdbFilmTests(SimpleTestCase):
+    """A film's detail, videos and UK certificates in one request
+    (architecture 4.15 step 2, journey 13 "Review")."""
+
+    def film(self, data):
+        with mock.patch('screenings.tmdb.client.requests.get',
+                        return_value=answer(data)) as get:
+            detail = TmdbClient().film(426063)
+        return detail, get
+
+    def test_one_request_brings_the_videos_and_release_dates(self):
+        _, get = self.film(NOSFERATU)
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(get.call_args.args[0],
+                         'https://api.themoviedb.org/3/movie/426063')
+        self.assertEqual(get.call_args.kwargs['params']['append_to_response'],
+                         'videos,release_dates')
+
+    def test_the_detail_is_read_from_the_answer(self):
+        detail, _ = self.film(NOSFERATU)
+        self.assertEqual(detail, FilmDetail(
+            tmdb_id=426063, title='Nosferatu', year=2024,
+            synopsis='A gothic tale of obsession.', runtime=132,
+            poster_path='/a.jpg',
+            videos=(
+                Video('abc', 'Official Trailer', 'YouTube', 'Trailer', True,
+                      'en'),
+                Video('def', 'A clip', 'Vimeo', 'Clip', False, 'de'),
+            ),
+            certificates=('15',)))
+
+    def test_every_uk_certificate_is_kept_so_a_conflict_shows(self):
+        data = dict(NOSFERATU, release_dates={'results': [
+            {'iso_3166_1': 'GB', 'release_dates': [
+                {'certification': '12A'}, {'certification': '15'},
+                {'certification': '12A'},
+            ]},
+        ]})
+        detail, _ = self.film(data)
+        self.assertEqual(detail.certificates, ('12A', '15'))
+
+    def test_an_incomplete_answer_leaves_gaps_for_staff(self):
+        """Missing pieces come back empty, so the review screen asks
+        for them instead of guessing (4.15)."""
+        detail, _ = self.film({'id': 426063, 'title': 'Nosferatu',
+                               'runtime': 0, 'videos': None})
+        self.assertEqual(
+            (detail.year, detail.synopsis, detail.runtime,
+             detail.poster_path, detail.videos, detail.certificates),
+            (None, '', None, '', (), ()))
+
+    def test_an_answer_without_a_title_cant_be_used(self):
+        with self.assertRaises(TmdbUnavailable):
+            self.film({'id': 426063, 'runtime': 132})
