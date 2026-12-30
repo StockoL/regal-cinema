@@ -5,6 +5,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from bookings.models import Booking, SeatHold
+from bookings.pricing import apply_discount
 
 from .models import PromoCode
 
@@ -79,3 +80,20 @@ def find_promo(code, booking):
             >= promo.max_uses_per_user):
         raise PromoRefused("You've already used this code.")
     return promo
+
+
+def promo_prices(promo, list_prices):
+    """Each ticket type's price with the code, from {ticket type id:
+    list price}, for the types it covers. A percentage is rounded half
+    up, and a fixed amount comes off each ticket, never below zero
+    (4.10)."""
+    covered = set(promo.ticket_types.values_list('pk', flat=True))
+    prices = {}
+    for type_id, price in list_prices.items():
+        if covered and type_id not in covered:
+            continue
+        if promo.kind == PromoCode.Kind.PERCENT:
+            prices[type_id] = apply_discount(price, promo.amount)
+        else:
+            prices[type_id] = max(price - promo.amount, 0)
+    return prices

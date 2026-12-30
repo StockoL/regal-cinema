@@ -8,6 +8,7 @@ from django.utils import timezone
 from accounts.models import Profile, get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
+from membership.promos import promo_prices
 from membership.vouchers import VoucherRefused, find_voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
@@ -714,11 +715,14 @@ def ticket_prices(booking):
             for price in booking.screening.prices.all()}
 
 
-def seat_prices(booking, holds):
-    """What each held seat costs, in the holds' order: its price after
-    the booking's ticket discount, except that a free ticket from the
-    allowance goes on the cheapest one that isn't a companion's (4.4).
-    A companion ticket is free already, so it would waste it."""
+def seat_pricing(booking, holds):
+    """What each held seat costs, in the holds' order, and what the
+    promo code took off it. A ticket starts at its price after the
+    booking's ticket discount, except that a free ticket from the
+    allowance goes on the cheapest one that isn't a companion's (4.4),
+    since a companion ticket is free already. Then it takes its promo
+    price instead if that's lower, so a code and membership never stack
+    (4.10 step 2)."""
     prices = ticket_prices(booking)
     charged = [prices[hold.ticket_type_id] for hold in holds]
     if booking.free_ticket_used:
@@ -726,7 +730,29 @@ def seat_prices(booking, holds):
                     if not hold.ticket_type.is_companion and charged[n]]
         if eligible:
             charged[min(eligible, key=lambda n: charged[n])] = 0
-    return charged
+    taken = [0] * len(holds)
+    if booking.promo_code_id:
+        listed = {price.ticket_type_id: price.price_pence
+                  for price in booking.screening.prices.all()}
+        promo = promo_prices(booking.promo_code, listed)
+        for n, hold in enumerate(holds):
+            price = promo.get(hold.ticket_type_id)
+            if price is not None and price < charged[n]:
+                charged[n] = price
+                taken[n] = listed[hold.ticket_type_id] - price
+    return list(zip(charged, taken))
+
+
+def seat_prices(booking, holds):
+    """What each held seat costs, in the holds' order."""
+    return [charged for charged, _ in seat_pricing(booking, holds)]
+
+
+def promo_discount(booking, holds):
+    """What the promo code takes off the held seats, in pence: on each
+    ticket where it beat the member price, its list price less its
+    promo price (4.2)."""
+    return sum(taken for _, taken in seat_pricing(booking, holds))
 
 
 def basket_lines(booking, holds):

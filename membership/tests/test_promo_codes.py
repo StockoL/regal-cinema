@@ -7,6 +7,8 @@ from django.test import TestCase
 from django.utils import timezone
 
 from bookings.models import Booking, SeatHold
+from bookings.services import apply_membership, basket_lines, promo_discount
+from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
 from membership.models import MembershipTier, PromoCode
 from membership.promos import PromoRefused, find_promo
@@ -259,3 +261,71 @@ class FindPromoTests(TestCase):
             'STUDY', "That code doesn't apply to any of these tickets.")
         students.ticket_types.add(TicketType.objects.get(name='Adult'))
         self.assertEqual(find_promo('STUDY', self.booking), students)
+
+
+class PromoPricingTests(TestCase):
+    """Each ticket gets the lower of its member price and its promo
+    price, worked out per ticket, so a code and membership never stack
+    (journey 5, "Promo code"; architecture 4.10 step 2)."""
+
+    def setUp(self):
+        page = test_views.TicketTypesTests('setUp')
+        page.client = self.client
+        page.setUp()
+        page.submit()  # An Adult at 900p and a Child at 650p.
+        self.booking = Booking.objects.get()
+        self.booking.user = get_user_model().objects.create_user(
+            'jo@example.com', 'a-long-pw-1')
+        self.booking.save()
+
+    def with_code(self, **fields):
+        fields.setdefault('code', 'SPRING')
+        types = fields.pop('ticket_types', [])
+        promo = PromoCode.objects.create(**fields)
+        promo.ticket_types.set(TicketType.objects.filter(name__in=types))
+        self.booking.promo_code = promo
+        self.booking.save()
+        holds = list(self.booking.holds.select_related('ticket_type')
+                     .order_by('ticket_type__name'))
+        return ([price for _, price in basket_lines(self.booking, holds)],
+                promo_discount(self.booking, holds))
+
+    def member(self, percent, free_tickets=0):
+        profile = self.booking.user.profile
+        profile.membership_tier = MembershipTier.objects.create(
+            name='Friend', annual_fee_pence=3000,
+            ticket_discount_percent=percent,
+            free_tickets_per_year=free_tickets)
+        profile.membership_expires_at = timezone.now() + timedelta(days=99)
+        profile.save()
+        apply_membership(self.booking)
+
+    def test_a_percentage_comes_off_each_ticket_rounded_half_up(self):
+        """25% of the 650p Child is 162.5p, which rounds up to 163p."""
+        self.assertEqual(self.with_code(amount=25), ([675, 487], 388))
+
+    def test_a_fixed_amount_comes_off_each_ticket_but_never_below_zero(self):
+        self.assertEqual(
+            self.with_code(kind=PromoCode.Kind.FIXED, amount=700),
+            ([200, 0], 1350))
+
+    def test_a_code_for_some_types_leaves_the_others_alone(self):
+        self.assertEqual(self.with_code(amount=25, ticket_types=['Child']),
+                         ([900, 487], 163))
+
+    def test_each_ticket_takes_whichever_price_is_lower(self):
+        """At 10% off, the member Adult is 810p and the Child 585p. 80p
+        off makes them 820p and 570p, so the Adult stays at the member
+        price and only the Child takes the code."""
+        self.member(10)
+        self.assertEqual(
+            self.with_code(kind=PromoCode.Kind.FIXED, amount=80),
+            ([810, 570], 80))
+
+    def test_a_code_worth_less_than_membership_takes_nothing_off(self):
+        self.member(10)
+        self.assertEqual(self.with_code(amount=5), ([810, 585], 0))
+
+    def test_a_free_ticket_stays_free(self):
+        self.member(0, free_tickets=1)
+        self.assertEqual(self.with_code(amount=25), ([675, 0], 225))
