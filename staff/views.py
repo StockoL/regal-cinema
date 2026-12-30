@@ -67,4 +67,8 @@ def reports(request):
             takings_total=report.totals(daily, 'bookings', 'card',
                                         'voucher', 'total'),
         )
+        tickets, infants = report.ticket_mix(start, end)
+        context.update(tickets=tickets, infants=infants,
+                       tickets_total=report.totals(tickets, 'tickets',
+                                                   'value'))
     return render(request, 'staff/reports.html', context)

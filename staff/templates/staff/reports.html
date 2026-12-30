@@ -1,5 +1,7 @@
 {% extends 'staff_base.html' %}
 
+{% load screenings_extras %}
+
 {% block title %}Reports{% endblock %}
 
 {% block content %}
@@ -21,6 +23,26 @@
         {% include 'staff/_takings.html' with id='takings-month' caption='By month' heading='Month' rows=takings.month label_format='F Y' total=takings_total %}
       {% else %}
         <p>Nothing was paid for on these dates.</p>
+      {% endif %}
+    </section>
+    <section class="flow" aria-labelledby="ticket-mix">
+      <h2 id="ticket-mix">Tickets by type</h2>
+      <p>Tickets on bookings paid on these dates, leaving out seats let go since, at the price each was sold for.</p>
+      {% if tickets or infants %}
+        <div class="table-wrapper" role="region" aria-labelledby="ticket-mix" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Ticket</th><th scope="col">Sold</th><th scope="col">Value</th></tr></thead>
+          <tbody>
+            {% for row in tickets %}
+              <tr><th scope="row">{{ row.ticket_type__name }}</th><td>{{ row.tickets }}</td><td>{{ row.value|pounds }}</td></tr>
+            {% endfor %}
+            {% if infants %}<tr><th scope="row">Under 2, on a lap</th><td>{{ infants }}</td><td>{{ 0|pounds }}</td></tr>{% endif %}
+          </tbody>
+          <tfoot><tr><th scope="row">Total with seats</th><td>{{ tickets_total.tickets }}</td><td>{{ tickets_total.value|pounds }}</td></tr></tfoot>
+        </table>
+        </div>
+      {% else %}
+        <p>No tickets were sold on these dates.</p>
       {% endif %}
     </section>
   {% endif %}

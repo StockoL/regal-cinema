@@ -8,7 +8,7 @@ from django.db.models import Count, DateField, Sum
 from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
-from bookings.models import Booking
+from bookings.models import Booking, SeatBooking
 
 
 def day_bounds(start, end):
@@ -41,6 +41,28 @@ def takings(start, end, period):
         .order_by('period')
     )
     return [{**row, 'total': row['card'] + row['voucher']} for row in rows]
+
+
+# A booking still sold: paid, or paid and waiting on a cancellation
+# request. Cancelled and refunded ones have let their seats go.
+SOLD = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]
+
+
+def ticket_mix(start, end):
+    """Tickets still sold on bookings paid on these dates, by type, most
+    sold first, with what they were sold for, and the infants on a lap
+    on those bookings (journey 17, "Ticket mix")."""
+    first, after = day_bounds(start, end)
+    rows = (
+        SeatBooking.objects.live()
+        .filter(booking__paid_at__gte=first, booking__paid_at__lt=after)
+        .values('ticket_type__name')
+        .annotate(tickets=Count('pk'), value=Sum('price_pence'))
+        .order_by('-tickets', 'ticket_type__name')
+    )
+    infants = (paid_between(start, end).filter(status__in=SOLD)
+               .aggregate(infants=Coalesce(Sum('infant_count'), 0)))
+    return list(rows), infants['infants']
 
 
 def totals(rows, *keys):

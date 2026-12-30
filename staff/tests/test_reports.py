@@ -7,10 +7,11 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import Booking
+from bookings.models import Booking, SeatBooking
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
-from staff.reports import takings
+from screenings.models import Seat, TicketType
+from staff.reports import ticket_mix, takings
 
 
 class ReportsTestCase(TestCase):
@@ -126,5 +127,58 @@ class TakingsTests(ReportsTestCase):
         for text in ('Takings', 'Tue 1 Dec 2026', 'Week of 7 Dec 2026',
                      'December 2026', '£31.00', '£53.00', '£34.50',
                      '£18.50'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+class TicketMixTests(ReportsTestCase):
+    """Tickets sold by type on paid bookings, leaving out seats released
+    since, and infants on a lap (journey 17, "Ticket mix", "Paid
+    only")."""
+
+    def setUp(self):
+        super().setUp()
+        self.screening, self.seats = make_screening()
+        self.seats += [Seat.objects.create(
+            screen=self.seats[0].screen, layout=self.seats[0].layout,
+            area=Seat.Area.STALLS, number=n, row_index=1, column_index=n)
+            for n in (3, 4, 5)]
+        adult = TicketType.objects.get_or_create(name='Adult')[0]
+        child = TicketType.objects.get_or_create(name='Child')[0]
+        first = paid(self.screening, (2026, 12, 1, 10, 0), 2450)
+        first.infant_count = 1
+        first.save()
+        self.sell(first, self.seats[0], adult, 900)
+        self.sell(first, self.seats[1], child, 650)
+        self.sell(first, self.seats[2], child, 900)  # A dearer showing.
+        gone = paid(self.screening, (2026, 12, 2, 10, 0), 900,
+                    status=Booking.Status.REFUNDED)
+        gone.infant_count = 1
+        gone.save()
+        self.sell(gone, self.seats[3], adult, 900,
+                  released_at=timezone.now())
+        unpaid = Booking.objects.create(screening=self.screening)
+        self.sell(unpaid, self.seats[4], adult, 900)
+
+    def sell(self, booking, seat, kind, price, released_at=None):
+        SeatBooking.objects.create(
+            booking=booking, screening=self.screening, seat=seat,
+            ticket_type=kind, price_pence=price, vat_rate_percent=20,
+            released_at=released_at)
+
+    def test_each_type_sold_is_counted_with_its_value(self):
+        rows, infants = ticket_mix(date(2026, 12, 1), date(2026, 12, 31))
+        self.assertEqual(
+            [(row['ticket_type__name'], row['tickets'], row['value'])
+             for row in rows],
+            [('Child', 2, 1550), ('Adult', 1, 900)])
+        self.assertEqual(infants, 1)
+
+    def test_the_page_shows_the_mix(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-12-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Tickets by type', 'Child', '£15.50',
+                     'Under 2, on a lap'):
             with self.subTest(text):
                 self.assertIn(text, page)
