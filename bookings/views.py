@@ -19,6 +19,7 @@ from concessions.services import (
     set_food_order,
 )
 from membership.services import can_book, friends_open_at, priority_hours
+from membership.promos import PromoRefused, find_promo
 from membership.vouchers import VoucherRefused, find_voucher
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
@@ -34,6 +35,7 @@ from .services import (
     FoodChanged,
     HoldTimeUsedUp,
     HoldsExpired,
+    PromoChanged,
     SeatsUnavailable,
     VoucherChanged,
     amend_booking,
@@ -42,7 +44,9 @@ from .services import (
     basket_total,
     cancel_pending_booking,
     cancellation_state,
+    drop_unusable_promo,
     drop_unusable_voucher,
+    promo_discount,
     request_cancellation,
     seat_plan,
     start_booking,
@@ -323,9 +327,10 @@ def booking_checkout(request, reference):
     """Where a pending booking goes next. Payment comes with Stripe
     (4.13)."""
     booking = apply_membership(owned_pending_booking(request, reference))
-    # A voucher that stopped being usable since it was entered comes off
-    # now, with the reason, rather than showing as taking nothing.
+    # A voucher or promo code that stopped applying since it was entered
+    # comes off now, with the reason, rather than showing as if it did.
     return render_checkout(request, booking,
+                           promo_error=drop_unusable_promo(booking),
                            voucher_error=drop_unusable_voucher(booking))
 
 
@@ -343,6 +348,7 @@ def render_checkout(request, booking, **extra):
         'food_on_sale': menu(booking).exists(),
         'held_until': min(expiries) if expiries else None,
         'total_pence': total,
+        'promo_pence': promo_discount(booking, holds),
         'voucher_pence': voucher_pence,
         'to_pay_pence': total - voucher_pence,
         'voucher_left_pence': (booking.voucher_used.remaining_value_pence
@@ -378,6 +384,27 @@ def booking_voucher(request, reference):
 
 
 @require_POST
+@rate_limit('promo-code', limit=10, window=10 * 60)
+def booking_promo(request, reference):
+    """Enter a promo code on the order check, or take it off (journey
+    5). It's kept on the pending booking, and each ticket takes the
+    lower of its member and promo prices (4.10)."""
+    booking = owned_pending_booking(request, reference)
+    if request.POST.get('remove'):
+        booking.promo_code = None
+    else:
+        code = request.POST.get('code', '')
+        try:
+            booking.promo_code = find_promo(code, booking)
+        except PromoRefused as refused:
+            return render_checkout(request, apply_membership(booking),
+                                   promo_error=str(refused),
+                                   promo_code=code)
+    booking.save(update_fields=['promo_code'])
+    return redirect('bookings:booking_checkout', reference=reference)
+
+
+@require_POST
 def booking_pay(request, reference):
     """The customer chose Pay (4.13 step 3). Paying needs an account
     (4.16), so a visitor logs in first and comes back to the checkout
@@ -403,7 +430,7 @@ def booking_pay(request, reference):
         for reason in changed.reasons:
             messages.warning(request, reason)
         return redirect(checkout)
-    except VoucherChanged as changed:
+    except (VoucherChanged, PromoChanged) as changed:
         messages.warning(request, str(changed))
         return redirect(checkout)
     except PaymentUnavailable:
@@ -428,7 +455,8 @@ def booking_confirming(request, reference):
     booking = (
         Booking.objects.filter(owner_filter(request), reference=reference)
         .exclude(status=Booking.Status.CANCELLED)
-        .select_related('screening__film', 'screening__screen')
+        .select_related('screening__film', 'screening__screen',
+                        'promo_code')
         .distinct().first()
     )
     if booking is None:
@@ -456,7 +484,8 @@ def booking_list(request):
     section says where their membership stands (journey 8, "Lapsed")."""
     bookings = (
         request.user.bookings.exclude(status=Booking.Status.PENDING)
-        .select_related('screening__film', 'screening__screen')
+        .select_related('screening__film', 'screening__screen',
+                        'promo_code')
         .prefetch_related(Prefetch(
             'seats',
             queryset=SeatBooking.objects.select_related('seat',

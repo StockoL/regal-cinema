@@ -14,6 +14,7 @@
     {% for item in food %}<li>{{ item.quantity }} × {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</li>
     {% endfor %}
   </ul>{% endif %}
+  {% if booking.promo_code_id %}<p>Promo code {{ booking.promo_code.code }}: {{ booking.promo_discount_pence|pounds }} off tickets</p>{% endif %}
   {% if booking.voucher_applied_pence %}<p>Paid by voucher: {{ booking.voucher_applied_pence|pounds }}{% if booking.amount_charged_pence %}<br>
   Paid by card: {{ booking.amount_charged_pence|pounds }}{% endif %}<br>
   Total paid: {{ booking.total_paid_pence|pounds }}</p>{% elif booking.amount_charged_pence is not None %}<p>Paid: {{ booking.amount_charged_pence|pounds }}</p>{% endif %}

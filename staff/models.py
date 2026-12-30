@@ -27,6 +27,11 @@ class AuditLogEntry(models.Model):
         ACCOUNT_DEACTIVATED = 'account_deactivated', 'Account deactivated'
         ACCOUNT_REACTIVATED = 'account_reactivated', 'Account reactivated'
         STOCK_MOVED = 'stock_moved', 'Stock movement'
+        PROMO_CODE_ADDED = 'promo_code_added', 'Promo code added'
+        PROMO_CODE_CHANGED = 'promo_code_changed', 'Promo code changed'
+        PROMO_CODE_FREE = (
+            'promo_code_free', 'Free tickets from a promo code'
+        )
 
     # Staff accounts are deactivated, never deleted, so the log always
     # names a real person, or the system user (4.21).

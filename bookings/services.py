@@ -7,7 +7,13 @@ from django.utils import timezone
 
 from accounts.models import Profile, get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
-from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
+from membership.models import (
+    MEMBERSHIP_LENGTH,
+    MembershipPurchase,
+    PromoCode,
+    Voucher,
+)
+from membership.promos import PromoRefused, find_promo, promo_prices
 from membership.vouchers import VoucherRefused, find_voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
@@ -178,8 +184,22 @@ def confirm_booking(booking):
         booking.paid_at = timezone.now()
         booking.save(update_fields=['status', 'paid_at',
                                     'voucher_applied_pence'])
+        log_free_promo(booking)
         queue_booking_confirmation(booking)
     return booking
+
+
+def log_free_promo(booking):
+    """A code that takes 100% off is allowed, and each booking it makes
+    free is logged, so free tickets never go unseen (4.2)."""
+    promo = booking.promo_code
+    if promo and promo.kind == promo.Kind.PERCENT and promo.amount == 100:
+        log_action(
+            get_system_user(), AuditLogEntry.Action.PROMO_CODE_FREE,
+            f'{promo.code} took 100% off the tickets, '
+            f'{pounds(booking.promo_discount_pence)} in all.',
+            booking=booking,
+        )
 
 
 def take_voucher(booking):
@@ -714,11 +734,14 @@ def ticket_prices(booking):
             for price in booking.screening.prices.all()}
 
 
-def seat_prices(booking, holds):
-    """What each held seat costs, in the holds' order: its price after
-    the booking's ticket discount, except that a free ticket from the
-    allowance goes on the cheapest one that isn't a companion's (4.4).
-    A companion ticket is free already, so it would waste it."""
+def seat_pricing(booking, holds):
+    """What each held seat costs, in the holds' order, and what the
+    promo code took off it. A ticket starts at its price after the
+    booking's ticket discount, except that a free ticket from the
+    allowance goes on the cheapest one that isn't a companion's (4.4),
+    since a companion ticket is free already. Then it takes its promo
+    price instead if that's lower, so a code and membership never stack
+    (4.10 step 2)."""
     prices = ticket_prices(booking)
     charged = [prices[hold.ticket_type_id] for hold in holds]
     if booking.free_ticket_used:
@@ -726,7 +749,29 @@ def seat_prices(booking, holds):
                     if not hold.ticket_type.is_companion and charged[n]]
         if eligible:
             charged[min(eligible, key=lambda n: charged[n])] = 0
-    return charged
+    taken = [0] * len(holds)
+    if booking.promo_code_id:
+        listed = {price.ticket_type_id: price.price_pence
+                  for price in booking.screening.prices.all()}
+        promo = promo_prices(booking.promo_code, listed)
+        for n, hold in enumerate(holds):
+            price = promo.get(hold.ticket_type_id)
+            if price is not None and price < charged[n]:
+                charged[n] = price
+                taken[n] = listed[hold.ticket_type_id] - price
+    return list(zip(charged, taken))
+
+
+def seat_prices(booking, holds):
+    """What each held seat costs, in the holds' order."""
+    return [charged for charged, _ in seat_pricing(booking, holds)]
+
+
+def promo_discount(booking, holds):
+    """What the promo code takes off the held seats, in pence: on each
+    ticket where it beat the member price, its list price less its
+    promo price (4.2)."""
+    return sum(taken for _, taken in seat_pricing(booking, holds))
 
 
 def basket_lines(booking, holds):
@@ -796,6 +841,22 @@ def drop_unusable_voucher(booking):
     return None
 
 
+def drop_unusable_promo(booking):
+    """Take the booking's promo code off if it no longer applies, such
+    as when it has expired or the tickets have changed, and return why.
+    Returns None when there's no code or it still applies."""
+    if booking.promo_code_id is None:
+        return None
+    try:
+        find_promo(booking.promo_code.code, booking)
+    except PromoRefused as refused:
+        booking.promo_code = None
+        booking.promo_discount_pence = 0
+        booking.save(update_fields=['promo_code', 'promo_discount_pence'])
+        return str(refused)
+    return None
+
+
 class HoldsExpired(Exception):
     """Some of the booking's seats are no longer held, so the customer
     has to choose them again before paying."""
@@ -804,6 +865,11 @@ class HoldsExpired(Exception):
 class VoucherChanged(Exception):
     """The booking's voucher can't be spent any more, so it was taken
     off when Pay was pressed. Its message says why."""
+
+
+class PromoChanged(Exception):
+    """The booking's promo code no longer applies, so it was taken off
+    when Pay was pressed. Its message says why."""
 
 
 class FoodChanged(Exception):
@@ -829,7 +895,8 @@ def start_payment(booking, success_url, cancel_url):
     Pay twice gets the same session. Raises HoldsExpired, or
     FoodChanged when food has sold out or orders have closed since it
     was added, or VoucherChanged when the voucher has expired or been
-    used up since it was entered. Only what the voucher doesn't cover
+    used up since it was entered, or PromoChanged when the promo code
+    no longer applies. Only what the voucher doesn't cover
     is charged (4.10 step 4). When it covers everything, the booking is
     confirmed straight away without Stripe and None is returned (4.13
     step 2)."""
@@ -842,15 +909,25 @@ def start_payment(booking, success_url, cancel_url):
     reason = drop_unusable_voucher(booking)
     if reason:
         raise VoucherChanged(reason)
-    # The member is locked while the free ticket is decided and the
-    # seats priced, so two checkouts can't both take the last one (4.4).
+    # The member and the promo code are locked while the free ticket and
+    # the code's use are decided and the seats priced, so two checkouts
+    # can't both take the last of either (4.4, 4.13).
     with transaction.atomic():
         if booking.user_id:
             Profile.objects.select_for_update().get(user=booking.user_id)
-        apply_membership(booking)
-        for hold, price in basket_lines(booking, holds):
-            hold.price_pence = price
-        SeatHold.objects.bulk_update(holds, ['price_pence'])
+        if booking.promo_code_id:
+            PromoCode.objects.select_for_update().get(
+                pk=booking.promo_code_id)
+        reason = drop_unusable_promo(booking)
+        if not reason:
+            apply_membership(booking)
+            for hold, price in basket_lines(booking, holds):
+                hold.price_pence = price
+            SeatHold.objects.bulk_update(holds, ['price_pence'])
+            booking.promo_discount_pence = promo_discount(booking, holds)
+            booking.save(update_fields=['promo_discount_pence'])
+    if reason:
+        raise PromoChanged(reason)
     total = basket_total(booking, holds)
     # The voucher is locked while its share is reserved, so two
     # checkouts can't both count the same balance (4.13).

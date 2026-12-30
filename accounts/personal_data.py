@@ -17,7 +17,7 @@ def personal_data(account):
     bookings = (
         account.bookings.select_related('screening__film', 'screening__screen',
                                         'membership_tier_at_booking',
-                                        'voucher_used')
+                                        'voucher_used', 'promo_code')
         .prefetch_related(
             Prefetch('seats', queryset=SeatBooking.objects.select_related(
                 'seat', 'ticket_type',
@@ -84,6 +84,9 @@ def booking_data(booking):
         'voucher_code': (booking.voucher_used.code
                          if booking.voucher_used else None),
         'voucher_applied_pence': booking.voucher_applied_pence,
+        'promo_code': (booking.promo_code.code
+                       if booking.promo_code else None),
+        'promo_discount_pence': booking.promo_discount_pence,
         'seats': [
             {'seat': sold.seat.label, 'ticket_type': sold.ticket_type.name,
              'price_pence': sold.price_pence,

@@ -18,6 +18,25 @@
       <p>Booking reference <span class="nowrap">{{ booking.reference }}</span></p>
       {% include 'bookings/_booking_lines.html' %}
       {% if food_on_sale %}<p><a href="{% url 'bookings:booking_food' booking.reference %}">{% if food %}Change{% else %}Add{% endif %} food and drink</a></p>{% endif %}
+      {% if booking.promo_code %}
+        <form class="flow" method="post" action="{% url 'bookings:booking_promo' booking.reference %}">
+          {% csrf_token %}
+          <ul class="booking-lines" role="list">
+            <li><span>Promo code <span class="nowrap">{{ booking.promo_code.code }}</span></span> <span class="nowrap">{{ promo_pence|pounds }} off tickets</span></li>
+          </ul>
+          <button class="button" type="submit" name="remove" value="yes" data-variant="secondary">Remove promo code</button>
+        </form>
+      {% else %}
+        <form class="flow" method="post" action="{% url 'bookings:booking_promo' booking.reference %}">
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="promo">Promo code</label>
+            <input class="input" type="text" id="promo" name="code" value="{{ promo_code }}" autocomplete="off" autocapitalize="characters" spellcheck="false"{% if promo_error %} aria-invalid="true" aria-describedby="promo-error"{% endif %}>
+            {% if promo_error %}<p class="field__error" id="promo-error">{{ promo_error }}</p>{% endif %}
+          </div>
+          <button class="button" type="submit" data-variant="secondary">Use promo code</button>
+        </form>
+      {% endif %}
       {% if booking.voucher_used %}
         <ul class="booking-lines" role="list">
           <li><span>Total</span> <span>{{ total_pence|pounds }}</span></li>

@@ -6,6 +6,13 @@
   --control-border: var(--color-border-strong);
 }
 
+/* The library's fieldset clears its margin in the blocks layer, which
+   beats the flow composition, so a group of radios or checkboxes in a
+   form sat against the field above it. */
+.flow > * + .fieldset {
+  margin-block-start: var(--flow-space, 1em);
+}
+
 .button[data-variant="secondary"] {
   --button-border: var(--color-border-strong);
   --button-border-hover: var(--color-text-muted);

@@ -496,6 +496,41 @@ OK
 
 That's 1270 tests, all passing.
 
+### 30 December 2026: promo codes
+
+A promo code takes money off tickets, never food and drink (4.4, journey 5). A code can be a percentage or a fixed amount off each ticket, and can be limited by dates, uses in all and per customer, one film or one showing, some ticket types, some days of the week, or to members. Each limit has its own refusal in plain words, such as "That code has expired" or "That code is only for Monday and Tuesday showings", and the code is entered on the order check, just above the voucher.
+
+<img src="screenshots/promo-codes/checkout-refused-phone.png" alt="The order check on a phone for The Lighthouse Keeper, an Adult at £11.00 and a Child at £7.50, with oldcode typed in the Promo code field and the error That code has expired under it, and a total of £18.50" width="300"> <img src="screenshots/promo-codes/checkout-promo-phone.png" alt="The same order check with SPRING applied: the Adult now £8.25 and the Child £5.62, a line reading Promo code SPRING, £4.63 off tickets, a Remove promo code button, and a total of £13.87" width="300">
+
+Promo codes and membership don't stack (4.10). Each ticket is priced both ways, with the member's discount or free ticket and with the code, and gets whichever is lower, so a member with 10% off who enters a 5% code keeps the 10% and the code takes nothing. A discount is worked out per ticket and rounded half up, which is why 25% off a £7.50 Child ticket comes to £5.62. A fixed amount never takes a ticket below £0, and a code for Child tickets is only refused when there are no Child tickets in the basket.
+
+Counting uses was the part I got wrong first. My first version counted every pending booking with the code, so a customer who typed the last use of a code into the order check and then wandered off blocked everyone else until their hold ran out. Now entering a code reserves nothing. Pay reserves it, inside the same locked transaction that fixes the prices, so of two customers who both entered the last use, the first to press Pay gets it and the second is told the code has been used up and sees the full price before paying. A use counts from Pay for as long as the booking holds its seats, and stays counted once it's paid, and the count is always worked out from bookings, never kept as a number. The code is checked again each time the order check is shown and at Pay, so a code that stops applying comes off with its reason instead of quietly failing.
+
+The discount is stored on the booking at Pay, and the confirmation page, My bookings, the confirmation email and the data download all read that stored amount.
+
+<img src="screenshots/promo-codes/confirmed-phone.png" alt="A confirmed booking for Small Hours on a phone: two seats at £8.25 and £5.62, a line reading Promo code SPRING, £4.63 off tickets, and Total paid £13.87" width="300">
+
+Managers add, change and switch off codes on their own staff page. Each change goes through one function that saves the code and writes an audit entry with the reason, and codes aren't in the Django admin, so there's no way round the log. A code that takes 100% off is allowed, and each booking it makes free is logged against the booking under the system user. Front of House can't open the page and don't see the link.
+
+<img src="screenshots/promo-codes/staff-list-desktop.png" alt="The Promo codes staff page on a desktop: an Add a promo code button and a table of five codes with what each takes off, when it runs, what it's limited to, how often it's been used, its status and a Change link. OLDCODE, which ran to 30 Nov 2026, shows Ended, PREVIEW shows Switched off and SPRING shows 1 of 200 used">
+
+<img src="screenshots/promo-codes/add-errors-phone.png" alt="The Add a promo code form on a phone after a bad submission: under Code, There's already a code called SPRING, under Amount, Enter an amount of 1 or more, and under Why (kept in the audit log), Say why, so the log explains it later" width="300"> <img src="screenshots/promo-codes/staff-list-phone.png" alt="The Promo codes staff page on a phone, with the table scrolling sideways inside its own box" width="300">
+
+Two faults turned up in the browser. The staff list said "On" for a code past its end date, because it only read the on and off switch, while a customer typing that code was told it had expired. The status now says Ended, or when a code starts, using the same date checks as the code itself. The other was spacing: LooseLeaf's fieldset sets its margin to 0 in a layer that wins over the flow spacing, so the groups of radio buttons and checkboxes on the form sat right against the field above. One rule in the project's own stylesheet puts the gap back without editing the library. The food step's "How would you like it?" group gets the same gap.
+
+I checked the staff list at 390 and 1280 pixels, the form with its errors, the order check with a refused and an applied code, and the confirmation, all at 390 except the desktop list, in Chromium: no axe violations and no sideways scrolling of the page. On a phone the seven-column table scrolls inside its own box, like the Food and drink table. 4.4 and 4.29 describe what was built, and the [failure modes table](testing.md#failure-modes) has rows for two checkouts on the last use and a code that stops applying before Pay.
+
+Still not done, and not claimed: a code entered at the box office, which comes with in-venue booking. The suite, run in two halves:
+
+```text
+Ran 615 tests in 477.996s
+OK
+Ran 745 tests in 349.318s
+OK
+```
+
+That's 1360 tests, all passing, 70 of them in `membership/tests/test_promo_codes.py`.
+
 ### To be completed during development
 
 </details>
