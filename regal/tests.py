@@ -57,9 +57,12 @@ class TableTests(TestCase):
             ):
                 found += 1
                 with self.subTest(template=path.name, table=found):
+                    # The label's id may come from a variable, in a
+                    # partial used for more than one table.
                     self.assertRegex(before, (
                         '<div class="table-wrapper" role="region" '
-                        'aria-labelledby="[a-z-]+" tabindex="0">'
+                        r'aria-labelledby="([a-z-]+|\{\{ [a-z_]+ \}\})" '
+                        'tabindex="0">'
                     ))
                     # Hidden text is taken out of the wrapper's flow, so
                     # it widens the page instead.

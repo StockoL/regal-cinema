@@ -638,6 +638,42 @@ OK
 
 That's 1289 tests, all passing.
 
+### 30 December 2026: reports
+
+The staff home had a sales overview, but nothing a manager could use to check the money or see how a film did. The Reports page covers a date range, the last 30 days unless another is chosen, and sits behind the same `view_sales_dashboard` permission, so Managers see it and Front of House don't (4.9, 4.28). Every figure is worked out from the bookings, refunds and memberships themselves when the page loads. None of it is stored, so it can't drift from what was sold.
+
+<img src="screenshots/reports/reports-desktop.png" alt="The Reports page on a desktop for 1 to 30 December 2026: From and To dates, Show the reports, a Download as Excel link, then Takings by day, week and month, Tickets by type, Food and drink, Discounts and vouchers, Reconciliation by day with Stripe fees and net, Refunds and disputes, Payment cost by month, order size and payment method, Attendance and Occupancy per screening, film and day">
+
+The page holds these reports:
+
+- Takings by day, week and month, by the day each booking was paid, including bookings refunded since. A refund is counted on its own date instead, so a refund in January doesn't change December's takings.
+- Tickets sold by type, and the top-selling food and drink, at the prices they were sold for.
+- Discounts and vouchers. Promo code discounts and voucher payments are stored on each booking, so they're shown in pounds. A member's ticket discount isn't stored as an amount, because a ticket keeps only the price it sold for, so those bookings are counted instead. I chose not to change the data model for one report line.
+- Reconciliation by day, to check against Stripe: card takings, vouchers, Stripe fees and the net, with refunds, refunds of second payments, memberships and disputes underneath. A test checks that its totals equal the bookings it covers.
+- Payment cost, the share Stripe kept, by month, by order size and by payment method.
+- Attendance and no-shows, and occupancy against the seats each screening could sell, per screening, film and day. A closed circle comes off the seats, so a showing with only the stalls open counts against 30 seats in the pictures, not 40.
+
+The whole page downloads as an Excel workbook with a sheet per report, written with openpyxl, which the README credits. Each sheet is built by the same function as its section of the page, and money is written as numbers in pounds, so the cells can be added up. The tests open the file and read every sheet back.
+
+The browser found a fault the tests hadn't. axe flagged nine landmarks on the page that shared a name. Each section was labelled by its heading, and the scrolling table inside it was labelled by the same heading, while "By day", "By film" and "By month" were each used as a caption more than once. A screen reader's list of landmarks couldn't tell them apart. The sections no longer carry a label, and each caption names its report, such as "Attendance by film". I tried hidden text first, but an existing test rules that out inside a table, because it widens the page on a phone. A new test checks that no two table regions on a full page share a name.
+
+<img src="screenshots/reports/reports-range-error-phone.png" alt="The Reports page on a phone with From 24/12/2026 and To 01/12/2026, the To field outlined in red and the error The end has to be on or after the start" width="300">
+
+The page on a phone is [one long picture](screenshots/reports/reports-phone.png). Wide tables scroll inside their own boxes, as on the other staff pages. I checked it at 390 and 1280 pixels, and the range error at 390, in Chromium, on a database seeded with five December screenings and eleven bookings: no axe violations once the names were fixed, and no sideways scrolling of the page.
+
+One commit in this work went in with the suite failing. The takings tables share a template, so the label's id came from a variable, and the test that checks every table's scrolling wrapper only accepted a written-out id. The next commit widened that test and says which commit it fixes. Since then I only commit once the whole suite has passed.
+
+Still not done, and not claimed: the plain CSV ledger for an accountant, one row per ticket, food line and refund, which 4.28 describes but marks as not built. The suite, run in two halves:
+
+```text
+Ran 615 tests in 497.945s
+OK
+Ran 791 tests in 411.943s
+OK
+```
+
+That's 1406 tests, all passing, 46 of them in `staff/tests/test_reports.py`.
+
 ### To be completed during development
 
 </details>

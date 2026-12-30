@@ -1,0 +1,245 @@
+{% extends 'staff_base.html' %}
+
+{% load screenings_extras %}
+
+{% block title %}Reports{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1>Reports</h1>
+  <p>Every figure is worked out from the bookings themselves, so nothing here can drift from what was sold.</p>
+  <form class="flow" method="get" novalidate>
+    {{ form }}
+    <button class="button" type="submit" data-variant="primary">Show the reports</button>
+  </form>
+  {% if start %}
+    <p>Showing {{ start|date:"j F Y" }} to {{ end|date:"j F Y" }}. <a href="{% url 'staff:reports_excel' %}?start={{ start|date:"Y-m-d" }}&amp;end={{ end|date:"Y-m-d" }}">Download as Excel</a>, a sheet for each report.</p>
+    <section class="flow">
+      <h2 id="takings">Takings</h2>
+      <p>By the day each booking was paid, including bookings cancelled or refunded since. Refunds are counted on their own dates.</p>
+      {% if takings.day %}
+        {% include 'staff/_takings.html' with id='takings-day' caption='Takings by day' heading='Day' rows=takings.day label_format='D j M Y' total=takings_total %}
+        {% include 'staff/_takings.html' with id='takings-week' caption='Takings by week' heading='Week' prefix='Week of' rows=takings.week label_format='j M Y' total=takings_total %}
+        {% include 'staff/_takings.html' with id='takings-month' caption='Takings by month' heading='Month' rows=takings.month label_format='F Y' total=takings_total %}
+      {% else %}
+        <p>Nothing was paid for on these dates.</p>
+      {% endif %}
+    </section>
+    <section class="flow">
+      <h2 id="ticket-mix">Tickets by type</h2>
+      <p>Tickets on bookings paid on these dates, leaving out seats let go since, at the price each was sold for.</p>
+      {% if tickets or infants %}
+        <div class="table-wrapper" role="region" aria-labelledby="ticket-mix" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Ticket</th><th scope="col">Sold</th><th scope="col">Value</th></tr></thead>
+          <tbody>
+            {% for row in tickets %}
+              <tr><th scope="row">{{ row.ticket_type__name }}</th><td>{{ row.tickets }}</td><td>{{ row.value|pounds }}</td></tr>
+            {% endfor %}
+            {% if infants %}<tr><th scope="row">Under 2, on a lap</th><td>{{ infants }}</td><td>{{ 0|pounds }}</td></tr>{% endif %}
+          </tbody>
+          <tfoot><tr><th scope="row">Total with seats</th><td>{{ tickets_total.tickets }}</td><td>{{ tickets_total.value|pounds }}</td></tr></tfoot>
+        </table>
+        </div>
+      {% else %}
+        <p>No tickets were sold on these dates.</p>
+      {% endif %}
+    </section>
+    <section class="flow">
+      <h2 id="food-sales">Food and drink</h2>
+      <p>Ordered with bookings paid on these dates and still sold, most sold first, at what was charged after any member's discount.</p>
+      {% if food %}
+        <div class="table-wrapper" role="region" aria-labelledby="food-sales" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Item</th><th scope="col">Sold</th><th scope="col">Value</th></tr></thead>
+          <tbody>
+            {% for row in food %}
+              <tr><th scope="row">{{ row.product }}</th><td>{{ row.quantity }}</td><td>{{ row.value|pounds }}</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><th scope="row">Total</th><td>{{ food_total.quantity }}</td><td>{{ food_total.value|pounds }}</td></tr></tfoot>
+        </table>
+        </div>
+      {% else %}
+        <p>No food or drink was sold on these dates.</p>
+      {% endif %}
+    </section>
+    <section class="flow">
+      <h2 id="discounts">Discounts and vouchers</h2>
+      <p>On the same bookings as the takings, from what each booking stored when it was paid. A member's ticket discount isn't stored as an amount, because a ticket keeps only the price it sold for, so those bookings are counted instead.</p>
+      <div class="table-wrapper" role="region" aria-labelledby="discounts" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">What</th><th scope="col">Bookings</th><th scope="col">Amount</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Promo codes</th><td>{{ discounts.promo_bookings }}</td><td>{{ discounts.promo_pence|pounds }} off</td></tr>
+          <tr><th scope="row">Members' ticket discount</th><td>{{ discounts.member_bookings }}</td><td>Not stored</td></tr>
+          <tr><th scope="row">Free tickets for members</th><td>{{ discounts.free_tickets }}</td><td>One ticket each</td></tr>
+          <tr><th scope="row">Members' food and drink discount</th><td>{{ discounts.member_food_bookings }}</td><td>{{ discounts.member_food_pence|pounds }} off</td></tr>
+          <tr><th scope="row">Paid by voucher</th><td>{{ discounts.voucher_bookings }}</td><td>{{ discounts.voucher_pence|pounds }}</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+    <section class="flow">
+      <h2 id="reconciliation">Reconciliation</h2>
+      <p>By the day each booking was paid, to check against Stripe. Card is what the card was charged, Stripe fees what Stripe kept, and net what reached the venue.</p>
+      {% if reconciliation %}
+        <div class="table-wrapper" role="region" aria-labelledby="reconciliation" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Day</th><th scope="col">Bookings</th><th scope="col">Card</th><th scope="col">Voucher</th><th scope="col">Stripe fees</th><th scope="col">Net</th></tr></thead>
+          <tbody>
+            {% for row in reconciliation %}
+              <tr><th scope="row" class="nowrap">{{ row.period|date:"D j M Y" }}</th><td>{{ row.bookings }}</td><td>{{ row.card|pounds }}</td><td>{{ row.voucher|pounds }}</td><td>{{ row.fee|pounds }}</td><td>{{ row.net|pounds }}</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><th scope="row">Total</th><td>{{ reconciliation_total.bookings }}</td><td>{{ reconciliation_total.card|pounds }}</td><td>{{ reconciliation_total.voucher|pounds }}</td><td>{{ reconciliation_total.fee|pounds }}</td><td>{{ reconciliation_total.net|pounds }}</td></tr></tfoot>
+        </table>
+        </div>
+        {% if reconciliation_total.fee_unknown %}<p>{{ reconciliation_total.fee_unknown }} payment{{ reconciliation_total.fee_unknown|pluralize }} still waiting for {{ reconciliation_total.fee_unknown|pluralize:"its,their" }} fee from Stripe, so {{ reconciliation_total.fee_unknown|pluralize:"it isn't,they aren't" }} in the fees or the net yet.</p>{% endif %}
+      {% else %}
+        <p>Nothing was paid for on these dates.</p>
+      {% endif %}
+      <h3 id="refunds">Refunds and disputes</h3>
+      <p>Refunds are dated when they were made, as a refund doesn't store when Stripe confirmed it, and disputes when the customer's bank opened them.</p>
+      <div class="table-wrapper" role="region" aria-labelledby="refunds" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">What</th><th scope="col">How many</th><th scope="col">Amount</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Refunds to customers</th><td>{{ refunds.refunds }}</td><td>{{ refunds.refunded_pence|pounds }}</td></tr>
+          <tr><th scope="row">Refunds of second payments</th><td>{{ refunds.second_refunds }}</td><td>{{ refunds.second_refunded_pence|pounds }}</td></tr>
+          <tr><th scope="row">Memberships paid for</th><td>{{ memberships.memberships }}</td><td>{{ memberships.membership_pence|pounds }}</td></tr>
+          <tr><th scope="row">Membership refunds</th><td>{{ memberships.membership_refunds }}</td><td>{{ memberships.membership_refunded_pence|pounds }}</td></tr>
+          <tr><th scope="row">Disputes opened</th><td>{{ refunds.disputes }}, {{ refunds.disputes_closed }} closed</td><td>{{ refunds.disputed_pence|pounds }}</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Card takings less refunds</th><td></td><td>{{ refunds.card_less_refunds_pence|pounds }}</td></tr></tfoot>
+      </table>
+      </div>
+      <p>Memberships are paid by card too, so they're listed here to match the card total to Stripe, but they aren't in the takings above or taken off them. A second payment's refund returns money that was never counted as taken, so it isn't taken off the card takings.{% if refunds.unsettled_refunds %} {{ refunds.unsettled_refunds }} refund{{ refunds.unsettled_refunds|pluralize }} not made yet, pending or failed, {{ refunds.unsettled_refunds|pluralize:"isn't,aren't" }} counted: see <a href="{% url 'bookings_staff:attention' %}">Needs attention</a>.{% endif %}</p>
+    </section>
+    <section class="flow">
+      <h2 id="payment-cost">Payment cost</h2>
+      <p>What Stripe kept as a share of what the card paid, on bookings paid on these dates. A payment counts once Stripe has said its fee. Refunds and disputes are under Reconciliation.</p>
+      {% if payment_cost.method %}
+        <div class="table-wrapper" role="region" aria-labelledby="cost-month" tabindex="0">
+        <table class="table">
+          <caption id="cost-month">Payment cost by month</caption>
+          <thead><tr><th scope="col">Month</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
+          <tbody>
+            {% for row in payment_cost.month %}
+              <tr><th scope="row">{{ row.label|date:"F Y" }}</th>{% include 'staff/_cost_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="cost-size" tabindex="0">
+        <table class="table">
+          <caption id="cost-size">Payment cost by order size</caption>
+          <thead><tr><th scope="col">Card payment</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
+          <tbody>
+            {% for row in payment_cost.size %}
+              <tr><th scope="row" class="nowrap">{{ row.label }}</th>{% include 'staff/_cost_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="cost-method" tabindex="0">
+        <table class="table">
+          <caption id="cost-method">Payment cost by payment method</caption>
+          <thead><tr><th scope="col">Method</th><th scope="col">Card</th><th scope="col">Stripe fees</th><th scope="col">Rate</th></tr></thead>
+          <tbody>
+            {% for row in payment_cost.method %}
+              <tr><th scope="row">{{ row.label }}</th>{% include 'staff/_cost_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        {% if payment_cost.waiting %}<p>{{ payment_cost.waiting }} card payment{{ payment_cost.waiting|pluralize }} still waiting for {{ payment_cost.waiting|pluralize:"its,their" }} fee from Stripe, so {{ payment_cost.waiting|pluralize:"it isn't,they aren't" }} counted here yet.</p>{% endif %}
+      {% else %}
+        <p>Nothing was paid by card on these dates.</p>
+      {% endif %}
+    </section>
+    <section class="flow">
+      <h2 id="attendance">Attendance</h2>
+      <p>For each screening starting on these dates, the tickets still sold and how many were checked in at the door. Infants on a lap have no seat, so they aren't counted.</p>
+      {% if attendance %}
+        <div class="table-wrapper" role="region" aria-labelledby="attendance" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Screening</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
+          <tbody>
+            {% for row in attendance %}
+              <tr><th scope="row">{{ row.screening.film.title }}, {{ row.screening.date_time|date:"D j M, H:i" }}</th>{% include 'staff/_attendance_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>{% for row in attendance_by.all %}<tr><th scope="row">Total</th>{% include 'staff/_attendance_cells.html' %}</tr>{% endfor %}</tfoot>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="attendance-film" tabindex="0">
+        <table class="table">
+          <caption id="attendance-film">Attendance by film</caption>
+          <thead><tr><th scope="col">Film</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
+          <tbody>
+            {% for row in attendance_by.film %}
+              <tr><th scope="row">{{ row.label }}</th>{% include 'staff/_attendance_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="attendance-day" tabindex="0">
+        <table class="table">
+          <caption id="attendance-day">Attendance by day</caption>
+          <thead><tr><th scope="col">Day</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
+          <tbody>
+            {% for row in attendance_by.day %}
+              <tr><th scope="row" class="nowrap">{{ row.label|date:"D j M Y" }}</th>{% include 'staff/_attendance_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      {% else %}
+        <p>No screenings start on these dates.</p>
+      {% endif %}
+    </section>
+    <section class="flow">
+      <h2 id="occupancy">Occupancy</h2>
+      <p>Seats still sold against the seats each screening could sell: the screen's seats in use for its layout, less any area closed for it.</p>
+      {% if occupancy %}
+        <div class="table-wrapper" role="region" aria-labelledby="occupancy" tabindex="0">
+        <table class="table">
+          <thead><tr><th scope="col">Screening</th><th scope="col">Sold</th><th scope="col">Seats</th><th scope="col">Full</th></tr></thead>
+          <tbody>
+            {% for row in occupancy %}
+              <tr><th scope="row">{{ row.screening.film.title }}, {{ row.screening.date_time|date:"D j M, H:i" }}</th>{% include 'staff/_occupancy_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>{% for row in occupancy_by.all %}<tr><th scope="row">Total</th>{% include 'staff/_occupancy_cells.html' %}</tr>{% endfor %}</tfoot>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="occupancy-film" tabindex="0">
+        <table class="table">
+          <caption id="occupancy-film">Occupancy by film</caption>
+          <thead><tr><th scope="col">Film</th><th scope="col">Sold</th><th scope="col">Seats</th><th scope="col">Full</th></tr></thead>
+          <tbody>
+            {% for row in occupancy_by.film %}
+              <tr><th scope="row">{{ row.label }}</th>{% include 'staff/_occupancy_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="occupancy-day" tabindex="0">
+        <table class="table">
+          <caption id="occupancy-day">Occupancy by day</caption>
+          <thead><tr><th scope="col">Day</th><th scope="col">Sold</th><th scope="col">Seats</th><th scope="col">Full</th></tr></thead>
+          <tbody>
+            {% for row in occupancy_by.day %}
+              <tr><th scope="row" class="nowrap">{{ row.label|date:"D j M Y" }}</th>{% include 'staff/_occupancy_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+      {% else %}
+        <p>No screenings start on these dates.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

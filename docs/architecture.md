@@ -245,7 +245,7 @@ I ship two groups as starting points, `FrontOfHouse` and `Manager`. By default F
 
 Discretion is accountable. Whoever holds a permission, using it records who did it and a required reason in an `AuditLogEntry`. The system doesn't decide who is trusted with a refund, but it does decide that nobody refunds invisibly.
 
-Business overview. This is a set of read-only views, available to holders of `view_sales_dashboard`, built on Django's aggregate queries over existing data: revenue by day, week and month, revenue and seat occupancy by screening, top-selling concessions, tickets sold by type, and the total value of discounts and vouchers redeemed. Because it's computed live from `Booking`, `SeatBooking` and `OrderItem`, the numbers can't drift out of sync with the bookings.
+Business overview. This is the top of the reports page (4.28), available to holders of `view_sales_dashboard`, built on Django's aggregate queries over existing data: takings by day, week and month, tickets sold by type, top-selling food and drink, and the discounts and vouchers redeemed. Takings go by the day each booking was paid, including bookings cancelled or refunded since, as the money was taken that day and refunds have their own dates. Tickets and food count only bookings still sold. Discounts come from the figures each booking stored: what promo codes and members' food and drink discounts took off, how many free tickets members used, and what vouchers paid. A ticket keeps only the price it sold for, so a member's ticket discount has no stored amount and those bookings are counted instead. Because it's computed live from `Booking`, `SeatBooking` and `OrderItem`, the numbers can't drift out of sync with the bookings.
 
 Access. The staff views (and the staff-only views in other apps) sit under their own `/staff/` path with their own login page, separate from the customer site. No customer-facing template links to it. Everything stays reachable in one deployment, which matters for assessment, while staff tooling still has a separate identity from the public site. See [4.12](#412-note-staff-system-separation-beyond-this-submission) for how this would develop for a real venue.
 
@@ -585,14 +585,14 @@ Payments, email and TMDb each sit behind a small interface of their own, and vie
 
 The sales overview (4.9) grows into reports a venue would actually run, each computed from existing rows so no figure is stored twice:
 
-- Attendance: tickets on checked-in bookings against tickets sold, per screening, film and day, with the no-show rate.
-- Occupancy: seats sold against bookable seats, per screening, film and day. Bookable seats are a screening's seats from 4.1, which already leave out closed areas and seats out of use.
-- Reconciliation, by payment date: bookings, card takings, the amount paid by voucher, refunds, Stripe fees, the net and disputes. Its totals must equal the sum of the bookings it covers, and a test proves it.
-- Payment cost: the effective fee rate by month, by order size and by payment method, with refunds and disputes shown separately.
+- Attendance: tickets on checked-in bookings against tickets sold, per screening, film and day, with the no-show rate. Screenings go by the day they start, and cancelled ones are left out. Infants have no seat, so they aren't counted. A film's or day's rate is worked out again from its sums, not averaged across screenings.
+- Occupancy: seats sold against bookable seats, per screening, film and day. Bookable seats are a screening's seats from 4.1, which already leave out closed areas and seats out of use, read from the cached layout so more screenings add no queries.
+- Reconciliation, by payment date: bookings, card takings, the amount paid by voucher, refunds, Stripe fees, the net and disputes. Its totals must equal the sum of the bookings it covers, and a test proves it. Payments still waiting for Stripe to give its fee are counted. A refund stores only when it was made, so that's its date, and disputes go by the day they were opened. Refunds of a second payment (4.32) are a line of their own, as that money was never counted as taken, and pending or failed refunds are counted but not added in. Memberships paid by card and their refunds are listed beside the bookings, so the card total can be matched to Stripe, but kept out of the booking takings.
+- Payment cost: the effective fee rate by month, by order size (under £10, £10 to £19.99, £20 to £39.99 and £40 or more, by what the card paid) and by payment method, on online card payments whose fee is known, with refunds and disputes shown separately under reconciliation. A card payment at the venue has no Stripe fee.
 
-Every report can be filtered by a date range and downloaded as an Excel file (`.xlsx`, written with `openpyxl`) holding the same rows as the page. Access stays behind `view_sales_dashboard` (4.9).
+Every report is filtered by a date range, the last 30 days unless others are chosen, kept in the address. The whole page downloads as one Excel workbook (`.xlsx`, written with `openpyxl`) with a sheet per report, each built from the same function as its section of the page so it holds the same rows. Money is written in pounds as numbers, so the cells add up. Access stays behind `view_sales_dashboard` (4.9).
 
-The reconciliation report also downloads as a plain CSV ledger, one row per ticket, food line and refund: date, reference, description, net, VAT, gross, payment fee and method. No accounting software is connected, and the layout is written down so a connection could follow.
+The reconciliation report is also designed to download as a plain CSV ledger, one row per ticket, food line and refund: date, reference, description, net, VAT, gross, payment fee and method. That isn't built yet. No accounting software is connected, and the layout is written down so a connection could follow.
 
 ## 4.29 Abuse controls and staff sign-in
 
