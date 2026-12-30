@@ -14,6 +14,7 @@ from bookings.services import apply_membership, basket_lines, promo_discount
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
+from payments.fake import FakeProvider
 from membership.models import MembershipTier, PromoCode
 from membership.promos import PromoRefused, find_promo
 from screenings.models import Film, Screening, TicketType
@@ -415,3 +416,34 @@ class PromoEntryTests(TestCase):
                  for _ in range(11)]
         self.assertNotIn(429, codes[:10])
         self.assertEqual(codes[10], 429)
+
+    def test_a_code_that_stopped_applying_comes_off_with_the_reason(self):
+        self.client.post(self.url, {'code': 'SPRING'})
+        PromoCode.objects.filter(pk=self.promo.pk).update(is_active=False)
+        response = self.client.get(self.checkout)
+        words = self.words(response)
+        self.assertIn("That code isn't running at the moment.", words)
+        self.assertIn('Total £15.50', words)
+        self.assertContains(response, 'aria-describedby="promo-error"')
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.promo_code)
+
+    def test_pay_takes_off_a_code_that_stopped_applying(self):
+        """Nothing is charged, and the customer sees why and the new
+        total before paying."""
+        FakeProvider.reset()
+        self.client.post(self.url, {'code': 'SPRING'})
+        user = get_user_model().objects.create_user('jo@example.com',
+                                                    'a-long-pw-1')
+        Booking.objects.filter(pk=self.booking.pk).update(user=user)
+        self.client.force_login(user)
+        PromoCode.objects.filter(pk=self.promo.pk).update(
+            valid_until=timezone.now() - timedelta(minutes=1))
+        response = self.client.post(
+            reverse('bookings:booking_pay', args=[self.booking.reference]),
+            follow=True)
+        self.assertRedirects(response, self.checkout)
+        self.assertIn('That code has expired.', self.words(response))
+        self.assertEqual(FakeProvider.sessions, {})
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.promo_code)

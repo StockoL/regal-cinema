@@ -8,7 +8,7 @@ from django.utils import timezone
 from accounts.models import Profile, get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
-from membership.promos import promo_prices
+from membership.promos import PromoRefused, find_promo, promo_prices
 from membership.vouchers import VoucherRefused, find_voucher
 from payments import get_provider
 from payments.base import FeeUnavailable, RefundFailed
@@ -822,6 +822,22 @@ def drop_unusable_voucher(booking):
     return None
 
 
+def drop_unusable_promo(booking):
+    """Take the booking's promo code off if it no longer applies, such
+    as when it has expired or the tickets have changed, and return why.
+    Returns None when there's no code or it still applies."""
+    if booking.promo_code_id is None:
+        return None
+    try:
+        find_promo(booking.promo_code.code, booking)
+    except PromoRefused as refused:
+        booking.promo_code = None
+        booking.promo_discount_pence = 0
+        booking.save(update_fields=['promo_code', 'promo_discount_pence'])
+        return str(refused)
+    return None
+
+
 class HoldsExpired(Exception):
     """Some of the booking's seats are no longer held, so the customer
     has to choose them again before paying."""
@@ -830,6 +846,11 @@ class HoldsExpired(Exception):
 class VoucherChanged(Exception):
     """The booking's voucher can't be spent any more, so it was taken
     off when Pay was pressed. Its message says why."""
+
+
+class PromoChanged(Exception):
+    """The booking's promo code no longer applies, so it was taken off
+    when Pay was pressed. Its message says why."""
 
 
 class FoodChanged(Exception):
@@ -855,7 +876,8 @@ def start_payment(booking, success_url, cancel_url):
     Pay twice gets the same session. Raises HoldsExpired, or
     FoodChanged when food has sold out or orders have closed since it
     was added, or VoucherChanged when the voucher has expired or been
-    used up since it was entered. Only what the voucher doesn't cover
+    used up since it was entered, or PromoChanged when the promo code
+    no longer applies. Only what the voucher doesn't cover
     is charged (4.10 step 4). When it covers everything, the booking is
     confirmed straight away without Stripe and None is returned (4.13
     step 2)."""
@@ -868,6 +890,9 @@ def start_payment(booking, success_url, cancel_url):
     reason = drop_unusable_voucher(booking)
     if reason:
         raise VoucherChanged(reason)
+    reason = drop_unusable_promo(booking)
+    if reason:
+        raise PromoChanged(reason)
     # The member is locked while the free ticket is decided and the
     # seats priced, so two checkouts can't both take the last one (4.4).
     with transaction.atomic():

@@ -35,6 +35,7 @@ from .services import (
     FoodChanged,
     HoldTimeUsedUp,
     HoldsExpired,
+    PromoChanged,
     SeatsUnavailable,
     VoucherChanged,
     amend_booking,
@@ -43,6 +44,7 @@ from .services import (
     basket_total,
     cancel_pending_booking,
     cancellation_state,
+    drop_unusable_promo,
     drop_unusable_voucher,
     promo_discount,
     request_cancellation,
@@ -325,9 +327,10 @@ def booking_checkout(request, reference):
     """Where a pending booking goes next. Payment comes with Stripe
     (4.13)."""
     booking = apply_membership(owned_pending_booking(request, reference))
-    # A voucher that stopped being usable since it was entered comes off
-    # now, with the reason, rather than showing as taking nothing.
+    # A voucher or promo code that stopped applying since it was entered
+    # comes off now, with the reason, rather than showing as if it did.
     return render_checkout(request, booking,
+                           promo_error=drop_unusable_promo(booking),
                            voucher_error=drop_unusable_voucher(booking))
 
 
@@ -427,7 +430,7 @@ def booking_pay(request, reference):
         for reason in changed.reasons:
             messages.warning(request, reason)
         return redirect(checkout)
-    except VoucherChanged as changed:
+    except (VoucherChanged, PromoChanged) as changed:
         messages.warning(request, str(changed))
         return redirect(checkout)
     except PaymentUnavailable:
