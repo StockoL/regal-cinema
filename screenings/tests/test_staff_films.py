@@ -1,3 +1,4 @@
+from datetime import timedelta
 from html import unescape
 from unittest import mock
 
@@ -6,9 +7,12 @@ from django.contrib.auth.models import Group
 from django.core.cache import caches
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from bookings.tests.test_views import text_of
-from screenings.models import Film
+from screenings.models import (
+    Film, Screen, Screening, SeatingLayout, TicketClass,
+)
 from screenings.tests.test_tmdb import detail
 from screenings.tmdb.base import Video
 from screenings.tmdb.fake import FakeTmdb
@@ -380,11 +384,9 @@ class ManualEntryTests(StaffFilmsTestCase):
              'xyz', '12A', 'Includes violence', 200, True))
 
 
-class RefreshScreenTests(StaffFilmsTestCase):
-    """Refreshing a film from TMDb shows what's changed beside what's
-    saved, and changes nothing by itself. A confirmed rating stays
-    unless staff choose another (architecture 4.15, journey 13
-    "Refresh")."""
+class RefreshTestCase(StaffFilmsTestCase):
+    """A Manager, and a film from TMDb whose runtime, poster and UK
+    certificate TMDb has since changed."""
 
     def setUp(self):
         super().setUp()
@@ -398,6 +400,13 @@ class RefreshScreenTests(StaffFilmsTestCase):
                             certificates=('18',)))
         self.url = reverse('screenings_staff:film_refresh',
                            args=[self.film.pk])
+
+
+class RefreshScreenTests(RefreshTestCase):
+    """Refreshing a film from TMDb shows what's changed beside what's
+    saved, and changes nothing by itself. A confirmed rating stays
+    unless staff choose another (architecture 4.15, journey 13
+    "Refresh")."""
 
     def test_films_from_tmdb_can_be_refreshed(self):
         by_hand = Film.objects.create(title='NT Live: Hamlet',
@@ -463,3 +472,117 @@ class RefreshScreenTests(StaffFilmsTestCase):
         self.staff.groups.clear()
         self.join('FrontOfHouse')
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
+class RefreshSaveTests(RefreshTestCase):
+    """Saving a refresh takes only what staff chose, from what TMDb sent,
+    and keeps the film's identity, address, screenings and staff-written
+    details (architecture 4.15, journey 13 "Refresh")."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.get(self.url)
+        screen = Screen.objects.create(name='Screen 1')
+        self.layout = SeatingLayout.objects.create(screen=screen,
+                                                   name='Rows')
+        self.standard = TicketClass.objects.create(name='Standard')
+        start = (timezone.localtime() + timedelta(days=1)).replace(
+            hour=14, minute=0, second=0, microsecond=0)
+        self.screening = self.show(self.film, start)
+        self.before = (self.film.pk, self.film.slug)
+
+    def show(self, film, start):
+        return Screening.objects.create(
+            film=film, screen=self.layout.screen, layout=self.layout,
+            ticket_class=self.standard, date_time=start)
+
+    def save(self, **choices):
+        data = {'trailer_key': 'keep', 'age_rating': '15', **choices}
+        return self.client.post(self.url, data)
+
+    def saved(self):
+        self.film.refresh_from_db()
+        return self.film
+
+    def test_saving_with_nothing_chosen_changes_nothing(self):
+        response = self.save()
+        self.assertRedirects(response, reverse('screenings_staff:films'),
+                             fetch_redirect_response=False)
+        film = self.saved()
+        self.assertEqual(
+            (film.duration_minutes, film.poster_path, film.trailer_key,
+             film.age_rating), (130, '/old.jpg', 'tea', '15'))
+        self.assertIn('Nothing was changed.',
+                      self.text(self.client.get(response.url)))
+        self.assertNotIn('tmdb-refresh-426063', self.client.session)
+
+    def test_only_the_chosen_field_is_taken(self):
+        old_end = self.screening.ends_at
+        response = self.save(use_duration_minutes='on')
+        film = self.saved()
+        self.assertEqual(
+            (film.duration_minutes, film.poster_path, film.title,
+             film.synopsis, film.trailer_key, film.age_rating,
+             film.content_advice, film.is_active),
+            (132, '/old.jpg', 'Nosferatu', 'A gothic tale of obsession.',
+             'tea', '15', 'Includes gory images', False))
+        self.assertEqual((film.pk, film.slug), self.before)
+        self.screening.refresh_from_db()
+        self.assertEqual(self.screening.film_id, film.pk)
+        self.assertEqual(self.screening.ends_at - old_end,
+                         timedelta(minutes=2))
+        self.assertIn('Nosferatu refreshed: runtime changed.',
+                      self.text(self.client.get(response.url)))
+
+    def test_a_poster_and_trailer_can_be_taken_together(self):
+        response = self.save(use_poster_path='on', trailer_key='abc')
+        film = self.saved()
+        self.assertEqual((film.poster_path, film.trailer_key),
+                         ('/a.jpg', 'abc'))
+        self.assertIn('Nosferatu refreshed: poster and trailer changed.',
+                      self.text(self.client.get(response.url)))
+
+    def test_the_rating_changes_only_when_staff_choose_another(self):
+        self.save(age_rating='18')
+        self.assertEqual(self.saved().age_rating, '18')
+
+    def test_a_trailer_tmdb_didnt_send_is_refused(self):
+        response = self.save(trailer_key='someone-elses')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.saved().trailer_key, 'tea')
+
+    def test_a_runtime_clash_is_shown_and_nothing_saved(self):
+        self.show(Film.objects.create(title='Metropolis',
+                                      duration_minutes=150),
+                  self.screening.ends_at)
+        response = self.save(use_duration_minutes='on', use_poster_path='on')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('With 132 minutes, these showings would overlap',
+                      self.text(response))
+        film = self.saved()
+        self.assertEqual((film.duration_minutes, film.poster_path),
+                         (130, '/old.jpg'))
+
+    def test_a_clash_only_the_database_caught_is_explained(self):
+        self.show(Film.objects.create(title='Metropolis',
+                                      duration_minutes=150),
+                  self.screening.ends_at)
+        with mock.patch('screenings.services.runtime_clashes',
+                        return_value=[]):
+            response = self.save(use_duration_minutes='on')
+        self.assertRedirects(response, self.url,
+                             fetch_redirect_response=False)
+        self.assertIn('Not saved. Another showing was scheduled',
+                      self.text(self.client.get(self.url)))
+        self.assertEqual(self.saved().duration_minutes, 130)
+
+    def test_an_expired_refresh_is_fetched_again_and_nothing_saved(self):
+        session = self.client.session
+        del session['tmdb-refresh-426063']
+        session.save()
+        response = self.save(use_duration_minutes='on')
+        self.assertRedirects(response, self.url,
+                             fetch_redirect_response=False)
+        self.assertEqual(self.saved().duration_minutes, 130)
+        self.assertIn("That refresh had expired, so it's been fetched again.",
+                      self.text(self.client.get(self.url)))
