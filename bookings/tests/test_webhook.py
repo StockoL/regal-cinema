@@ -8,7 +8,8 @@ from django.urls import reverse
 
 from accounts.models import get_system_user
 from bookings.models import Booking, OutboundEmail, Refund, StripeEvent
-from bookings.services import confirm_booking, start_booking
+from bookings.services import (basket_fingerprint, confirm_booking,
+                               start_booking)
 from bookings.tests.test_holds import make_screening
 from payments.base import PaymentFee
 from payments.fake import FakeProvider
@@ -42,6 +43,8 @@ class WebhookTests(TestCase):
         self.booking = start_booking(screening, [(seat, adult)], 0, 'a')
         self.booking.stripe_checkout_session_id = 'cs_fake_1'
         self.booking.checkout_amount_pence = 950
+        self.booking.checkout_fingerprint = basket_fingerprint(
+            self.booking, self.booking.holds.all())
         self.booking.save()
 
     def send(self, event, signature=None):
@@ -191,6 +194,8 @@ class LatePaymentTests(TestCase):
         self.booking = start_booking(screening, [(seat, adult)], 0, 'a')
         self.booking.stripe_checkout_session_id = 'cs_fake_1'
         self.booking.checkout_amount_pence = 950
+        self.booking.checkout_fingerprint = basket_fingerprint(
+            self.booking, self.booking.holds.all())
         self.booking.save()
         # The hold ran out and someone else bought the seat.
         self.booking.holds.all().delete()
@@ -251,6 +256,8 @@ class DuplicatePaymentTests(TestCase):
         self.booking = start_booking(screening, [(seat, adult)], 0, 'a')
         self.booking.stripe_checkout_session_id = 'cs_fake_1'
         self.booking.checkout_amount_pence = 950
+        self.booking.checkout_fingerprint = basket_fingerprint(
+            self.booking, self.booking.holds.all())
         self.booking.save()
         self.send(completed('cs_fake_1'))
 
@@ -303,6 +310,8 @@ class PaymentFeeTests(TestCase):
         self.booking = start_booking(screening, [(seat, adult)], 0, 'a')
         self.booking.stripe_checkout_session_id = 'cs_fake_1'
         self.booking.checkout_amount_pence = 950
+        self.booking.checkout_fingerprint = basket_fingerprint(
+            self.booking, self.booking.holds.all())
         self.booking.save()
 
     def send(self):

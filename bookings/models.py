@@ -129,6 +129,9 @@ class Booking(models.Model):
     # against the amount agreed at Pay before the booking is confirmed.
     checkout_amount_pence = models.PositiveIntegerField(null=True,
                                                         blank=True)
+    # A hash of the basket that amount was for, so a basket changed after
+    # Pay can't be confirmed on the earlier payment.
+    checkout_fingerprint = models.CharField(max_length=64, blank=True)
     # The payment, set once Stripe says it went through (4.13). A refund
     # goes back against the payment intent.
     stripe_payment_intent_id = models.CharField(

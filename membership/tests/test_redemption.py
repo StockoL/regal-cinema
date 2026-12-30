@@ -9,8 +9,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking, OutboundEmail, SeatBooking
-from bookings.services import (approve_cancellation, request_cancellation,
-                               settle_payment)
+from bookings.services import (approve_cancellation, basket_fingerprint,
+                               request_cancellation, settle_payment)
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
@@ -24,8 +24,11 @@ def settle(booking, intent, charged):
     would once the customer had chosen Pay."""
     booking.stripe_checkout_session_id = 'cs_paid'
     booking.checkout_amount_pence = charged
+    booking.checkout_fingerprint = basket_fingerprint(booking,
+                                                      booking.holds.all())
     booking.save(update_fields=['stripe_checkout_session_id',
-                                'checkout_amount_pence'])
+                                'checkout_amount_pence',
+                                'checkout_fingerprint'])
     settle_payment(booking, intent, charged, session_id='cs_paid')
 
 

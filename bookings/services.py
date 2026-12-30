@@ -240,14 +240,30 @@ def refund_duplicate_payment(booking, payment_intent_id, amount_pence):
                         Refund.DUPLICATE_PAYMENT)
 
 
+def basket_fingerprint(booking, holds):
+    """A hash of everything the customer is buying: each seat with its
+    ticket type and fixed price, the food as charged and how it's
+    served, the infants and the voucher. Any change after Pay gives a
+    different hash (4.32)."""
+    basket = [
+        sorted((hold.seat_id, hold.ticket_type_id, hold.price_pence)
+               for hold in holds),
+        sorted((item.product_id, item.quantity, item.charged_pence)
+               for item in booking.order_items.all()),
+        booking.food_fulfilment, booking.infant_count,
+        booking.voucher_used_id,
+    ]
+    return hashlib.sha256(repr(basket).encode()).hexdigest()
+
+
 def settle_payment(booking, payment_intent_id, amount_pence, *,
                    session_id):
     """Act on Stripe's word that a booking's session was paid, whether
     it came by webhook or by asking Stripe (4.32). A pending booking is
     confirmed, or refunded if its seats have gone. A payment that isn't
-    for the booking's current session, or not for the amount agreed at
-    Pay, is refunded and the booking stays pending, so a booking is only
-    ever confirmed for what was paid. A settled booking paid again by a
+    for the booking's current session, or not for the amount and basket
+    agreed at Pay, is refunded and the booking stays pending, so a
+    booking is only ever confirmed for what was paid. A settled booking paid again by a
     different payment has that payment refunded. The booking is locked
     first, so two reports of one payment act once. Returns whether this
     call confirmed the booking."""
@@ -258,8 +274,15 @@ def settle_payment(booking, payment_intent_id, amount_pence, *,
                 refund_duplicate_payment(booking, payment_intent_id,
                                          amount_pence)
             return False
+        holds = list(booking.holds.all())
+        # Fewer holds than seats means seats were lost, which confirming
+        # finds and refunds as a late payment.
+        changed = (len(holds) == booking.seat_count
+                   and basket_fingerprint(booking, holds)
+                   != booking.checkout_fingerprint)
         if (session_id != booking.stripe_checkout_session_id
-                or amount_pence != booking.checkout_amount_pence):
+                or amount_pence != booking.checkout_amount_pence
+                or changed):
             queue_refund(booking, payment_intent_id, amount_pence,
                          Refund.OUT_OF_DATE_PAYMENT)
             return False
@@ -774,7 +797,9 @@ def start_payment(booking, success_url, cancel_url):
             booking.save(update_fields=['stripe_checkout_session_id',
                                         'checkout_started_at'])
         booking.checkout_amount_pence = session.amount_pence
-        booking.save(update_fields=['checkout_amount_pence'])
+        booking.checkout_fingerprint = basket_fingerprint(booking, holds)
+        booking.save(update_fields=['checkout_amount_pence',
+                                    'checkout_fingerprint'])
         booking.holds.update(expires_at=session.expires_at)
     return session
 

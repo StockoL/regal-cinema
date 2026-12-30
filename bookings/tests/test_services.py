@@ -374,6 +374,33 @@ class StartPaymentTests(TestCase):
         voucher.refresh_from_db()
         self.assertEqual(voucher.remaining_value_pence, 20)
 
+    def test_a_basket_changed_after_pay_isnt_confirmed_on_it(self):
+        """A Child swapped for an Adult after Pay, then the earlier
+        session paid. Its session and amount still match, but not
+        what's being bought, so it's refunded (4.32)."""
+        session = self.pay()
+        self.booking.holds.filter(seat=self.seat_2).update(
+            ticket_type=self.adult)
+        settle_payment(self.booking, 'pi_1', session.amount_pence,
+                       session_id=session.id)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+        self.assertEqual(self.booking.refunds.get().amount_pence, 1700)
+
+    def test_food_added_after_pay_isnt_confirmed_on_it(self):
+        self.screening.date_time = timezone.now() + timedelta(days=1)
+        self.screening.save()
+        session = self.pay()
+        cola = Product.objects.create(name='Cola', price_pence=300,
+                                      category='drink')
+        OrderItem.objects.create(booking=self.booking, product=cola,
+                                 quantity=1, unit_price_pence=300,
+                                 vat_rate_percent=20)
+        settle_payment(self.booking, 'pi_1', session.amount_pence,
+                       session_id=session.id)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
     def test_the_holds_last_as_long_as_the_session(self):
         session = self.pay()
         self.assertEqual(
