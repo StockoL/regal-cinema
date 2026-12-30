@@ -228,6 +228,14 @@ STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', '')
 TEST_RUNNER = 'regal.test_runner.RegalTestRunner'
 
 
+# Film data (architecture 4.15)
+
+# TMDb's read access token, used only when staff add or refresh a
+# film. Empty means the film database isn't set up, and films are
+# added by hand.
+TMDB_API_TOKEN = os.environ.get('TMDB_API_TOKEN', '')
+
+
 # Scheduled work (architecture 4.32)
 
 # The bearer token cron-job.org sends to /tasks/run/. Left empty,
