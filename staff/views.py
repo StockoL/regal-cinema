@@ -73,5 +73,6 @@ def reports(request):
                                                    'value'))
         food = report.food_sales(start, end)
         context.update(food=food, food_total=report.totals(
-            food, 'quantity', 'value'))
+            food, 'quantity', 'value'),
+            discounts=report.discounts(start, end))
     return render(request, 'staff/reports.html', context)

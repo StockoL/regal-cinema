@@ -12,7 +12,8 @@ from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
 from bookings.tests.test_views import text_of
 from screenings.models import Seat, TicketType
-from staff.reports import food_sales, ticket_mix, takings
+from membership.models import PromoCode
+from staff.reports import discounts, food_sales, ticket_mix, takings
 
 
 class ReportsTestCase(TestCase):
@@ -227,5 +228,50 @@ class FoodSalesTests(ReportsTestCase):
         page = text_of(self.page(start='2026-12-01',
                                  end='2026-12-31').content.decode())
         for text in ('Food and drink', 'Popcorn', '£9.80', '£16.30'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+class DiscountsTests(ReportsTestCase):
+    """What discounts took off and vouchers paid, from the figures each
+    booking stored, on the same bookings as the takings (journey 17,
+    "Discounts")."""
+
+    def setUp(self):
+        super().setUp()
+        screening, _ = make_screening()
+        popcorn = Product.objects.create(name='Popcorn', price_pence=350,
+                                         category='snack')
+        member = paid(screening, (2026, 12, 1, 10, 0), 1000)
+        member.ticket_discount_percent = 10
+        member.food_drink_discount_percent = 10
+        member.free_ticket_used = True
+        member.save()
+        OrderItem.objects.create(booking=member, product=popcorn,
+                                 quantity=3, unit_price_pence=350,
+                                 vat_rate_percent=20)
+        promo = paid(screening, (2026, 12, 2, 10, 0), 1162, voucher=500)
+        promo.promo_code = PromoCode.objects.create(code='SPRING',
+                                                    amount=25)
+        promo.promo_discount_pence = 388
+        promo.save()
+        paid(screening, (2026, 11, 30, 10, 0), 0, voucher=900)
+
+    def test_each_figure_comes_from_what_was_stored(self):
+        self.assertEqual(discounts(date(2026, 12, 1), date(2026, 12, 31)), {
+            'promo_bookings': 1, 'promo_pence': 388,
+            'member_bookings': 1, 'free_tickets': 1,
+            'member_food_bookings': 1, 'member_food_pence': 105,
+            'voucher_bookings': 1, 'voucher_pence': 500,
+        })
+
+    def test_the_page_shows_the_discounts(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-12-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Discounts and vouchers', 'Promo codes', '£3.88',
+                     "Members' food and drink discount", '£1.05',
+                     'Free tickets for members', 'Paid by voucher',
+                     '£5.00'):
             with self.subTest(text):
                 self.assertIn(text, page)

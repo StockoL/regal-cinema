@@ -4,7 +4,7 @@ Dates are the venue's own, both ends of a range included."""
 
 from datetime import datetime, time, timedelta
 
-from django.db.models import Count, DateField, Sum
+from django.db.models import Count, DateField, Q, Sum
 from django.db.models.functions import Coalesce, Trunc
 from django.utils import timezone
 
@@ -84,6 +84,31 @@ def food_sales(start, end):
         row['value'] += item.charged_pence
     return sorted(sold.values(),
                   key=lambda row: (-row['quantity'], row['product']))
+
+
+def discounts(start, end):
+    """What promo codes and members' discounts took off, and what
+    vouchers paid, on the same bookings as the takings, from the figures
+    each stored. A member's ticket discount has no stored amount, as a
+    ticket keeps only the price it sold for, so those bookings are
+    counted instead (journey 17, "Discounts")."""
+    bookings = paid_between(start, end)
+    figures = bookings.aggregate(
+        promo_bookings=Count('pk', filter=Q(promo_discount_pence__gt=0)),
+        promo_pence=Coalesce(Sum('promo_discount_pence'), 0),
+        member_bookings=Count('pk', filter=Q(ticket_discount_percent__gt=0)),
+        free_tickets=Count('pk', filter=Q(free_ticket_used=True)),
+        voucher_bookings=Count('pk', filter=Q(voucher_applied_pence__gt=0)),
+        voucher_pence=Coalesce(Sum('voucher_applied_pence'), 0),
+    )
+    items = OrderItem.objects.filter(
+        booking__in=bookings.filter(food_drink_discount_percent__gt=0),
+    ).select_related('booking')
+    figures['member_food_bookings'] = len(
+        {item.booking_id for item in items})
+    figures['member_food_pence'] = sum(
+        item.line_total_pence - item.charged_pence for item in items)
+    return figures
 
 
 def totals(rows, *keys):

@@ -64,6 +64,22 @@
         <p>No food or drink was sold on these dates.</p>
       {% endif %}
     </section>
+    <section class="flow" aria-labelledby="discounts">
+      <h2 id="discounts">Discounts and vouchers</h2>
+      <p>On the same bookings as the takings, from what each booking stored when it was paid. A member's ticket discount isn't stored as an amount, because a ticket keeps only the price it sold for, so those bookings are counted instead.</p>
+      <div class="table-wrapper" role="region" aria-labelledby="discounts" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">What</th><th scope="col">Bookings</th><th scope="col">Amount</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Promo codes</th><td>{{ discounts.promo_bookings }}</td><td>{{ discounts.promo_pence|pounds }} off</td></tr>
+          <tr><th scope="row">Members' ticket discount</th><td>{{ discounts.member_bookings }}</td><td>Not stored</td></tr>
+          <tr><th scope="row">Free tickets for members</th><td>{{ discounts.free_tickets }}</td><td>One ticket each</td></tr>
+          <tr><th scope="row">Members' food and drink discount</th><td>{{ discounts.member_food_bookings }}</td><td>{{ discounts.member_food_pence|pounds }} off</td></tr>
+          <tr><th scope="row">Paid by voucher</th><td>{{ discounts.voucher_bookings }}</td><td>{{ discounts.voucher_pence|pounds }}</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
   {% endif %}
 </div>
 {% endblock %}
