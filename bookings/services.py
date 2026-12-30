@@ -7,7 +7,12 @@ from django.utils import timezone
 
 from accounts.models import Profile, get_system_user
 from concessions.services import cancel_started_food, drop_unavailable_food
-from membership.models import MEMBERSHIP_LENGTH, MembershipPurchase, Voucher
+from membership.models import (
+    MEMBERSHIP_LENGTH,
+    MembershipPurchase,
+    PromoCode,
+    Voucher,
+)
 from membership.promos import PromoRefused, find_promo, promo_prices
 from membership.vouchers import VoucherRefused, find_voucher
 from payments import get_provider
@@ -890,18 +895,25 @@ def start_payment(booking, success_url, cancel_url):
     reason = drop_unusable_voucher(booking)
     if reason:
         raise VoucherChanged(reason)
-    reason = drop_unusable_promo(booking)
-    if reason:
-        raise PromoChanged(reason)
-    # The member is locked while the free ticket is decided and the
-    # seats priced, so two checkouts can't both take the last one (4.4).
+    # The member and the promo code are locked while the free ticket and
+    # the code's use are decided and the seats priced, so two checkouts
+    # can't both take the last of either (4.4, 4.13).
     with transaction.atomic():
         if booking.user_id:
             Profile.objects.select_for_update().get(user=booking.user_id)
-        apply_membership(booking)
-        for hold, price in basket_lines(booking, holds):
-            hold.price_pence = price
-        SeatHold.objects.bulk_update(holds, ['price_pence'])
+        if booking.promo_code_id:
+            PromoCode.objects.select_for_update().get(
+                pk=booking.promo_code_id)
+        reason = drop_unusable_promo(booking)
+        if not reason:
+            apply_membership(booking)
+            for hold, price in basket_lines(booking, holds):
+                hold.price_pence = price
+            SeatHold.objects.bulk_update(holds, ['price_pence'])
+            booking.promo_discount_pence = promo_discount(booking, holds)
+            booking.save(update_fields=['promo_discount_pence'])
+    if reason:
+        raise PromoChanged(reason)
     total = basket_total(booking, holds)
     # The voucher is locked while its share is reserved, so two
     # checkouts can't both count the same balance (4.13).

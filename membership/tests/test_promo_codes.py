@@ -10,14 +10,17 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking, SeatHold
-from bookings.services import apply_membership, basket_lines, promo_discount
+from bookings.services import (
+    PromoChanged, apply_membership, basket_lines, promo_discount,
+    start_booking, start_payment,
+)
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
 from payments.fake import FakeProvider
 from membership.models import MembershipTier, PromoCode
 from membership.promos import PromoRefused, find_promo
-from screenings.models import Film, Screening, TicketType
+from screenings.models import Film, Screening, Seat, TicketType
 
 
 class PromoCodeModelTests(TestCase):
@@ -447,3 +450,55 @@ class PromoEntryTests(TestCase):
         self.assertEqual(FakeProvider.sessions, {})
         self.booking.refresh_from_db()
         self.assertIsNone(self.booking.promo_code)
+
+
+class PromoAtPayTests(TestCase):
+    """Pay reserves a use of the code and fixes what it took off, as it
+    does for the voucher and the free ticket (4.13 step 3)."""
+
+    def setUp(self):
+        FakeProvider.reset()
+        self.page = test_views.TicketTypesTests('setUp')
+        self.page.client = self.client
+        self.page.setUp()
+        self.page.submit()  # An Adult at 900p and a Child at 650p.
+        self.promo = PromoCode.objects.create(code='ONCE', amount=25,
+                                              max_uses=1)
+        self.first = Booking.objects.get()
+        self.first.promo_code = self.promo
+        self.first.save()
+
+    def pay(self, booking):
+        return start_payment(booking, 'https://site/ok',
+                             'https://site/back')
+
+    def test_pay_fixes_what_the_code_took_off(self):
+        session = self.pay(self.first)
+        self.first.refresh_from_db()
+        self.assertEqual(self.first.promo_discount_pence, 388)
+        self.assertEqual(session.amount_pence, 1162)
+        self.assertEqual(
+            sorted(self.first.holds.values_list('price_pence', flat=True)),
+            [487, 675])
+
+    def test_two_checkouts_cant_both_take_the_last_use(self):
+        """Both entered the code. The first to press Pay reserves it,
+        and the second is told and charged in full."""
+        seat = self.page.seats[0]
+        others = [Seat.objects.create(
+            screen=seat.screen, layout=seat.layout, area=seat.area,
+            number=number, row_index=seat.row_index, column_index=number,
+        ) for number in (8, 9)]
+        second = start_booking(
+            self.page.screening,
+            [(others[0], self.page.types['Adult']),
+             (others[1], self.page.types['Child'])], 0, 'another-tab')
+        second.promo_code = self.promo
+        second.save()
+        self.pay(self.first)
+        with self.assertRaisesMessage(PromoChanged,
+                                      'That code has been used up.'):
+            self.pay(second)
+        second.refresh_from_db()
+        self.assertIsNone(second.promo_code)
+        self.assertEqual(self.pay(second).amount_pence, 1550)
