@@ -25,7 +25,7 @@
             <li class="cluster">
               {% if match.poster %}<img alt="" width="46" height="69" src="{{ match.poster }}" referrerpolicy="no-referrer" loading="lazy">{% endif %}
               <span>{{ match.result.title }} ({% if match.result.year %}{{ match.result.year }}{% else %}year unknown{% endif %})</span>
-              {% if match.film_pk %}<span>Already added. <a href="{% url 'admin:screenings_film_change' match.film_pk %}">See the film</a></span>{% endif %}
+              {% if match.film_pk %}<span>Already added. <a href="{% url 'admin:screenings_film_change' match.film_pk %}">See the film</a></span>{% else %}<a href="{% url 'screenings_staff:film_review' match.result.tmdb_id %}">Review<span class="visually-hidden"> {{ match.result.title }}{% if match.result.year %} ({{ match.result.year }}){% endif %}</span></a>{% endif %}
             </li>
           {% endfor %}
         </ul>

@@ -172,3 +172,83 @@ class ReviewRuleTests(SimpleTestCase):
             suggested_trailer((TEASER, GERMAN, FAN_TRAILER, TRAILER)), 'abc')
         self.assertEqual(suggested_trailer((TEASER, FAN_TRAILER)), 'fan')
         self.assertEqual(suggested_trailer((TEASER, VIMEO)), '')
+
+
+class FilmReviewTests(StaffFilmsTestCase):
+    """Picking a match shows what TMDb has on a review screen, and
+    nothing is saved (architecture 4.15 steps 2 and 3, journey 13
+    "Review")."""
+
+    def setUp(self):
+        super().setUp()
+        self.join('Manager')
+        FakeTmdb.add(detail(videos=(TEASER, TRAILER, VIMEO)))
+
+    def review(self, tmdb_id=426063):
+        return self.client.get(reverse('screenings_staff:film_review',
+                                       args=[tmdb_id]))
+
+    def test_each_match_not_yet_added_links_to_its_review(self):
+        response = self.page(title='Nosferatu')
+        self.assertContains(response, reverse(
+            'screenings_staff:film_review', args=[426063]))
+
+    def test_the_review_shows_what_tmdb_has_and_saves_nothing(self):
+        response = self.review()
+        page = self.text(response)
+        for text in ('Nosferatu', '2024', 'A gothic tale of obsession.',
+                     'Official Trailer', 'No trailer'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+        self.assertContains(response, 'https://image.tmdb.org/t/p/w342/a.jpg')
+        form = response.context['form']
+        self.assertEqual(
+            (form['duration_minutes'].value(), form['age_rating'].value(),
+             form['trailer_key'].value()), (132, '15', 'abc'))
+        self.assertIn('TMDb lists 15 for the UK.', page)
+        self.assertEqual(Film.objects.count(), 0)
+        self.assertEqual(FakeTmdb.calls, [('film', 426063)])
+
+    def test_a_conflict_leaves_the_rating_unchosen(self):
+        FakeTmdb.add(detail(certificates=('12A', '15')))
+        response = self.review()
+        self.assertEqual(response.context['form']['age_rating'].value(), '')
+        self.assertIn("TMDb lists 12A and 15 for the UK, which don't agree.",
+                      self.text(response))
+
+    def test_a_missing_runtime_is_left_for_staff(self):
+        FakeTmdb.add(detail(runtime=None, synopsis='', poster_path=''))
+        form = self.review().context['form']
+        self.assertIsNone(form['duration_minutes'].value())
+
+    def test_what_tmdb_sent_is_kept_for_saving(self):
+        self.review()
+        self.assertEqual(
+            self.client.session['tmdb-review-426063']['title'], 'Nosferatu')
+
+    def test_a_film_already_added_goes_to_it(self):
+        film = Film.objects.create(title='Nosferatu', duration_minutes=132,
+                                   tmdb_id=426063)
+        response = self.review()
+        self.assertRedirects(response, reverse(
+            'admin:screenings_film_change', args=[film.pk]),
+            fetch_redirect_response=False)
+        self.assertEqual(FakeTmdb.calls, [])
+
+    def test_tmdb_down_offers_a_retry(self):
+        FakeTmdb.reachable = False
+        response = self.review()
+        self.assertIn(
+            "Couldn't reach the film database, try again in a moment.",
+            self.text(response))
+        self.assertContains(response, 'Try again</a>')
+
+    def test_no_token_says_its_not_set_up(self):
+        FakeTmdb.configured = False
+        self.assertIn("The film database isn't set up on this site.",
+                      self.text(self.review()))
+
+    def test_front_of_house_cant_review(self):
+        self.staff.groups.clear()
+        self.join('FrontOfHouse')
+        self.assertEqual(self.review().status_code, 403)
