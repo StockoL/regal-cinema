@@ -143,6 +143,28 @@ def attendance(start, end):
             for screening in screenings]
 
 
+def attendance_by(rows, group):
+    """Attendance added up by 'film' (by title), 'day' (the local date)
+    or 'all', with the no-show rate worked out again from the sums
+    rather than averaged across screenings."""
+    labels = {
+        'film': lambda screening: screening.film.title,
+        'day': lambda screening: timezone.localdate(screening.date_time),
+        'all': lambda screening: None,
+    }
+    grouped = {}
+    for row in rows:
+        label = labels[group](row['screening'])
+        sums = grouped.setdefault(label, {'label': label, 'sold': 0,
+                                          'checked_in': 0})
+        sums['sold'] += row['sold']
+        sums['checked_in'] += row['checked_in']
+    ordered = sorted(grouped.values(),
+                     key=lambda sums: (sums['label'] is None, sums['label']))
+    return [{**sums, 'no_show_percent': no_show_percent(
+        sums['sold'], sums['checked_in'])} for sums in ordered]
+
+
 def totals(rows, *keys):
     """The sum of each column named, for a report's totals row."""
     return {key: sum(row[key] for row in rows) for key in keys}

@@ -89,7 +89,30 @@
           <thead><tr><th scope="col">Screening</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
           <tbody>
             {% for row in attendance %}
-              <tr><th scope="row">{{ row.screening.film.title }}, {{ row.screening.date_time|date:"D j M, H:i" }}</th><td>{{ row.sold }}</td><td>{{ row.checked_in }}</td><td>{% if row.no_show_percent is None %}None sold{% else %}{{ row.no_show_percent }}%{% endif %}</td></tr>
+              <tr><th scope="row">{{ row.screening.film.title }}, {{ row.screening.date_time|date:"D j M, H:i" }}</th>{% include 'staff/_attendance_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>{% for row in attendance_by.all %}<tr><th scope="row">Total</th>{% include 'staff/_attendance_cells.html' %}</tr>{% endfor %}</tfoot>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="attendance-film" tabindex="0">
+        <table class="table">
+          <caption id="attendance-film">By film</caption>
+          <thead><tr><th scope="col">Film</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
+          <tbody>
+            {% for row in attendance_by.film %}
+              <tr><th scope="row">{{ row.label }}</th>{% include 'staff/_attendance_cells.html' %}</tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        </div>
+        <div class="table-wrapper" role="region" aria-labelledby="attendance-day" tabindex="0">
+        <table class="table">
+          <caption id="attendance-day">By day</caption>
+          <thead><tr><th scope="col">Day</th><th scope="col">Sold</th><th scope="col">Checked in</th><th scope="col">No-shows</th></tr></thead>
+          <tbody>
+            {% for row in attendance_by.day %}
+              <tr><th scope="row" class="nowrap">{{ row.label|date:"D j M Y" }}</th>{% include 'staff/_attendance_cells.html' %}</tr>
             {% endfor %}
           </tbody>
         </table>

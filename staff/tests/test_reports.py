@@ -11,10 +11,10 @@ from bookings.models import Booking, SeatBooking
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
 from bookings.tests.test_views import text_of
-from screenings.models import Screening, Seat, TicketType
+from screenings.models import Film, Screening, Seat, TicketType
 from membership.models import PromoCode
 from staff.reports import (
-    attendance, discounts, food_sales, ticket_mix, takings,
+    attendance, attendance_by, discounts, food_sales, ticket_mix, takings,
 )
 
 
@@ -282,7 +282,7 @@ class DiscountsTests(ReportsTestCase):
 def another_showing(screening, when, **fields):
     """The same film on the same screen at another local time."""
     return Screening.objects.create(
-        film=screening.film, screen=screening.screen,
+        film=fields.pop('film', screening.film), screen=screening.screen,
         layout=screening.layout, ticket_class=screening.ticket_class,
         date_time=timezone.make_aware(datetime(*when)), **fields)
 
@@ -317,19 +317,49 @@ class AttendanceTests(ReportsTestCase):
         another_showing(self.screening, (2026, 12, 7, 19, 0),
                         cancelled_at=timezone.now())
         another_showing(self.screening, (2027, 1, 1, 19, 0))
+        late = another_showing(
+            self.screening, (2026, 12, 5, 22, 0),
+            film=Film.objects.create(title='Metropolis',
+                                     duration_minutes=150))
+        night = paid(late, (2026, 12, 2, 10, 0), 900)
+        night.checked_in_at = timezone.now()
+        night.save()
+        SeatBooking.objects.create(
+            booking=night, screening=late, seat=seats[0], ticket_type=adult,
+            price_pence=900, vat_rate_percent=20)
 
     def test_each_screening_in_the_range_has_a_row(self):
         rows = attendance(date(2026, 12, 1), date(2026, 12, 31))
         self.assertEqual(
             [(row['screening'], row['sold'], row['checked_in'],
               row['no_show_percent']) for row in rows],
-            [(self.screening, 3, 2, 33), (self.empty, 0, 0, None)])
+            [(self.screening, 3, 2, 33),
+             (Screening.objects.get(film__title='Metropolis'), 1, 1, 0),
+             (self.empty, 0, 0, None)])
+
+    def test_films_and_days_add_up_their_screenings(self):
+        rows = attendance(date(2026, 12, 1), date(2026, 12, 31))
+        self.assertEqual(
+            [(row['label'], row['sold'], row['checked_in'],
+              row['no_show_percent'])
+             for row in attendance_by(rows, 'film')],
+            [('Metropolis', 1, 1, 0), ('Nosferatu', 3, 2, 33)])
+        self.assertEqual(
+            [(row['label'], row['sold'], row['checked_in'],
+              row['no_show_percent'])
+             for row in attendance_by(rows, 'day')],
+            [(date(2026, 12, 5), 4, 3, 25), (date(2026, 12, 6), 0, 0, None)])
+        self.assertEqual(
+            [(row['sold'], row['checked_in'], row['no_show_percent'])
+             for row in attendance_by(rows, 'all')],
+            [(4, 3, 25)])
 
     def test_the_page_shows_attendance(self):
         self.join('Manager')
         page = text_of(self.page(start='2026-12-01',
                                  end='2026-12-31').content.decode())
         for text in ('Attendance', 'Nosferatu, Sat 5 Dec, 19:00', '33%',
-                     'None sold'):
+                     'None sold', 'By film', 'By day', 'Sat 5 Dec 2026',
+                     '25%'):
             with self.subTest(text):
                 self.assertIn(text, page)

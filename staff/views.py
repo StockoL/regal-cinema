@@ -74,6 +74,9 @@ def reports(request):
         food = report.food_sales(start, end)
         context.update(food=food, food_total=report.totals(
             food, 'quantity', 'value'),
-            discounts=report.discounts(start, end),
-            attendance=report.attendance(start, end))
+            discounts=report.discounts(start, end))
+        attendance = report.attendance(start, end)
+        context.update(attendance=attendance, attendance_by={
+            group: report.attendance_by(attendance, group)
+            for group in ('film', 'day', 'all')})
     return render(request, 'staff/reports.html', context)

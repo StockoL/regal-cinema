@@ -1,0 +1,1 @@
+{% comment %}Sold, checked in and the no-show rate for one row of the attendance report.{% endcomment %}<td>{{ row.sold }}</td><td>{{ row.checked_in }}</td><td>{% if row.no_show_percent is None %}None sold{% else %}{{ row.no_show_percent }}%{% endif %}</td>
