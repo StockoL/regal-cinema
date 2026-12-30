@@ -771,3 +771,66 @@ class ExcelSalesTests(ReportsTestCase):
             ["Members' food and drink discount", 0, Decimal('0')],
             ['Paid by voucher', 1, Decimal('5')],
         ])
+
+
+class ExcelMoneyTests(ReportsTestCase):
+    """The Reconciliation and Payment cost sheets hold the same rows as
+    their sections of the page (4.28)."""
+
+    def setUp(self):
+        super().setUp()
+        self.join('Manager')
+        screening, _ = make_screening()
+        booking = paid(screening, (2026, 12, 1, 10, 0), 1550)
+        booking.stripe_fee_pence = 48
+        booking.stripe_net_pence = 1502
+        booking.save()
+        paid(screening, (2026, 12, 2, 10, 0), 2000)  # Fee not known yet.
+        refund = Refund.objects.create(
+            booking=booking, amount_pence=500, reason='Goodwill',
+            stripe_payment_intent_id='pi_1', status=Refund.Status.SUCCEEDED,
+            created_by=get_system_user())
+        Refund.objects.filter(pk=refund.pk).update(
+            created_at=timezone.make_aware(datetime(2026, 12, 3, 10, 0)))
+        response = self.client.get(reverse('staff:reports_excel'),
+                                   {'start': '2026-12-01',
+                                    'end': '2026-12-31'})
+        self.book = load_workbook(BytesIO(response.content))
+
+    def rows(self, title):
+        return [list(row) for row in
+                self.book[title].iter_rows(values_only=True)]
+
+    def test_the_reconciliation_sheet(self):
+        rows = self.rows('Reconciliation')
+        self.assertEqual(rows[:5], [
+            ['By payment day'] + [None] * 6,
+            ['Day', 'Bookings', 'Card', 'Voucher', 'Stripe fees', 'Net',
+             'Waiting for a fee'],
+            [datetime(2026, 12, 1), 1, 15.5, 0,
+             0.48, 15.02, 0],
+            [datetime(2026, 12, 2), 1, 20, 0,
+             0, 0, 1],
+            ['Total', 2, 35.5, 0, 0.48,
+             15.02, 1],
+        ])
+        self.assertIn(['Refunds to customers', 1, 5] + [None] * 4,
+                      rows)
+        self.assertIn(['Card takings less refunds', None, 30.5]
+                      + [None] * 4, rows)
+        self.assertIn(['Memberships paid for', 0, 0] + [None] * 4,
+                      rows)
+
+    def test_the_payment_cost_sheet(self):
+        rows = self.rows('Payment cost')
+        self.assertEqual(rows[:3], [
+            ['By month', None, None, None],
+            ['Month', 'Card', 'Stripe fees', 'Rate'],
+            [datetime(2026, 12, 1), 15.5, 0.48,
+             0.031],
+        ])
+        self.assertIn(['£10 to £19.99', 15.5, 0.48,
+                       0.031], rows)
+        self.assertIn(['Card online', 15.5, 0.48,
+                       0.031], rows)
+        self.assertIn(['Payments waiting for a fee', 1, None, None], rows)

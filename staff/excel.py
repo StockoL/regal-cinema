@@ -12,15 +12,17 @@ from . import reports as report
 
 MONEY = '£#,##0.00'
 DATE = 'd mmm yyyy'
+PERCENT = '0.0%'
 
 
 def pounds(pence):
     return Decimal(pence) / 100
 
 
-def add_table(sheet, title, headings, rows, money=()):
+def add_table(sheet, title, headings, rows, money=(), percent=()):
     """A titled table on a sheet, below anything already there, with
-    its money columns (counted from 0) shown as pounds."""
+    its money columns (counted from 0) shown as pounds and its percent
+    columns as percentages."""
     if sheet.max_row > 1:
         sheet.append([])
     sheet.append([title])
@@ -33,6 +35,8 @@ def add_table(sheet, title, headings, rows, money=()):
         for index, cell in enumerate(sheet[sheet.max_row]):
             if index in money:
                 cell.number_format = MONEY
+            elif index in percent:
+                cell.number_format = PERCENT
             elif index == 0 and not isinstance(cell.value, str):
                 cell.number_format = DATE
 
@@ -102,12 +106,68 @@ def discounts_sheet(book, start, end):
               ['What', 'Bookings', 'Amount'], rows, money=(2,))
 
 
+def reconciliation_sheet(book, start, end):
+    sheet = book.create_sheet('Reconciliation')
+    ledger = report.reconciliation(start, end)
+    total = report.totals(ledger, 'bookings', 'card', 'voucher', 'fee',
+                          'net', 'fee_unknown')
+    rows = [[row['period'], row['bookings'], pounds(row['card']),
+             pounds(row['voucher']), pounds(row['fee']), pounds(row['net']),
+             row['fee_unknown']] for row in ledger]
+    rows.append(['Total', total['bookings'], pounds(total['card']),
+                 pounds(total['voucher']), pounds(total['fee']),
+                 pounds(total['net']), total['fee_unknown']])
+    add_table(sheet, 'By payment day',
+              ['Day', 'Bookings', 'Card', 'Voucher', 'Stripe fees', 'Net',
+               'Waiting for a fee'], rows, money=(2, 3, 4, 5))
+    refunds = report.refunds_and_disputes(start, end)
+    members = report.memberships(start, end)
+    add_table(sheet, 'Refunds and disputes', ['What', 'How many', 'Amount'], [
+        ['Refunds to customers', refunds['refunds'],
+         pounds(refunds['refunded_pence'])],
+        ['Refunds of second payments', refunds['second_refunds'],
+         pounds(refunds['second_refunded_pence'])],
+        ['Refunds not made yet', refunds['unsettled_refunds'], None],
+        ['Memberships paid for', members['memberships'],
+         pounds(members['membership_pence'])],
+        ['Membership refunds', members['membership_refunds'],
+         pounds(members['membership_refunded_pence'])],
+        ['Disputes opened', refunds['disputes'],
+         pounds(refunds['disputed_pence'])],
+        ['Disputes closed', refunds['disputes_closed'], None],
+        ['Card takings less refunds', None,
+         pounds(refunds['card_less_refunds_pence'])],
+    ], money=(2,))
+
+
+def cost_rows(rows):
+    return [[row['label'], pounds(row['card']),
+             None if row['fee'] is None else pounds(row['fee']),
+             None if row['rate'] is None else round(row['rate'] / 100, 3)]
+            for row in rows]
+
+
+def payment_cost_sheet(book, start, end):
+    sheet = book.create_sheet('Payment cost')
+    figures = report.payment_cost(start, end)
+    headings = ['Card', 'Stripe fees', 'Rate']
+    for title, heading, group in (('By month', 'Month', 'month'),
+                                  ('By order size', 'Card payment', 'size'),
+                                  ('By payment method', 'Method',
+                                   'method')):
+        add_table(sheet, title, [heading] + headings,
+                  cost_rows(figures[group]), money=(1, 2), percent=(3,))
+    add_table(sheet, 'Not counted yet', ['What', 'How many'],
+              [['Payments waiting for a fee', figures['waiting']]])
+
+
 def workbook(start, end):
     """The workbook for a range of dates, as the bytes of an .xlsx file."""
     book = Workbook()
     book.remove(book.active)
     for sheet in (takings_sheet, tickets_sheet, food_sheet,
-                  discounts_sheet):
+                  discounts_sheet, reconciliation_sheet,
+                  payment_cost_sheet):
         sheet(book, start, end)
     out = BytesIO()
     book.save(out)
