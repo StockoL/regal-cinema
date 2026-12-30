@@ -11,16 +11,17 @@
   {% if promos %}
     <div class="table-wrapper" role="region" aria-labelledby="promo-codes" tabindex="0">
     <table class="table">
-      <thead><tr><th scope="col">Code</th><th scope="col">Takes off</th><th scope="col">Runs</th><th scope="col">Limited to</th><th scope="col">Used</th><th scope="col">Status</th></tr></thead>
+      <thead><tr><th scope="col">Code</th><th scope="col">Takes off</th><th scope="col">Runs</th><th scope="col">Limited to</th><th scope="col">Used</th><th scope="col">Status</th>{% if perms.membership.change_promocode %}<th scope="col">Change</th>{% endif %}</tr></thead>
       <tbody>
         {% for promo in promos %}
           <tr id="promo-{{ promo.pk }}">
-            <th scope="row">{{ promo.code }}</th>
+            <th scope="row" id="promo-{{ promo.pk }}-code">{{ promo.code }}</th>
             <td>{% if promo.kind == 'percent' %}{{ promo.amount }}%{% else %}{{ promo.amount|pounds }}{% endif %} off each ticket</td>
             <td>{% if promo.valid_from and promo.valid_until %}{{ promo.valid_from|date:"j M Y" }} to {{ promo.valid_until|date:"j M Y" }}{% elif promo.valid_from %}From {{ promo.valid_from|date:"j M Y" }}{% elif promo.valid_until %}Until {{ promo.valid_until|date:"j M Y" }}{% else %}Any time{% endif %}</td>
             <td>{% if promo.limits %}{{ promo.limits|join:"; " }}{% else %}Nothing{% endif %}</td>
             <td class="nowrap">{{ promo.used }}{% if promo.max_uses %} of {{ promo.max_uses }}{% endif %}</td>
             <td>{% if promo.is_active %}On{% else %}Switched off{% endif %}</td>
+            {% if perms.membership.change_promocode %}<td><a href="{% url 'membership_staff:promo_code_change' promo.pk %}" aria-describedby="promo-{{ promo.pk }}-code">Change</a></td>{% endif %}
           </tr>
         {% endfor %}
       </tbody>

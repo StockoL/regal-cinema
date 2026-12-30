@@ -779,3 +779,73 @@ class PromoCodeAddTests(TestCase):
                 self.assertIn(message, unescape(self.errors(response)))
         self.assertEqual(PromoCode.objects.count(), 1)
         self.assertFalse(AuditLogEntry.objects.exists())
+
+
+class PromoCodeChangeTests(TestCase):
+    """A manager changes a code or switches it off, saying why (4.2,
+    4.9)."""
+
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            'staff@example.com', 'a-long-pw-1', is_staff=True)
+        self.client.force_login(self.staff)
+        self.promo = PromoCode.objects.create(code='SPRING', amount=25)
+        self.url = reverse('membership_staff:promo_code_change',
+                           args=[self.promo.pk])
+        self.form = {'code': 'SPRING', 'kind': 'percent', 'amount': '25',
+                     'is_active': 'on', 'reason': 'Offer ended early'}
+
+    def join(self, group):
+        self.staff.groups.add(Group.objects.get(name=group))
+
+    def test_front_of_house_cant_change_a_code(self):
+        self.join('FrontOfHouse')
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, self.form).status_code,
+                         403)
+
+    def test_the_form_starts_with_the_code_as_it_is(self):
+        self.join('Manager')
+        response = self.client.get(self.url)
+        self.assertContains(response, 'value="SPRING"')
+        self.assertContains(response, 'Change SPRING')
+
+    def test_switching_a_code_off_is_logged(self):
+        self.join('Manager')
+        form = {**self.form}
+        del form['is_active']
+        response = self.client.post(self.url, form)
+        self.assertRedirects(response,
+                             reverse('membership_staff:promo_codes'),
+                             fetch_redirect_response=False)
+        self.promo.refresh_from_db()
+        self.assertFalse(self.promo.is_active)
+        entry = AuditLogEntry.objects.get()
+        self.assertEqual(
+            (entry.action_type, entry.reason),
+            (AuditLogEntry.Action.PROMO_CODE_CHANGED,
+             'SPRING: Offer ended early'))
+        self.assertIn('SPRING changed.', text_of(self.client.get(
+            reverse('membership_staff:promo_codes')).content.decode()))
+
+    def test_a_code_keeps_its_own_name_without_a_clash(self):
+        self.join('Manager')
+        response = self.client.post(self.url, {**self.form, 'amount': '30'})
+        self.assertEqual(response.status_code, 302)
+        self.promo.refresh_from_db()
+        self.assertEqual(self.promo.amount, 30)
+
+    def test_a_code_for_a_past_showing_can_still_be_changed(self):
+        self.join('Manager')
+        screening, _ = make_screening()  # Saturday 5 December 2026.
+        self.assertLess(screening.date_time, timezone.now())
+        self.promo.screening = screening
+        self.promo.save()
+        response = self.client.post(
+            self.url, {**self.form, 'screening': screening.pk})
+        self.assertEqual(response.status_code, 302)
+
+    def test_the_list_links_each_code_to_its_form(self):
+        self.join('Manager')
+        self.assertContains(self.client.get(
+            reverse('membership_staff:promo_codes')), f'href="{self.url}"')

@@ -1,4 +1,5 @@
 from django import forms
+from django.db.models import Q
 from django.utils import timezone
 
 from screenings.models import Film, Screening, TicketType
@@ -65,11 +66,15 @@ class PromoCodeForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['film'].queryset = Film.objects.filter(is_active=True)
+        # A code keeps its film or showing when it's changed, even once
+        # the film is retired or the showing has passed.
+        self.fields['film'].queryset = Film.objects.filter(
+            Q(is_active=True) | Q(pk=self.instance.film_id))
         self.fields['film'].empty_label = 'Any film'
         self.fields['screening'].empty_label = 'Any showing'
         self.fields['screening'].queryset = (
-            Screening.objects.filter(date_time__gte=timezone.now())
+            Screening.objects.filter(Q(date_time__gte=timezone.now())
+                                     | Q(pk=self.instance.screening_id))
             .select_related('film', 'screen').order_by('date_time'))
         self.fields['ticket_types'].queryset = TicketType.objects.all()
 

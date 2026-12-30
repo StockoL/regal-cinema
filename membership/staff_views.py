@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.db.models import Count, Q
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.formats import date_format
 from django.utils.timezone import localtime
 
@@ -67,3 +67,20 @@ def promo_code_add(request):
     return render(request, 'membership/staff/promo_code_form.html',
                   {'form': form, 'heading': 'Add a promo code',
                    'button': 'Add the code'})
+
+
+@staff_permission_required('membership.change_promocode')
+def promo_code_change(request, pk):
+    """Change a promo code or switch it off, saying why. Bookings that
+    used it keep the discount stored when they were paid for (4.2)."""
+    promo = get_object_or_404(PromoCode, pk=pk)
+    form = PromoCodeForm(request.POST or None, instance=promo)
+    if request.method == 'POST' and form.is_valid():
+        promo = save_promo(form.save(commit=False), request.user,
+                           form.cleaned_data['reason'],
+                           ticket_types=form.cleaned_data['ticket_types'])
+        messages.success(request, f'{promo.code} changed.')
+        return redirect('membership_staff:promo_codes')
+    return render(request, 'membership/staff/promo_code_form.html',
+                  {'form': form, 'heading': f'Change {promo.code}',
+                   'button': 'Save the changes'})
