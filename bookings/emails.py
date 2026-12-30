@@ -90,6 +90,23 @@ def queue_cancellation_approved(cancellation, voucher):
     )
 
 
+def queue_cancellation_refunded(cancellation, voucher):
+    """Tell the customer their cancellation was refunded: what goes
+    back to the card, and what went back on a voucher, with its code
+    (4.22)."""
+    booking = cancellation.booking
+    if booking.user is None:
+        return None
+    return queue_email(
+        OutboundEmail.Kind.REFUND_ISSUED, booking.user.email,
+        'booking_refunded', {
+            'booking': booking, 'cancellation': cancellation,
+            'voucher': voucher,
+        },
+        booking=booking,
+    )
+
+
 def send_outbound_email(email_pk):
     """Send one queued email and record what happened. A failure is
     counted and kept, never raised, so it can't undo the change the

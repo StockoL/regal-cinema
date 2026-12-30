@@ -549,6 +549,24 @@ class RefundCancellationTests(TestCase):
         old.refresh_from_db()
         self.assertEqual(old.remaining_value_pence, 0)
 
+    def test_the_customer_is_told_what_goes_back_to_the_card(self):
+        self.refund()
+        sent, = mail.outbox
+        self.assertEqual(sent.to, ['customer@example.com'])
+        self.assertIn('£18.50', sent.body)
+        self.assertIn('Moving away, so a voucher is no use', sent.body)
+        self.assertNotIn('voucher for', sent.body)
+        self.assertEqual(self.booking.emails.get().kind,
+                         OutboundEmail.Kind.REFUND_ISSUED)
+
+    def test_the_email_gives_the_voucher_share_and_its_code(self):
+        voucher = self.paid_by_voucher(1000, 850)
+        self.refund()
+        sent, = mail.outbox
+        self.assertIn('£10.00', sent.body)
+        self.assertIn('£8.50', sent.body)
+        self.assertIn(voucher.code, sent.body)
+
     def assert_refused(self):
         with self.assertRaises(CardRefundNotPossible):
             with self.captureOnCommitCallbacks(execute=True):
@@ -557,6 +575,7 @@ class RefundCancellationTests(TestCase):
         self.assertEqual(self.request.status, Cancellation.Status.REQUESTED)
         self.assertFalse(Refund.objects.exists())
         self.assertFalse(AuditLogEntry.objects.exists())
+        self.assertEqual(mail.outbox, [])
 
     def test_a_card_payment_at_the_venue_cant_be_refunded_here(self):
         """It went through the venue's own terminal, which the site

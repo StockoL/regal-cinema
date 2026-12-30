@@ -23,6 +23,7 @@ from .emails import (
     queue_booking_confirmation,
     queue_cancellation_approved,
     queue_cancellation_declined,
+    queue_cancellation_refunded,
     queue_late_payment_refund,
 )
 from .models import (
@@ -552,8 +553,10 @@ def refund_cancellation(cancellation, staff, note, food_note=''):
                          booking.amount_charged_pence,
                          'Cancelled at the customer\'s request',
                          created_by=staff)
+        voucher = give_voucher_share_back(booking)
         log_action(staff, AuditLogEntry.Action.REFUND, note,
-                   booking=booking, voucher=give_voucher_share_back(booking))
+                   booking=booking, voucher=voucher)
+        queue_cancellation_refunded(cancellation, voucher)
     return cancellation
 
 
