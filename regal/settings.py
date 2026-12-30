@@ -234,6 +234,8 @@ TEST_RUNNER = 'regal.test_runner.RegalTestRunner'
 # film. Empty means the film database isn't set up, and films are
 # added by hand.
 TMDB_API_TOKEN = os.environ.get('TMDB_API_TOKEN', '')
+# The test runner swaps in the fake.
+TMDB_PROVIDER = 'screenings.tmdb.client.TmdbClient'
 
 
 # Scheduled work (architecture 4.32)

@@ -6,7 +6,9 @@ from django.test import SimpleTestCase, override_settings
 from screenings.tmdb.base import (
     FilmDetail, SearchResult, TmdbNotConfigured, TmdbUnavailable, Video,
 )
+from screenings.tmdb import get_tmdb
 from screenings.tmdb.client import TmdbClient
+from screenings.tmdb.fake import FakeTmdb
 
 
 def answer(data=None, status=200, bad_json=False):
@@ -178,3 +180,60 @@ class TmdbFilmTests(SimpleTestCase):
     def test_an_answer_without_a_title_cant_be_used(self):
         with self.assertRaises(TmdbUnavailable):
             self.film({'id': 426063, 'runtime': 132})
+
+
+def detail(tmdb_id=426063, title='Nosferatu', **fields):
+    """A FilmDetail for the fake, complete unless told otherwise."""
+    values = dict(tmdb_id=tmdb_id, title=title, year=2024,
+                  synopsis='A gothic tale of obsession.', runtime=132,
+                  poster_path='/a.jpg', videos=(), certificates=('15',))
+    values.update(fields)
+    return FilmDetail(**values)
+
+
+class FakeTmdbTests(SimpleTestCase):
+    """The suite's stand-in for TMDb, so no test ever calls it."""
+
+    def setUp(self):
+        FakeTmdb.reset()
+        FakeTmdb.add(detail())
+        FakeTmdb.add(detail(653, 'Nosferatu', year=1922))
+        FakeTmdb.add(detail(1, 'Metropolis', year=1927))
+
+    def test_the_tests_always_get_the_fake(self):
+        with override_settings(TMDB_API_TOKEN='a-real-looking-token'):
+            self.assertIsInstance(get_tmdb(), FakeTmdb)
+
+    def test_search_matches_part_of_a_title(self):
+        results = get_tmdb().search('nosfer')
+        self.assertEqual(
+            [(result.tmdb_id, result.year) for result in results],
+            [(426063, 2024), (653, 1922)])
+        self.assertEqual(results[0], SearchResult(426063, 'Nosferatu', 2024,
+                                                  '/a.jpg'))
+
+    def test_a_film_comes_back_as_it_was_added(self):
+        self.assertEqual(get_tmdb().film(1).title, 'Metropolis')
+        self.assertEqual(FakeTmdb.calls, [('film', 1)])
+
+    def test_it_can_act_unconfigured_or_unreachable(self):
+        FakeTmdb.configured = False
+        with self.assertRaises(TmdbNotConfigured):
+            get_tmdb()
+        FakeTmdb.configured = True
+        FakeTmdb.reachable = False
+        tmdb = get_tmdb()
+        for call in (lambda: tmdb.search('Nosferatu'), lambda: tmdb.film(1)):
+            with self.assertRaises(TmdbUnavailable):
+                call()
+
+    def test_a_film_it_doesnt_have_is_unavailable(self):
+        with self.assertRaises(TmdbUnavailable):
+            get_tmdb().film(999)
+
+    def test_reset_clears_everything(self):
+        FakeTmdb.reachable = False
+        get_tmdb()
+        FakeTmdb.reset()
+        self.assertEqual((FakeTmdb.films, FakeTmdb.calls, FakeTmdb.reachable,
+                          FakeTmdb.configured), ({}, [], True, True))
