@@ -132,8 +132,9 @@ class FindPromoTests(TestCase):
         self.assert_refused('GONE', 'That code has expired.')
 
     def used(self, promo, user=None, status=Booking.Status.PAID,
-             hold_minutes=None):
-        """Another booking that used the code."""
+             hold_minutes=None, at_pay=True):
+        """Another booking that used the code. A pending one holds a
+        seat, priced if it has reached Pay."""
         other = Booking.objects.create(screening=self.screening, user=user,
                                        status=status, promo_code=promo)
         if hold_minutes is not None:
@@ -142,6 +143,7 @@ class FindPromoTests(TestCase):
                 seat=self.seats[0], session_key='other',
                 ticket_type=TicketType.objects.get(name='Adult'),
                 expires_at=timezone.now() + timedelta(minutes=hold_minutes),
+                price_pence=675 if at_pay else None,
             )
         return other
 
@@ -152,10 +154,19 @@ class FindPromoTests(TestCase):
         self.used(promo)
         self.assert_refused('TWO', 'That code has been used up.')
 
-    def test_a_checkout_still_holding_its_seats_counts_as_a_use(self):
+    def test_a_checkout_that_reached_pay_counts_as_a_use(self):
         promo = PromoCode.objects.create(code='ONE', amount=10, max_uses=1)
         self.used(promo, status=Booking.Status.PENDING, hold_minutes=5)
         self.assert_refused('ONE', 'That code has been used up.')
+
+    def test_entering_a_code_doesnt_use_it_up(self):
+        """Only Pay reserves a use, as for vouchers and free tickets,
+        so two customers who have both entered the last use don't block
+        each other (4.13)."""
+        promo = PromoCode.objects.create(code='ONE', amount=10, max_uses=1)
+        self.used(promo, status=Booking.Status.PENDING, hold_minutes=5,
+                  at_pay=False)
+        self.assertEqual(find_promo('ONE', self.booking), promo)
 
     def test_a_checkout_whose_seats_ran_out_doesnt_count(self):
         promo = PromoCode.objects.create(code='ONE', amount=10, max_uses=1)

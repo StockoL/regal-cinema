@@ -24,9 +24,12 @@ def in_words(items):
 
 def uses(promo, booking):
     """The other bookings that have used a code: paid ones, and pending
-    ones still holding their seats. Worked out each time, never kept as
-    a counter (4.2)."""
-    holding = SeatHold.objects.live().values('booking')
+    ones that reached Pay and still hold their seats, as Pay reserves a
+    use. Entering a code reserves nothing, so two customers who have
+    both entered the last use don't block each other. Worked out each
+    time, never kept as a counter (4.2)."""
+    holding = SeatHold.objects.live().filter(
+        price_pence__isnull=False).values('booking')
     return (Booking.objects.filter(promo_code=promo)
             .filter(Q(status__in=[Booking.Status.PAID,
                                   Booking.Status.CANCELLATION_REQUESTED])
