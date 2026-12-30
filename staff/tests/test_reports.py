@@ -17,9 +17,9 @@ from bookings.tests.test_views import text_of
 from screenings.models import (
     Film, Screening, ScreeningClosedArea, Seat, TicketType,
 )
-from membership.models import PromoCode
+from membership.models import MembershipPurchase, MembershipTier, PromoCode
 from staff.reports import (
-    attendance, attendance_by, discounts, food_sales, occupancy,
+    attendance, attendance_by, discounts, food_sales, memberships, occupancy,
     occupancy_by, reconciliation, refunds_and_disputes, ticket_mix, takings,
     totals,
 )
@@ -531,5 +531,57 @@ class RefundsAndDisputesTests(ReportsTestCase):
                      'Disputes opened', '£27.00', '1 closed',
                      'Card takings less refunds', '£19.00',
                      '1 refund not made yet'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+class MembershipTakingsTests(ReportsTestCase):
+    """Memberships paid for by card in the range and their refunds, kept
+    apart from the bookings so the card total can be matched to Stripe
+    (4.28)."""
+
+    def setUp(self):
+        super().setUp()
+        tier = MembershipTier.objects.create(name='Friend',
+                                             annual_fee_pence=3000)
+        customer = get_user_model().objects.create_user(
+            'jo@example.com', 'a-long-pw-1')
+
+        def bought(when, status=MembershipPurchase.Status.PAID):
+            at = when and timezone.make_aware(datetime(*when))
+            return MembershipPurchase.objects.create(
+                user=customer, tier=tier, amount_paid_pence=3000,
+                status=status, stripe_payment_intent_id='pi_m',
+                purchased_at=at, expires_at=at and at + timedelta(days=365))
+
+        bought((2026, 12, 2, 10, 0))
+        withdrawn = bought((2026, 12, 3, 10, 0),
+                           MembershipPurchase.Status.REFUNDED)
+        bought((2026, 11, 2, 10, 0))
+        bought(None, MembershipPurchase.Status.PENDING)  # Never paid.
+        refund = Refund.objects.create(
+            membership_purchase=withdrawn, amount_pence=3000,
+            reason='Withdrawn within 14 days', stripe_payment_intent_id='pi_m',
+            status=Refund.Status.SUCCEEDED, created_by=get_system_user())
+        Refund.objects.filter(pk=refund.pk).update(
+            created_at=timezone.make_aware(datetime(2026, 12, 10, 10, 0)))
+
+    def test_memberships_paid_and_refunded_in_the_range(self):
+        self.assertEqual(
+            memberships(date(2026, 12, 1), date(2026, 12, 31)),
+            {'memberships': 2, 'membership_pence': 6000,
+             'membership_refunds': 1, 'membership_refunded_pence': 3000})
+
+    def test_booking_refunds_leave_out_membership_ones(self):
+        figures = refunds_and_disputes(date(2026, 12, 1),
+                                       date(2026, 12, 31))
+        self.assertEqual(figures['refunds'], 0)
+
+    def test_the_page_shows_memberships(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-12-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Memberships paid for', '£60.00',
+                     'Membership refunds', '£30.00'):
             with self.subTest(text):
                 self.assertIn(text, page)

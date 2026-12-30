@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from bookings.models import Booking, Refund, SeatBooking
 from concessions.models import OrderItem
+from membership.models import MembershipPurchase
 from screenings.models import Screening
 from screenings.services import layout_seats
 
@@ -103,6 +104,23 @@ def refunds_and_disputes(start, end):
     card = paid_between(start, end).aggregate(
         card=Coalesce(Sum('amount_charged_pence'), 0))['card']
     figures['card_less_refunds_pence'] = card - figures['refunded_pence']
+    return figures
+
+
+def memberships(start, end):
+    """Memberships paid for by card on these dates, whatever happened to
+    them since, and membership refunds made on them, kept apart from the
+    bookings so the card total can be matched to Stripe (4.28)."""
+    first, after = day_bounds(start, end)
+    figures = MembershipPurchase.objects.filter(
+        purchased_at__gte=first, purchased_at__lt=after,
+    ).aggregate(memberships=Count('pk'),
+                membership_pence=Coalesce(Sum('amount_paid_pence'), 0))
+    figures.update(Refund.objects.filter(
+        membership_purchase__isnull=False, status=Refund.Status.SUCCEEDED,
+        created_at__gte=first, created_at__lt=after,
+    ).aggregate(membership_refunds=Count('pk'),
+                membership_refunded_pence=Coalesce(Sum('amount_pence'), 0)))
     return figures
 
 

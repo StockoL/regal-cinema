@@ -86,6 +86,7 @@ def reports(request):
                 ledger, 'bookings', 'card', 'voucher', 'fee', 'net',
                 'fee_unknown'),
             refunds=report.refunds_and_disputes(start, end),
+            memberships=report.memberships(start, end),
         )
         occupancy = report.occupancy(attendance)
         context.update(occupancy=occupancy, occupancy_by={
