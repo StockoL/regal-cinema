@@ -220,7 +220,25 @@ class RefundFromQueueTests(TestCase):
 
     def test_front_of_house_isnt_offered_it(self):
         self.staff.groups.set([Group.objects.get(name='FrontOfHouse')])
-        self.assertNotContains(self.client.get(self.url), 'to card')
+        response = self.client.get(self.url)
+        self.assertNotContains(response, 'to card')
+        self.assertNotContains(response, 'If refunded')
+
+    def test_the_manager_sees_where_the_money_would_go(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'If refunded: £18.50 back to the '
+                                      'card, with no fee,')
+
+    def test_a_voucher_share_is_shown_going_back_on_the_voucher(self):
+        """Without it, the button's card amount reads as everything
+        the customer gets back."""
+        Booking.objects.filter(pk=self.booking.pk).update(
+            amount_charged_pence=1000, voucher_applied_pence=850,
+        )
+        response = self.client.get(self.url)
+        self.assertContains(response, 'If refunded: £10.00 back to the '
+                                      'card and £8.50 back on their '
+                                      'voucher, with no fee,')
 
     def test_refunding_says_what_went_back(self):
         response = self.refund()
