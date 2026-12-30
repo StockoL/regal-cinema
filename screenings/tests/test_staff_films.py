@@ -3,13 +3,17 @@ from html import unescape
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.cache import caches
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from bookings.tests.test_views import text_of
 from screenings.models import Film
 from screenings.tests.test_tmdb import detail
+from screenings.tmdb.base import Video
 from screenings.tmdb.fake import FakeTmdb
+from screenings.tmdb.review import (
+    rating_note, suggested_rating, suggested_trailer, trailer_choices,
+)
 
 
 class StaffFilmsTestCase(TestCase):
@@ -120,3 +124,51 @@ class FilmsPageTests(StaffFilmsTestCase):
         self.assertEqual(response.status_code, 429)
         self.assertIn('Too many searches', self.text(response))
         self.assertEqual(len(FakeTmdb.calls), 30)
+
+
+TRAILER = Video('abc', 'Official Trailer', 'YouTube', 'Trailer', True, 'en')
+TEASER = Video('tea', 'Teaser', 'YouTube', 'Teaser', True, 'en')
+FAN_TRAILER = Video('fan', 'Trailer', 'YouTube', 'Trailer', False, 'en')
+GERMAN = Video('ger', 'Trailer', 'YouTube', 'Trailer', True, 'de')
+VIMEO = Video('vim', 'Trailer', 'Vimeo', 'Trailer', True, 'en')
+
+
+class ReviewRuleTests(SimpleTestCase):
+    """What the review screen suggests. A UK certificate is advice:
+    only one recognised certificate is filled in, and anything else is
+    left for staff to judge (4.15, journey 13 "Review")."""
+
+    def test_one_recognised_certificate_is_suggested(self):
+        self.assertEqual(suggested_rating(('15',)), '15')
+        self.assertEqual(rating_note(('15',)),
+                         'TMDb lists 15 for the UK. Check it before saving.')
+
+    def test_no_certificate_is_left_for_staff(self):
+        self.assertEqual(suggested_rating(()), '')
+        self.assertEqual(rating_note(()), (
+            "TMDb doesn't list a UK certificate. Check the BBFC's "
+            'rating and choose one.'))
+
+    def test_conflicting_certificates_are_left_for_staff(self):
+        self.assertEqual(suggested_rating(('12A', '15')), '')
+        self.assertEqual(rating_note(('12A', '15')), (
+            "TMDb lists 12A and 15 for the UK, which don't agree. Check "
+            "the BBFC's rating and choose one."))
+
+    def test_a_certificate_the_site_cant_use_is_left_for_staff(self):
+        self.assertEqual(suggested_rating(('R18',)), '')
+        self.assertEqual(rating_note(('R18',)), (
+            "TMDb lists R18 for the UK, which isn't one of the ratings "
+            "here. Check the BBFC's rating and choose one."))
+
+    def test_only_youtube_videos_can_be_chosen(self):
+        self.assertEqual(
+            [key for key, _ in trailer_choices((TRAILER, VIMEO, TEASER))],
+            ['abc', 'tea', ''])
+        self.assertEqual(trailer_choices(())[-1], ('', 'No trailer'))
+
+    def test_an_official_english_trailer_is_suggested_first(self):
+        self.assertEqual(
+            suggested_trailer((TEASER, GERMAN, FAN_TRAILER, TRAILER)), 'abc')
+        self.assertEqual(suggested_trailer((TEASER, FAN_TRAILER)), 'fan')
+        self.assertEqual(suggested_trailer((TEASER, VIMEO)), '')
