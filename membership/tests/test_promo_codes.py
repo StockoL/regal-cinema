@@ -698,3 +698,84 @@ class PromoCodeListTests(TestCase):
         PromoCode.objects.create(code='PREVIEW', amount=10,
                                  screening=screening)
         self.assertIn('Nosferatu, Sat 5 Dec, 19:00', self.page())
+
+
+class PromoCodeAddTests(TestCase):
+    """A manager adds a code on its own page, saying why (4.2, 4.9)."""
+
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            'staff@example.com', 'a-long-pw-1', is_staff=True)
+        self.client.force_login(self.staff)
+        self.url = reverse('membership_staff:promo_code_add')
+        self.form = {'code': 'spring', 'kind': 'percent', 'amount': '25',
+                     'reason': 'Spring half-term offer'}
+
+    def join(self, group):
+        self.staff.groups.add(Group.objects.get(name=group))
+
+    def post(self, **changes):
+        return self.client.post(self.url, {**self.form, **changes})
+
+    def errors(self, response):
+        return text_of(response.content.decode())
+
+    def test_front_of_house_cant_add_a_code(self):
+        self.join('FrontOfHouse')
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.post().status_code, 403)
+        self.assertFalse(PromoCode.objects.exists())
+
+    def test_a_manager_adds_a_code_with_its_rules(self):
+        self.join('Manager')
+        film = Film.objects.create(title='Nosferatu', duration_minutes=94)
+        child = TicketType.objects.get_or_create(name='Child')[0]
+        response = self.post(
+            kind='fixed', amount='150', valid_from='2027-03-01T00:00',
+            valid_until='2027-03-31T23:59', max_uses='100',
+            max_uses_per_user='1', film=film.pk, ticket_types=[child.pk],
+            weekdays=['0', '1'], members_only='on', is_active='on')
+        self.assertRedirects(response,
+                             reverse('membership_staff:promo_codes'),
+                             fetch_redirect_response=False)
+        promo = PromoCode.objects.get()
+        self.assertEqual(
+            (promo.code, promo.kind, promo.amount, promo.max_uses,
+             promo.max_uses_per_user, promo.film, promo.weekdays,
+             promo.members_only, promo.is_active,
+             list(promo.ticket_types.all())),
+            ('SPRING', 'fixed', 150, 100, 1, film, [0, 1], True, True,
+             [child]))
+        self.assertEqual(timezone.localtime(promo.valid_until).day, 31)
+        entry = AuditLogEntry.objects.get()
+        self.assertEqual(
+            (entry.action_type, entry.reason),
+            (AuditLogEntry.Action.PROMO_CODE_ADDED,
+             'SPRING: Spring half-term offer'))
+        self.assertIn('SPRING added.', text_of(self.client.get(
+            reverse('membership_staff:promo_codes')).content.decode()))
+
+    def test_the_list_links_to_the_form_for_a_manager(self):
+        self.join('Manager')
+        self.assertContains(self.client.get(
+            reverse('membership_staff:promo_codes')), f'href="{self.url}"')
+
+    def test_each_mistake_is_explained(self):
+        self.join('Manager')
+        PromoCode.objects.create(code='SUMMER', amount=10)
+        for changes, message in [
+            ({'reason': ' '}, 'Say why, so the log explains it later.'),
+            ({'code': ' '}, 'Enter the code customers will type.'),
+            ({'code': 'summer'}, "There's already a code called SUMMER."),
+            ({'amount': '0'}, 'Enter an amount of 1 or more.'),
+            ({'amount': '101'}, "A percentage can't be over 100."),
+            ({'valid_from': '2027-03-31T00:00',
+              'valid_until': '2027-03-01T00:00'},
+             'The end has to be after the start.'),
+        ]:
+            with self.subTest(message):
+                response = self.post(**changes)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(message, unescape(self.errors(response)))
+        self.assertEqual(PromoCode.objects.count(), 1)
+        self.assertFalse(AuditLogEntry.objects.exists())

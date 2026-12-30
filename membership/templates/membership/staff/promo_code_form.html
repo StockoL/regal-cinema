@@ -1,0 +1,17 @@
+{% extends 'staff_base.html' %}
+
+{% block title %}{{ heading }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <h1>{{ heading }}</h1>
+    <p><a href="{% url 'membership_staff:promo_codes' %}">Back to promo codes</a></p>
+    <form class="flow" method="post" novalidate>
+      {% csrf_token %}
+      {{ form }}
+      <button class="button" type="submit" data-variant="primary">{{ button }}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

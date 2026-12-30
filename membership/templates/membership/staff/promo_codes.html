@@ -7,6 +7,7 @@
 <div class="wrapper region flow">
   <h1 id="promo-codes">Promo codes</h1>
   <p>A code takes money off each ticket, never food and drink, and doesn't add to a member's discount: each ticket gets whichever price is lower.</p>
+  {% if perms.membership.add_promocode %}<p><a class="button" data-variant="primary" href="{% url 'membership_staff:promo_code_add' %}">Add a promo code</a></p>{% endif %}
   {% if promos %}
     <div class="table-wrapper" role="region" aria-labelledby="promo-codes" tabindex="0">
     <table class="table">

@@ -1,13 +1,16 @@
+from django.contrib import messages
 from django.db.models import Count, Q
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils.formats import date_format
 from django.utils.timezone import localtime
 
 from bookings.models import Booking
 from staff.views import staff_permission_required
 
+from .forms import PromoCodeForm
 from .models import PromoCode
 from .promos import in_words
+from .services import save_promo
 
 
 def limits(promo):
@@ -48,3 +51,19 @@ def promo_codes(request):
         promo.limits = limits(promo)
     return render(request, 'membership/staff/promo_codes.html',
                   {'promos': promos})
+
+
+@staff_permission_required('membership.add_promocode')
+def promo_code_add(request):
+    """Add a promo code, saying why, through save_promo so the audit
+    log has it (4.2, 4.9)."""
+    form = PromoCodeForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        promo = save_promo(form.save(commit=False), request.user,
+                           form.cleaned_data['reason'],
+                           ticket_types=form.cleaned_data['ticket_types'])
+        messages.success(request, f'{promo.code} added.')
+        return redirect('membership_staff:promo_codes')
+    return render(request, 'membership/staff/promo_code_form.html',
+                  {'form': form, 'heading': 'Add a promo code',
+                   'button': 'Add the code'})
