@@ -7,6 +7,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 
+from . import reports as report
 from .forms import ReportRangeForm
 
 
@@ -54,8 +55,16 @@ def reports(request):
     today = timezone.localdate()
     form = ReportRangeForm(request.GET or {
         'start': today - timedelta(days=29), 'end': today})
-    start = end = None
+    context = {'form': form, 'start': None, 'end': None}
     if form.is_valid():
         start, end = form.cleaned_data['start'], form.cleaned_data['end']
-    return render(request, 'staff/reports.html',
-                  {'form': form, 'start': start, 'end': end})
+        daily = report.takings(start, end, 'day')
+        context.update(
+            start=start, end=end,
+            takings={'day': daily,
+                     'week': report.takings(start, end, 'week'),
+                     'month': report.takings(start, end, 'month')},
+            takings_total=report.totals(daily, 'bookings', 'card',
+                                        'voucher', 'total'),
+        )
+    return render(request, 'staff/reports.html', context)

@@ -1,0 +1,13 @@
+{% load screenings_extras %}{% comment %}One table of takings. rows are the periods, each with the date it starts, shown with label_format after any prefix. id, caption and heading name the table and its first column, and total is the range's totals row.{% endcomment %}
+<div class="table-wrapper" role="region" aria-labelledby="{{ id }}" tabindex="0">
+<table class="table">
+  <caption id="{{ id }}">{{ caption }}</caption>
+  <thead><tr><th scope="col">{{ heading }}</th><th scope="col">Bookings</th><th scope="col">Card</th><th scope="col">Voucher</th><th scope="col">Total</th></tr></thead>
+  <tbody>
+    {% for row in rows %}
+      <tr><th scope="row" class="nowrap">{% if prefix %}{{ prefix }} {% endif %}{{ row.period|date:label_format }}</th><td>{{ row.bookings }}</td><td>{{ row.card|pounds }}</td><td>{{ row.voucher|pounds }}</td><td>{{ row.total|pounds }}</td></tr>
+    {% endfor %}
+  </tbody>
+  <tfoot><tr><th scope="row">Total</th><td>{{ total.bookings }}</td><td>{{ total.card|pounds }}</td><td>{{ total.voucher|pounds }}</td><td>{{ total.total|pounds }}</td></tr></tfoot>
+</table>
+</div>

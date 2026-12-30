@@ -12,6 +12,17 @@
   </form>
   {% if start %}
     <p>Showing {{ start|date:"j F Y" }} to {{ end|date:"j F Y" }}.</p>
+    <section class="flow" aria-labelledby="takings">
+      <h2 id="takings">Takings</h2>
+      <p>By the day each booking was paid, including bookings cancelled or refunded since. Refunds are counted on their own dates.</p>
+      {% if takings.day %}
+        {% include 'staff/_takings.html' with id='takings-day' caption='By day' heading='Day' rows=takings.day label_format='D j M Y' total=takings_total %}
+        {% include 'staff/_takings.html' with id='takings-week' caption='By week' heading='Week' prefix='Week of' rows=takings.week label_format='j M Y' total=takings_total %}
+        {% include 'staff/_takings.html' with id='takings-month' caption='By month' heading='Month' rows=takings.month label_format='F Y' total=takings_total %}
+      {% else %}
+        <p>Nothing was paid for on these dates.</p>
+      {% endif %}
+    </section>
   {% endif %}
 </div>
 {% endblock %}
