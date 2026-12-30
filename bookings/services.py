@@ -261,10 +261,10 @@ def settle_payment(booking, payment_intent_id, amount_pence, *,
     confirmed, or refunded if its seats have gone. A payment that isn't
     for the booking's current session, or not for the amount and basket
     agreed at Pay, is refunded and the booking stays pending, so a
-    booking is only ever confirmed for what was paid. A settled booking paid again by a
-    different payment has that payment refunded. The booking is locked
-    first, so two reports of one payment act once. Returns whether this
-    call confirmed the booking."""
+    booking is only ever confirmed for what was paid. A settled booking
+    paid again by a different payment has that payment refunded. The
+    booking is locked first, so two reports of one payment act once.
+    Returns whether this call confirmed the booking."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
         if booking.status != Booking.Status.PENDING:
