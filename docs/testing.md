@@ -148,6 +148,7 @@ The suite has 859 tests, run on 20 December 2026 at `c908711`; all passed. The t
 | `screenings/tests/test_views.py` | 30 | The base template's landmarks, skip link, logo, description and footer, and What's on by day: the day strip, the film cards and their posters, and times that link to their seats or say why they can't be booked online |
 | `staff/tests/test_audit.py` | 7 | The audit log: who, what, why and when, a reason needed, and what an entry protects from deletion or outlives |
 | `staff/tests/test_permissions.py` | 5 | A permission for each staff action, what each default group starts with, and a venue's own changes kept |
+| `staff/tests/test_reports.py` | 45 | The reports: who can see them, the date range, takings by day, week and month, tickets by type, food and drink, discounts, attendance and occupancy per screening, film and day, reconciliation with totals that equal the bookings, refunds, disputes and memberships, payment cost, the query count, and the Excel workbook's sheets against the page |
 | `staff/tests/test_views.py` | 12 | The staff area's own login, look and menu, customers refused, only the permitted tools offered, the current page marked, and no customer page linking to it |
 | `venue/tests/test_admin.py` | 4 | The venue settings in the admin: the permission, only ever one row, and pausing sales left to its own page |
 | `venue/tests/test_online_sales.py` | 8 | Pausing and resuming online sales, with a reason, logged once, and behind its permission |
