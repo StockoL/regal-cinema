@@ -141,11 +141,10 @@ class SeatsLost(Exception):
 
 def confirm_booking(booking):
     """Everything that happens together when a booking is paid, in one
-    transaction: its holds become SeatBooking rows at this screening's
-    prices less the booking's ticket discount, with the VAT rate
-    snapshotted, what the card didn't pay comes off its voucher, and the
-    booking is marked paid. Calling it again for a paid booking changes
-    nothing (4.32).
+    transaction: its holds become SeatBooking rows at the prices fixed
+    when Pay was chosen, with the VAT rate snapshotted, what the card
+    didn't pay comes off its voucher, and the booking is marked paid.
+    Calling it again for a paid booking changes nothing (4.32).
     Raises SeatsLost, and saves nothing, if any seat has gone."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
@@ -154,7 +153,11 @@ def confirm_booking(booking):
         holds = list(booking.holds.select_related('ticket_type'))
         if len(holds) != booking.seat_count:
             raise SeatsLost()
-        prices = seat_prices(booking, holds)
+        # A hold only lacks a price if it never went through Pay, as
+        # when a test confirms directly.
+        prices = [hold.price_pence for hold in holds]
+        if None in prices:
+            prices = seat_prices(booking, holds)
         try:
             with transaction.atomic():
                 SeatBooking.objects.bulk_create([

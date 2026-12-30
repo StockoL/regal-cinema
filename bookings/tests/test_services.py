@@ -16,11 +16,13 @@ from bookings.services import (
     confirm_booking,
     hold_seats,
     release_seats,
+    settle_payment,
     start_booking,
     start_payment,
 )
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
+from membership.tests.test_redemption import make_voucher
 from payments.fake import FakeProvider
 from screenings.models import (
     ScreeningClosedArea,
@@ -343,6 +345,26 @@ class StartPaymentTests(TestCase):
             dict(self.booking.holds.values_list('seat', 'price_pence')),
             {self.seat_1.pk: 950, self.seat_2.pk: 750},
         )
+
+    def test_a_price_changed_while_paying_doesnt_change_the_sale(self):
+        """Staff raise the Adult price after Pay. The seats are sold at
+        the prices the session charged, and the voucher pays only what
+        was agreed, keeping the 20p the card minimum left on it
+        (4.10, 4.13)."""
+        voucher = make_voucher(initial_value_pence=1690,
+                               remaining_value_pence=1690)
+        self.booking.voucher_used = voucher
+        self.booking.save()
+        session = self.pay()
+        self.screening.prices.filter(ticket_type=self.adult).update(
+            price_pence=1200)
+        settle_payment(self.booking, 'pi_1', session.amount_pence)
+        self.assertEqual(
+            sorted(self.booking.seats.values_list('price_pence', flat=True)),
+            [750, 950],
+        )
+        voucher.refresh_from_db()
+        self.assertEqual(voucher.remaining_value_pence, 20)
 
     def test_the_holds_last_as_long_as_the_session(self):
         session = self.pay()
