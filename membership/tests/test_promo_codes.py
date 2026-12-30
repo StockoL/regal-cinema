@@ -15,8 +15,8 @@ from django.utils import timezone
 from accounts.personal_data import personal_data
 from bookings.models import Booking, OutboundEmail, SeatHold
 from bookings.services import (
-    PromoChanged, apply_membership, basket_lines, promo_discount,
-    start_booking, start_payment,
+    PromoChanged, apply_membership, basket_lines, confirm_booking,
+    promo_discount, start_booking, start_payment,
 )
 from bookings.tests import test_views
 from bookings.tests.test_holds import make_screening
@@ -849,3 +849,45 @@ class PromoCodeChangeTests(TestCase):
         self.join('Manager')
         self.assertContains(self.client.get(
             reverse('membership_staff:promo_codes')), f'href="{self.url}"')
+
+
+class FreePromoLoggedTests(TestCase):
+    """A 100% code is allowed, and each booking it makes free is logged
+    (4.2)."""
+
+    def setUp(self):
+        FakeProvider.reset()
+        page = test_views.TicketTypesTests('setUp')
+        page.client = self.client
+        page.setUp()
+        page.submit()  # An Adult at 900p and a Child at 650p.
+        self.booking = Booking.objects.get()
+
+    def pay_with(self, amount):
+        self.booking.promo_code = PromoCode.objects.create(
+            code='FREE', amount=amount)
+        self.booking.save()
+        start_payment(self.booking, 'https://site/ok', 'https://site/back')
+        self.booking.refresh_from_db()
+
+    def test_a_booking_made_free_by_a_code_is_logged(self):
+        self.pay_with(100)
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+        entry = AuditLogEntry.objects.get()
+        self.assertEqual(
+            (entry.actor.email, entry.action_type, entry.related_booking,
+             entry.reason),
+            ('system@regal-cinema.invalid',
+             AuditLogEntry.Action.PROMO_CODE_FREE, self.booking,
+             'FREE took 100% off the tickets, £15.50 in all.'))
+
+    def test_confirming_it_again_logs_nothing_more(self):
+        self.pay_with(100)
+        confirm_booking(self.booking)
+        self.assertEqual(AuditLogEntry.objects.count(), 1)
+
+    def test_a_smaller_discount_isnt_logged(self):
+        self.pay_with(25)
+        settle(self.booking, 'pi_1', 1162)
+        self.assertFalse(AuditLogEntry.objects.filter(
+            action_type=AuditLogEntry.Action.PROMO_CODE_FREE).exists())

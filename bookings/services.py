@@ -184,8 +184,22 @@ def confirm_booking(booking):
         booking.paid_at = timezone.now()
         booking.save(update_fields=['status', 'paid_at',
                                     'voucher_applied_pence'])
+        log_free_promo(booking)
         queue_booking_confirmation(booking)
     return booking
+
+
+def log_free_promo(booking):
+    """A code that takes 100% off is allowed, and each booking it makes
+    free is logged, so free tickets never go unseen (4.2)."""
+    promo = booking.promo_code
+    if promo and promo.kind == promo.Kind.PERCENT and promo.amount == 100:
+        log_action(
+            get_system_user(), AuditLogEntry.Action.PROMO_CODE_FREE,
+            f'{promo.code} took 100% off the tickets, '
+            f'{pounds(booking.promo_discount_pence)} in all.',
+            booking=booking,
+        )
 
 
 def take_voucher(booking):
