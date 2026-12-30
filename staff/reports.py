@@ -11,6 +11,7 @@ from django.utils import timezone
 from bookings.models import Booking, SeatBooking
 from concessions.models import OrderItem
 from screenings.models import Screening
+from screenings.services import layout_seats
 
 
 def day_bounds(start, end):
@@ -130,7 +131,7 @@ def attendance(start, end):
     screenings = (
         Screening.objects.filter(date_time__gte=first, date_time__lt=after,
                                  cancelled_at__isnull=True)
-        .select_related('film')
+        .select_related('film').prefetch_related('closed_areas')
         .annotate(sold=Count('seat_bookings', filter=live),
                   checked_in=Count('seat_bookings', filter=live & Q(
                       seat_bookings__booking__checked_in_at__isnull=False)))
@@ -143,26 +144,69 @@ def attendance(start, end):
             for screening in screenings]
 
 
-def attendance_by(rows, group):
-    """Attendance added up by 'film' (by title), 'day' (the local date)
-    or 'all', with the no-show rate worked out again from the sums
-    rather than averaged across screenings."""
-    labels = {
-        'film': lambda screening: screening.film.title,
-        'day': lambda screening: timezone.localdate(screening.date_time),
-        'all': lambda screening: None,
-    }
+GROUPS = {
+    'film': lambda screening: screening.film.title,
+    'day': lambda screening: timezone.localdate(screening.date_time),
+    'all': lambda screening: None,
+}
+
+
+def add_up(rows, group, keys):
+    """Per-screening rows summed by 'film' (by title), 'day' (the local
+    date) or 'all', in order of their label."""
     grouped = {}
     for row in rows:
-        label = labels[group](row['screening'])
-        sums = grouped.setdefault(label, {'label': label, 'sold': 0,
-                                          'checked_in': 0})
-        sums['sold'] += row['sold']
-        sums['checked_in'] += row['checked_in']
-    ordered = sorted(grouped.values(),
-                     key=lambda sums: (sums['label'] is None, sums['label']))
+        label = GROUPS[group](row['screening'])
+        sums = grouped.setdefault(label, dict.fromkeys(keys, 0))
+        sums['label'] = label
+        for key in keys:
+            sums[key] += row[key]
+    return sorted(grouped.values(),
+                  key=lambda sums: (sums['label'] is None, sums['label']))
+
+
+def attendance_by(rows, group):
+    """Attendance added up by film, day or the whole range, with the
+    no-show rate worked out again from the sums rather than averaged
+    across screenings."""
     return [{**sums, 'no_show_percent': no_show_percent(
-        sums['sold'], sums['checked_in'])} for sums in ordered]
+        sums['sold'], sums['checked_in'])}
+        for sums in add_up(rows, group, ('sold', 'checked_in'))]
+
+
+def percent_of(part, whole):
+    """part as a whole percent of whole, or None when whole is 0."""
+    return round(part * 100 / whole) if whole else None
+
+
+def bookable_seats(screening):
+    """The seats a screening could sell: the screen's seats in use for
+    its layout, less any area closed for it (4.1). Uses the prefetched
+    closed areas and the cached layout, so it adds no query per
+    screening."""
+    closed = {area.area for area in screening.closed_areas.all()}
+    return sum(1 for seat in layout_seats(screening.screen_id,
+                                          screening.layout_id)
+               if seat.area not in closed)
+
+
+def occupancy(rows):
+    """The attendance rows with each screening's bookable seats and the
+    share of them sold (4.28, journey 17, "Occupancy")."""
+    result = []
+    for row in rows:
+        bookable = bookable_seats(row['screening'])
+        result.append({'screening': row['screening'], 'sold': row['sold'],
+                       'bookable': bookable,
+                       'percent': percent_of(row['sold'], bookable)})
+    return result
+
+
+def occupancy_by(rows, group):
+    """Occupancy added up by film, day or the whole range, its share
+    worked out again from the sums."""
+    return [{**sums, 'percent': percent_of(sums['sold'], sums['bookable'])}
+            for sums in add_up(rows, group, ('sold', 'bookable'))]
 
 
 def totals(rows, *keys):

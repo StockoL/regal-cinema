@@ -1,0 +1,1 @@
+{% comment %}Seats sold, bookable seats and the share sold for one row of the occupancy report.{% endcomment %}<td>{{ row.sold }}</td><td>{{ row.bookable }}</td><td>{% if row.percent is None %}No seats on sale{% else %}{{ row.percent }}%{% endif %}</td>

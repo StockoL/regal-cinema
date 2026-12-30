@@ -3,6 +3,7 @@ from html import unescape
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -11,10 +12,13 @@ from bookings.models import Booking, SeatBooking
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
 from bookings.tests.test_views import text_of
-from screenings.models import Film, Screening, Seat, TicketType
+from screenings.models import (
+    Film, Screening, ScreeningClosedArea, Seat, TicketType,
+)
 from membership.models import PromoCode
 from staff.reports import (
-    attendance, attendance_by, discounts, food_sales, ticket_mix, takings,
+    attendance, attendance_by, discounts, food_sales, occupancy,
+    occupancy_by, ticket_mix, takings,
 )
 
 
@@ -287,9 +291,9 @@ def another_showing(screening, when, **fields):
         date_time=timezone.make_aware(datetime(*when)), **fields)
 
 
-class AttendanceTests(ReportsTestCase):
-    """Tickets checked in against tickets sold for each screening in the
-    range, with the no-show rate (4.28, journey 17, "Attendance")."""
+class ScreeningsInRange(ReportsTestCase):
+    """Nosferatu at 19:00 and Metropolis at 22:00 on 5 December, an
+    empty Nosferatu on the 6th, and two showings that don't count."""
 
     def setUp(self):
         super().setUp()
@@ -328,6 +332,11 @@ class AttendanceTests(ReportsTestCase):
             booking=night, screening=late, seat=seats[0], ticket_type=adult,
             price_pence=900, vat_rate_percent=20)
 
+
+class AttendanceTests(ScreeningsInRange):
+    """Tickets checked in against tickets sold for each screening in the
+    range, with the no-show rate (4.28, journey 17, "Attendance")."""
+
     def test_each_screening_in_the_range_has_a_row(self):
         rows = attendance(date(2026, 12, 1), date(2026, 12, 31))
         self.assertEqual(
@@ -361,5 +370,55 @@ class AttendanceTests(ReportsTestCase):
         for text in ('Attendance', 'Nosferatu, Sat 5 Dec, 19:00', '33%',
                      'None sold', 'By film', 'By day', 'Sat 5 Dec 2026',
                      '25%'):
+            with self.subTest(text):
+                self.assertIn(text, page)
+
+
+class OccupancyTests(ScreeningsInRange):
+    """Seats sold against bookable seats: the screen's seats in use for
+    the screening's layout, less any area closed for it (4.28, journey
+    17, "Occupancy"). Built on the attendance tests' screenings, each
+    with four seats, and the empty showing's stalls closed."""
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        ScreeningClosedArea.objects.create(screening=self.empty,
+                                           area=Seat.Area.STALLS)
+        self.range = (date(2026, 12, 1), date(2026, 12, 31))
+
+    def test_each_screening_against_its_bookable_seats(self):
+        rows = occupancy(attendance(*self.range))
+        self.assertEqual(
+            [(row['screening'].film.title, row['sold'], row['bookable'],
+              row['percent']) for row in rows],
+            [('Nosferatu', 3, 4, 75), ('Metropolis', 1, 4, 25),
+             ('Nosferatu', 0, 0, None)])
+
+    def test_films_days_and_the_range_add_up(self):
+        rows = occupancy(attendance(*self.range))
+        self.assertEqual(
+            [(row['label'], row['sold'], row['bookable'], row['percent'])
+             for row in occupancy_by(rows, 'film')],
+            [('Metropolis', 1, 4, 25), ('Nosferatu', 3, 4, 75)])
+        self.assertEqual(
+            [(row['label'], row['sold'], row['bookable'], row['percent'])
+             for row in occupancy_by(rows, 'day')],
+            [(date(2026, 12, 5), 4, 8, 50), (date(2026, 12, 6), 0, 0, None)])
+        self.assertEqual(
+            [(row['sold'], row['bookable'], row['percent'])
+             for row in occupancy_by(rows, 'all')], [(4, 8, 50)])
+
+    def test_more_screenings_on_a_layout_make_no_more_queries(self):
+        """One query for the screenings, one for their closed areas and
+        one for each layout's seats, however many screenings use it."""
+        with self.assertNumQueries(3):
+            occupancy(attendance(*self.range))
+
+    def test_the_page_shows_occupancy(self):
+        self.join('Manager')
+        page = text_of(self.page(start='2026-12-01',
+                                 end='2026-12-31').content.decode())
+        for text in ('Occupancy', '75%', 'No seats on sale', '50%'):
             with self.subTest(text):
                 self.assertIn(text, page)
