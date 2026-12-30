@@ -711,6 +711,9 @@ def start_payment(booking, success_url, cancel_url):
     if reason:
         raise VoucherChanged(reason)
     apply_membership(booking)
+    for hold, price in basket_lines(booking, holds):
+        hold.price_pence = price
+    SeatHold.objects.bulk_update(holds, ['price_pence'])
     total = basket_total(booking, holds)
     total -= voucher_takes(booking, total)
     if total == 0:

@@ -44,6 +44,9 @@ class SeatHold(models.Model):
         null=True, blank=True,
     )
     expires_at = models.DateTimeField()
+    # What this seat costs, fixed when the customer chooses Pay, so it's
+    # sold at the price the Checkout Session charged (4.13).
+    price_pence = models.PositiveIntegerField(null=True, blank=True)
 
     objects = SeatHoldQuerySet.as_manager()
 

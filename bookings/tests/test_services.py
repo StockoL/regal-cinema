@@ -335,6 +335,15 @@ class StartPaymentTests(TestCase):
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.checkout_started_at, started)
 
+    def test_each_seat_keeps_the_price_the_session_charges(self):
+        """The price agreed at Pay is the price the seat is sold at,
+        whatever staff change while the customer is paying (4.13)."""
+        self.pay()
+        self.assertEqual(
+            dict(self.booking.holds.values_list('seat', 'price_pence')),
+            {self.seat_1.pk: 950, self.seat_2.pk: 750},
+        )
+
     def test_the_holds_last_as_long_as_the_session(self):
         session = self.pay()
         self.assertEqual(
