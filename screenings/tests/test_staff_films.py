@@ -170,6 +170,7 @@ TEASER = Video('tea', 'Teaser', 'YouTube', 'Teaser', True, 'en')
 FAN_TRAILER = Video('fan', 'Trailer', 'YouTube', 'Trailer', False, 'en')
 GERMAN = Video('ger', 'Trailer', 'YouTube', 'Trailer', True, 'de')
 VIMEO = Video('vim', 'Trailer', 'Vimeo', 'Trailer', True, 'en')
+CLIP = Video('cli', 'Clip', 'YouTube', 'Clip', True, 'en')
 
 
 class ReviewRuleTests(SimpleTestCase):
@@ -200,9 +201,12 @@ class ReviewRuleTests(SimpleTestCase):
             "TMDb lists R18 for the UK, which isn't one of the ratings "
             "here. Check the BBFC's rating and choose one."))
 
-    def test_only_youtube_videos_can_be_chosen(self):
+    def test_only_youtube_trailers_and_teasers_can_be_chosen(self):
+        """The film page only embeds YouTube, and clips or featurettes
+        would bury the trailers."""
         self.assertEqual(
-            [key for key, _ in trailer_choices((TRAILER, VIMEO, TEASER))],
+            [key for key, _ in trailer_choices(
+                (TRAILER, CLIP, VIMEO, TEASER))],
             ['abc', 'tea', ''])
         self.assertEqual(trailer_choices(())[-1], ('', 'No trailer'))
 
@@ -555,6 +559,13 @@ class RefreshScreenTests(RefreshTestCase):
         self.assertEqual(dict(form.fields['take_synopsis'].choices),
                          {'kept': 'Keep the existing TMDb text',
                           'ours': 'Keep ours: written by our staff'})
+
+    def test_a_trailer_tmdb_now_lists_as_a_clip_is_no_longer_listed(self):
+        FakeTmdb.add(detail(videos=(TEASER, TRAILER, CLIP),
+                            certificates=('18',)))
+        self.film.trailer_key = 'cli'
+        form = self.provenance(list(TMDB_TRACKED))
+        self.assertEqual(form['trailer_key'].value(), 'kept')
 
     def test_an_empty_field_can_take_tmdbs_or_stay_empty(self):
         self.film.poster_path = ''

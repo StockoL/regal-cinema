@@ -34,25 +34,28 @@ def rating_note(certificates):
     return f'TMDb lists {listed} for the UK. Check it before saving.'
 
 
-def youtube(videos):
-    return [video for video in videos if video.site == 'YouTube']
+def offered(videos):
+    """The videos staff can choose as the trailer: trailers and teasers
+    on YouTube, which is all the film page embeds. Clips and featurettes
+    are left out, as a film can have dozens."""
+    return [video for video in videos if video.site == 'YouTube'
+            and video.type in ('Trailer', 'Teaser')]
 
 
 def trailer_choices(videos):
-    """The YouTube videos staff can choose as the trailer, then none.
-    The film page only embeds YouTube."""
+    """The videos staff can choose as the trailer, then none."""
     official = {True: 'official', False: 'not official'}
     return [
         (video.key, f'{video.name} ({video.type}, {official[video.official]}'
                     f'{", " + video.language if video.language else ""})')
-        for video in youtube(videos)
+        for video in offered(videos)
     ] + [('', 'No trailer')]
 
 
 def suggested_trailer(videos):
     """An official English trailer, then any official trailer, then any
     trailer, all on YouTube, or none (4.15)."""
-    trailers = [video for video in youtube(videos) if video.type == 'Trailer']
+    trailers = [video for video in offered(videos) if video.type == 'Trailer']
     for test in (lambda v: v.official and v.language == 'en',
                  lambda v: v.official, lambda v: True):
         for video in trailers:
@@ -123,7 +126,7 @@ def trailer_keep(film, detail):
     current = film.trailer_key
     if not current:
         return [('keep', 'Keep having no trailer')], 'keep'
-    if current in [video.key for video in youtube(detail.videos)]:
+    if current in [video.key for video in offered(detail.videos)]:
         return [('keep', f'Keep the current one ({current})')], 'keep'
     return [(KEEP_TMDB, f'Keep the existing TMDb trailer ({current})'),
             (KEEP_OURS, f'Keep ours: chosen by our staff ({current})')], \
@@ -147,7 +150,7 @@ def refreshed_fields(film, detail, chosen):
         if choice in (USE_NEW, KEEP_TMDB) or matching:
             fields.add(field)
     trailer = chosen['trailer_key']
-    keys = [video.key for video in youtube(detail.videos)]
+    keys = [video.key for video in offered(detail.videos)]
     if (trailer == KEEP_TMDB or trailer in keys
             or (trailer == 'keep' and film.trailer_key
                 and (before is None or 'trailer_key' in before))):
@@ -160,7 +163,7 @@ def still_current(film, detail):
     the film's TMDb content is as new as the answer. A rating from TMDb
     always matches, as the forms only take one TMDb lists (4.15)."""
     new = new_values(detail)
-    keys = [video.key for video in youtube(detail.videos)]
+    keys = [video.key for video in offered(detail.videos)]
     return all(
         film.trailer_key in keys if field == 'trailer_key'
         else getattr(film, field) == new[field]
@@ -191,7 +194,7 @@ def comparison(film, detail):
         'label': label, 'now': getattr(film, field), 'new': new[field],
         'status': status(getattr(film, field), new[field]),
     } for field, label in TAKEABLE]
-    keys = [video.key for video in youtube(detail.videos)]
+    keys = [video.key for video in offered(detail.videos)]
     rows.append({
         'field': None, 'label': 'Trailer', 'now': film.trailer_key,
         'new': suggested_trailer(detail.videos),
