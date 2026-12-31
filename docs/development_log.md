@@ -721,6 +721,56 @@ OK
 
 That's 1406 tests, all passing, 46 of them in `staff/tests/test_reports.py`.
 
+### 31 December 2026: taking a booking at the till
+
+Someone who walks up to the box office can now be sold a ticket by a member of staff on "Take a booking", behind the `create_in_venue_booking` permission (journey 14; architecture 4.14). The till has its own pages under `/staff/`, but every step calls the same services as the online booking: the seat map, the basket rules, the holds, the prices, member discounts, promo codes, vouchers, food and drink, and the one function that confirms a booking. 4.14 explains why one booking system gets two interfaces.
+
+A sale goes: choose the screening, choose seats, choose a ticket type for each seat and any infants, then the order summary. From the summary staff can add food and drink, attach a member's account by email for their discount, take a promo code or a voucher, change the seats or tickets, or cancel the sale. Once the card terminal has approved the payment, "Card payment taken" confirms the booking as `card_in_person`, records who took it, and calls nothing at Stripe. Pressing it twice changes nothing. A walk-up sale sends no email, and a member's confirmation goes to their account's address.
+
+<img src="screenshots/till/till-summary-complete-desktop.png" alt="The till's order summary on a desktop for Small Hours: two stalls seats, Adult and Child, two Colas and a salted popcorn brought to the seats, total £23.05, the member jo@example.com attached with 10% off tickets, promo code SPRING taking £3.40 off, a voucher field, and the buttons Card payment taken and Cancel this sale">
+
+The till sells a screening until its advertised start plus the trailer time, 20 minutes by default, so someone arriving during the adverts can still buy. It ignores the online cut-off and a pause on online sales, and says so at the top of the list. Food and drink closes at the same 90 minutes before the start as online, and after that the summary says so and staff sell food over the bar.
+
+<img src="screenshots/till/till-summary-food-closed-desktop.png" alt="The till's order summary for The Lighthouse Keeper, starting in 40 minutes, saying food and drink orders closed 90 minutes before the start">
+
+#### The screening list on a phone
+
+The first screenshots showed the list of screenings as a table, which on a phone scrolled sideways inside its box, as the other staff tables do. For the guest lists and the reports that's right, because staff compare rows. At the till it isn't: staff are choosing one screening to start a sale, and the seats left and online status were the columns pushed out of view. I measured four layouts at 320, 390, 768 and 1280 pixels in Chromium, on seven screenings including three long or unbroken film titles:
+
+| Layout | Phone (320 and 390) | 768 and 1280 | Trade-off |
+| ------ | ------------------- | ------------ | --------- |
+| A: the table as it was | The table scrolls 410px at 320 and 343px at 390, with 28 of 42 cells out of view at 320. Page about 860px tall | Fits | Shortest page, but the seats left and online status are off screen |
+| B: day and time merged into one column | Still scrolls, 394px at 320 and 327px at 390, with 28 of 35 cells out of view | Fits | One column less doesn't solve it |
+| D: a list with a gold button on each screening | No scrolling. Page about 1800px tall | Table | Everything visible, but a long page and a second tab stop per screening |
+| D2: a list grouped by day, each screening one link | No scrolling. Page 1507px at 320 and 1461px at 390 | Table | Everything visible, one tab stop per screening |
+
+<img src="screenshots/till/layout-A-390.png" alt="Layout A at 390 pixels: the table with Day, Time and Film columns, film titles cut off at the right edge and the seats and online columns out of view" width="300"> <img src="screenshots/till/layout-B-390.png" alt="Layout B at 390 pixels: the table with day and time merged, still cut off at the right" width="300"> <img src="screenshots/till/layout-D-390.png" alt="Layout D at 390 pixels: each screening as a card with a large gold button" width="300">
+
+I chose D2. Below 40rem the table gives way to a list with a heading for each day. Each screening is one link with the time in bold, the screen, the film as an underlined title, and the seats left and online status underneath, with a chevron showing it leads on. Seven screenings are seven tab stops on a phone, and eight on a wider screen, the table's scrolling region plus its seven links. The link's name reads like "Thursday 31 December, 15:48, Screen 1. The Lighthouse Keeper. 155 seats left. Online closed.", so two showings of one film can be told apart in a screen reader's list of links. Both versions come from the same rows and only one is shown, and a test checks there are no repeated IDs. Long titles wrap rather than widen the page. No other staff table changes.
+
+<img src="screenshots/till/till-screenings-phone.png" alt="Take a booking on a phone: screenings grouped under Thursday 31 December, Friday 1 January and Saturday 2 January, each with its time and screen, the film title underlined, and seats left and online status, including a three-line film title and a Private badge" width="300"> <img src="screenshots/till/till-screenings-desktop.png" alt="Take a booking on a desktop: a table with Day, Time, Film, Screen, Seats left and Online sales columns">
+
+#### Words for staff
+
+The shared rules were written for customers, so at the till they told staff to call the box office about a large group, or asked them to collect food from the bar. Rather than copy the rules, each refusal from the basket, food and promo code rules now carries a short code beside the customer's message, and the till has its own words for the few that read wrongly. Anything without its own wording shows the customer's message. The food form was also copied in both food views, so it's now one function, and each view keeps its own permission, page and next step.
+
+<img src="screenshots/till/till-food-error-phone.png" alt="The till's food and drink page on a phone with 11 Colas entered and the problem A booking can have up to 10 of each item" width="300"> <img src="screenshots/till/till-member-error-phone.png" alt="The till's order summary on a phone with the member discount email field showing an error that no customer account uses that address" width="300">
+
+The rest of a phone sale: [seats](screenshots/till/till-seats-phone.png), [tickets](screenshots/till/till-tickets-phone.png), [the summary](screenshots/till/till-summary-complete-phone.png) and [the sale taken](screenshots/till/till-paid-phone.png). I checked every till page at 390 and 1280 pixels in Chromium on a seeded database: no axe violations and no sideways scrolling of the page.
+
+One fault was fixed along the way: a member's free ticket showed as £0.00 on the till's summary, where the online checkout says Free. A later commit fixed it with a test.
+
+Not done, and not claimed: complimentary tickets, which 4.14 lists, are left out of the till for now. The seats left on the list cost one query per screening, which is fine for a week's programme. The way food reaches the customer is still labelled "Brought to your seats" on the till, the same label as online. The suite, run in two halves at `b0dae9c`:
+
+```text
+Ran 720 tests in 383.402s
+OK
+Ran 923 tests in 301.701s
+OK
+```
+
+That's 1643 tests, all passing, 100 of them in `bookings/tests/test_till.py`.
+
 ### To be completed during development
 
 </details>
