@@ -159,9 +159,12 @@ A film in the programme, filled from TMDb or by hand.
 | `poster_path` | Text | TMDb's path to the poster. The house picture is shown when it's empty |
 | `trailer_key` | Text | The YouTube video for the trailer link |
 | `age_rating` | Text | BBFC rating: U, PG, 12A, 12, 15 or 18. Decides which ticket types and infants a screening allows |
+| `age_rating_source` | Text (optional) | Where the rating comes from: checked against the BBFC, from TMDb only, or not classified by the BBFC. Empty when nobody knows |
 | `content_advice` | Text | The BBFC's short advice, shown beside the rating |
 | `duration_minutes` | Whole number | |
 | `is_active` | True or false | False once a film is retired, which hides its screenings |
+| `tmdb_fetched_at` | Date and time (optional) | When TMDb was asked for the content the film still holds. Staff refresh or remove that content within six months |
+| `tmdb_fields` | List of text (optional) | Which of the title, synopsis, runtime, poster and trailer hold TMDb's content. Empty for none, and missing when nobody knows |
 
 #### Screen
 
@@ -461,7 +464,7 @@ The venue's own policies and details. There's only ever one row, read through `g
 
 ### Still to come
 
-These are designed in [section 4](docs/architecture.md) and arrive with their phase: `Profile`, `MembershipTier` and `MembershipPurchase` for membership; `Product`, `OrderItem` and `StockMovement` for food and drink; `PromoCode`; `EnquiryRequest` for private hire; and `TillReconciliation` for card payments at the box office. `Booking` will gain its discount, promo code, voucher, membership and food fields, `Screening` a switch for seat delivery, `Film` a release date from TMDb, and `TicketClass` a flag for the discounted row on What's on.
+These are designed in [section 4](docs/architecture.md) and arrive with their phase: `Profile`, `MembershipTier` and `MembershipPurchase` for membership; `Product`, `OrderItem` and `StockMovement` for food and drink; `PromoCode`; `EnquiryRequest` for private hire; and `TillReconciliation` for card payments at the box office. `Booking` will gain its discount, promo code, voucher, membership and food fields, `Screening` a switch for seat delivery, and `TicketClass` a flag for the discounted row on What's on.
 
 ## <a name="deployment"></a> Deployment guide
 
@@ -491,7 +494,7 @@ To deploy your own copy:
 
 8. On [cron-job.org](https://cron-job.org), create a job that requests `/health/` every 10 minutes. Render's free service sleeps after 15 minutes without traffic, and `/health/` makes no database query, so the ping doesn't use Neon's compute allowance.
 
-Every push to `main` deploys automatically. Three secrets aren't in `render.yaml`, so a new copy needs them added by hand in Render's environment settings: `STRIPE_SECRET_KEY`, a Stripe test-mode key; `STRIPE_WEBHOOK_SECRET`, from a webhook in the Stripe dashboard pointing at `/payments/webhook/`; and `SCHEDULED_TASK_TOKEN`, a long random string that a cron-job.org job sends to `/tasks/run/` every hour. The TMDb API key will be added the same way when that feature is built. None of them are committed.
+Every push to `main` deploys automatically. Four secrets aren't in `render.yaml`, so a new copy needs them added by hand in Render's environment settings: `STRIPE_SECRET_KEY`, a Stripe test-mode key; `STRIPE_WEBHOOK_SECRET`, from a webhook in the Stripe dashboard pointing at `/payments/webhook/`; `SCHEDULED_TASK_TOKEN`, a long random string that a cron-job.org job sends to `/tasks/run/` every hour; and `TMDB_API_TOKEN`, the API read access token from the API section of a TMDb account's settings. Without it, the Films page says the film database isn't set up and films can still be added by hand. None of them are committed.
 
 ### Settings for each branch
 
@@ -579,12 +582,13 @@ To be completed.
 - LooseLeaf UI, through its Django package `django-looseleaf`, for the design system: CUBE CSS layers, _Every Layout_ compositions, Utopia fluid scales and accessible form rendering
 - Stripe in test mode for payments, through Stripe Checkout and Stripe's Python library, `stripe`
 - openpyxl, which writes the reports' Excel download
+- The Movie Database (TMDb) API for film details, called through `requests` when staff add or refresh a film
 - flake8 for the Python style check and pip-audit for known vulnerabilities, in development only
-- Planned: The Movie Database (TMDb) API for film details, and the View Transitions API between pages
+- Planned: the View Transitions API between pages
 
 Exact versions are pinned in [`requirements.txt`](requirements.txt).
 
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. The TMDB logo in the footer is TMDB's own file, unchanged, from their logos and attribution page.
 
 ### Design references
 
