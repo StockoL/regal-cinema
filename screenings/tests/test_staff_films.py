@@ -61,11 +61,15 @@ class FilmsPageTests(StaffFilmsTestCase):
                             age_rating='PG')
         Film.objects.create(title='NT Live: Hamlet', duration_minutes=200,
                             is_active=False, tmdb_id=None)
-        page = self.text(self.page())
+        response = self.page()
+        page = self.text(response)
         for text in ('Films', 'Metropolis', 'PG', '150 minutes',
-                     'NT Live: Hamlet', 'Not on sale', 'By hand'):
+                     'NT Live: Hamlet', 'Not on sale', 'Not applicable'):
             with self.subTest(text):
                 self.assertIn(text, page)
+        # "Not applicable" under TMDb content marks a film added by hand,
+        # so that needs no column of its own.
+        self.assertNotContains(response, '<th scope="col">Added</th>')
         self.assertIn('Films', self.text(self.client.get(
             reverse('staff:home'))))
         self.assertEqual(FakeTmdb.calls, [])
