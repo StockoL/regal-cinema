@@ -355,7 +355,7 @@ Films with no TMDb entry. Not everything a venue shows is a commercial release w
 
 Images. I don't download and re-host posters. `Film.poster_path` stores TMDb's relative image path and the display URL is built from TMDb's image address at render time. TMDb serves these images for exactly this kind of use.
 
-Trailers. A film can have several videos on TMDb (teasers, clips, trailers in different languages). The film page only embeds YouTube, so only YouTube videos are offered. The suggestion is an official English trailer, then any official trailer, then any trailer, and staff can choose another from TMDb's list or no trailer at all.
+Trailers. A film can have several videos on TMDb (teasers, clips, trailers in different languages). The film page only embeds YouTube, so only YouTube videos TMDb marks as a trailer or teaser are offered. Clips and featurettes are left out, because a recent film can have dozens. The suggestion is an official English trailer, then any official trailer, then any trailer, and staff can choose another from TMDb's list or no trailer at all.
 
 Failure handling. Two problems get two different messages, because they need different things done about them. If no token is set, or TMDb refuses it, the site isn't set up: staff are told "The film database isn't set up on this site. Films can still be added by hand", with a link to do that. If TMDb can't be reached, times out, returns an error or sends an answer with no title, it's a passing problem: staff see "Couldn't reach the film database, try again in a moment" with a Try again link. Neither is a crash. It's staff-only and not time-critical, so a clear message and a retry is proportionate, and a queued background retry would be overbuilt.
 
@@ -392,7 +392,7 @@ The Films page shows each film's status, counted in calendar months from `tmdb_f
 | No TMDb content | From TMDb, but none of its fields or its rating are TMDb's any more |
 | Not applicable | Added by hand |
 
-A rating that's from TMDb only, or whose source nobody knows, also shows "Rating not checked against the BBFC".
+A rating that's from TMDb only, or whose source nobody knows, also shows "Not checked with the BBFC" under the rating.
 
 Staff have to refresh a film, or replace or remove its TMDb content, before it's six months old. The status is a reminder and doesn't enforce anything: nothing deletes a film or hides its content, and nothing syncs in the background. That's enough for this project, but before any commercial use I'd make the limit enforce itself.
 
