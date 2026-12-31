@@ -688,6 +688,12 @@ class TillCustomerViewTests(HeldSaleAndMember):
             with self.subTest(words=words):
                 self.assertContains(response, words)
 
+    def test_a_free_ticket_says_free_as_online(self):
+        MembershipTier.objects.update(free_tickets_per_year=1)
+        response = self.client.post(self.customer_url,
+                                    {'email': 'jo@example.com'}, follow=True)
+        self.assertContains(response, '<td>Free</td>', html=True)
+
     def test_an_unknown_address_says_so_beside_the_field(self):
         response = self.client.post(self.customer_url,
                                     {'email': 'sam@example.com'})
