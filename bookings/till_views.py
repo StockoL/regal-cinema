@@ -13,9 +13,12 @@ from .basket import BasketError
 from .models import Booking
 from .services import (
     HoldsExpired,
+    HoldTimeUsedUp,
     SeatsUnavailable,
+    amend_booking,
     basket_lines,
     basket_total,
+    cancel_pending_booking,
     seat_plan,
     seats_left,
     start_booking,
@@ -59,6 +62,22 @@ def till_key_for(screening):
     return f'till:{screening.pk}'
 
 
+def sale_key_for(screening):
+    return f'till_sale:{screening.pk}'
+
+
+def current_sale(request, screening):
+    """The pending sale this till started for the screening, if any, so
+    going back changes it instead of starting another."""
+    reference = request.session.get(sale_key_for(screening))
+    if not reference:
+        return None
+    return Booking.objects.filter(
+        reference=reference, screening=screening,
+        channel=Booking.Channel.IN_VENUE, status=Booking.Status.PENDING,
+    ).first()
+
+
 @staff_permission_required('bookings.create_in_venue_booking')
 def till_seats(request, pk):
     """Choosing seats at the till, on the same seat map and the same
@@ -77,10 +96,14 @@ def till_seats(request, pk):
             request.session[till_key_for(screening)] = ids
             return redirect('bookings_staff:till_tickets', pk=screening.pk)
         error = 'Choose at least one seat.'
+    booking = current_sale(request, screening)
+    ticked = set(request.session.get(till_key_for(screening), []))
+    if not ticked and booking:
+        ticked = set(booking.holds.values_list('seat', flat=True))
     return render(request, 'bookings/staff/till_seats.html', {
         'screening': screening,
-        'seat_areas': seat_plan(screening),
-        'ticked': set(request.session.get(till_key_for(screening), [])),
+        'seat_areas': seat_plan(screening, own_booking=booking),
+        'ticked': ticked,
         'error': error,
     })
 
@@ -107,10 +130,17 @@ def till_tickets(request, pk):
     offered = offered_ticket_types(screening)
     types_by_id = {str(ticket_type.pk): ticket_type
                    for ticket_type, _ in offered}
-    picked = {seat.pk: request.POST.get(f'type_{seat.pk}', '')
-              for seat in seats}
-    infants = request.POST.get('infants', '0')
-    infants = int(infants) if infants.isdecimal() else 0
+    booking = current_sale(request, screening)
+    if request.method == 'POST':
+        picked = {seat.pk: request.POST.get(f'type_{seat.pk}', '')
+                  for seat in seats}
+        infants = request.POST.get('infants', '0')
+        infants = int(infants) if infants.isdecimal() else 0
+    else:
+        held = {hold.seat_id: str(hold.ticket_type_id)
+                for hold in booking.holds.all()} if booking else {}
+        picked = {seat.pk: held.get(seat.pk, '') for seat in seats}
+        infants = booking.infant_count if booking else 0
     error = None
     if request.method == 'POST':
         choices = [(seat, types_by_id.get(picked[seat.pk]))
@@ -121,10 +151,22 @@ def till_tickets(request, pk):
             if not request.session.session_key:
                 request.session.save()
             try:
-                booking = start_booking(
-                    screening, choices, infants, request.session.session_key,
-                    channel=Booking.Channel.IN_VENUE, created_by=request.user,
-                )
+                if booking:
+                    booking = amend_booking(booking, choices, infants,
+                                            request.session.session_key)
+                else:
+                    booking = start_booking(
+                        screening, choices, infants,
+                        request.session.session_key,
+                        channel=Booking.Channel.IN_VENUE,
+                        created_by=request.user,
+                    )
+            except HoldTimeUsedUp:
+                cancel_pending_booking(booking)
+                messages.info(request, 'That sale had its 30 minutes, the '
+                              'longest seats can be held. Choose the seats '
+                              'again.')
+                return redirect('bookings_staff:till_seats', pk=screening.pk)
             except BasketError as rule:
                 error = str(rule)
             except SeatsUnavailable as taken:
@@ -136,6 +178,7 @@ def till_tickets(request, pk):
                 return redirect('bookings_staff:till_seats', pk=screening.pk)
             else:
                 del request.session[key]
+                request.session[sale_key_for(screening)] = booking.reference
                 return redirect('bookings_staff:till_summary',
                                 reference=booking.reference)
     return render(request, 'bookings/staff/till_tickets.html', {
@@ -187,6 +230,7 @@ def till_pay(request, reference):
         except HoldsExpired:
             return redirect('bookings_staff:till_summary',
                             reference=booking.reference)
+        request.session.pop(sale_key_for(booking.screening), None)
     return redirect('bookings_staff:till_paid', reference=booking.reference)
 
 

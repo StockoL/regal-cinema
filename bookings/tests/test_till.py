@@ -486,3 +486,76 @@ class TillPayViewTests(HeldTillSale):
 
     def test_the_paid_page_is_only_for_paid_till_sales(self):
         self.assertEqual(self.client.get(self.paid_url).status_code, 404)
+
+
+class TillChangeSaleTests(TestCase):
+    """Going back from the summary to change seats, tickets or infants
+    changes the held sale, as online, rather than starting another that
+    would hold the first one's seats against it (4.8 step 11; 4.14)."""
+
+    def setUp(self):
+        self.screening = screening_in(10, title='Metropolis')
+        self.seat_1, self.seat_2 = self.screening.seats()
+        self.adult = TicketType.objects.get(name='Adult')
+        ScreeningPrice.objects.create(screening=self.screening,
+                                      ticket_type=self.adult,
+                                      price_pence=950)
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+        self.seats_url = reverse('bookings_staff:till_seats',
+                                 args=[self.screening.pk])
+        self.tickets_url = reverse('bookings_staff:till_tickets',
+                                   args=[self.screening.pk])
+        self.hold(self.seat_1)
+        self.booking = Booking.objects.get()
+
+    def hold(self, *seats):
+        self.client.post(self.seats_url,
+                         {'seats': [seat.pk for seat in seats]})
+        return self.client.post(self.tickets_url, {
+            f'type_{seat.pk}': self.adult.pk for seat in seats
+        })
+
+    def test_the_summary_links_back_to_change_the_sale(self):
+        response = self.client.get(reverse('bookings_staff:till_summary',
+                                           args=[self.booking.reference]))
+        self.assertContains(response, f'href="{self.seats_url}"')
+
+    def test_the_held_seats_show_as_this_sale_s_own(self):
+        response = self.client.get(self.seats_url)
+        self.assertContains(response, 'data-seat-status="sold"', count=1)
+        self.assertContains(response, 'checked', count=1)
+
+    def test_the_tickets_step_starts_from_what_is_held(self):
+        self.client.get(self.seats_url)
+        self.client.post(self.seats_url, {'seats': [self.seat_1.pk]})
+        response = self.client.get(self.tickets_url)
+        self.assertContains(response, f'value="{self.adult.pk}" selected')
+
+    def test_changing_seats_changes_the_same_booking(self):
+        response = self.hold(self.seat_2)
+        self.assertRedirects(response, reverse(
+            'bookings_staff:till_summary', args=[self.booking.reference]
+        ))
+        self.assertEqual(Booking.objects.count(), 1)
+        self.assertEqual(
+            list(self.booking.holds.values_list('seat', flat=True)),
+            [self.seat_2.pk],
+        )
+
+    def test_a_paid_sale_leaves_the_next_one_to_start_afresh(self):
+        self.client.post(reverse('bookings_staff:till_pay',
+                                 args=[self.booking.reference]))
+        self.hold(self.seat_2)
+        self.assertEqual(Booking.objects.count(), 2)
+
+    def test_after_thirty_minutes_the_seats_are_chosen_again(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            created_at=timezone.now() - timedelta(minutes=31)
+        )
+        response = self.hold(self.seat_2)
+        self.assertRedirects(response, self.seats_url,
+                             fetch_redirect_response=False)
+        self.assertFalse(Booking.objects.exists())

@@ -9,6 +9,7 @@
     <h1 id="till-summary">Order summary</h1>
     <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, <span class="nowrap">{{ screening.screen }}</span></p>
     <p>Booking <span class="nowrap">{{ booking.reference }}</span></p>
+    <p><a href="{% url 'bookings_staff:till_seats' screening.pk %}">Change seats or tickets</a></p>
     {% if expired %}
       <div class="alert flow" data-status="warning" role="alert">
         {% include '_alert_status.html' with status='warning' %}
