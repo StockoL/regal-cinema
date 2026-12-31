@@ -1,0 +1,36 @@
+{% extends 'staff_base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Choose tickets: {{ screening.film.title }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <p><a href="{% url 'bookings_staff:till_seats' screening.pk %}"><span aria-hidden="true">← </span>Change seats</a></p>
+    <h1>Choose tickets</h1>
+    <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}</p>
+    <form class="flow" method="post" novalidate>
+      {% csrf_token %}
+      {% if error %}<div class="alert flow" data-status="danger" role="alert">{% include '_alert_status.html' with status='danger' %}<p>{{ error }}</p></div>{% endif %}
+      {% for seat in seats %}
+        <div class="field">
+          <label class="label" for="type_{{ seat.pk }}">{{ seat.label }}</label>
+          <select class="select" id="type_{{ seat.pk }}" name="type_{{ seat.pk }}">
+            <option value="">Choose a ticket type</option>
+            {% for ticket_type, price in ticket_types %}
+              <option value="{{ ticket_type.pk }}"{% if picked|get_item:seat.pk == ticket_type.pk|stringformat:'s' %} selected{% endif %}>{{ ticket_type.name }}, {{ price|pounds }}{% if ticket_type.requires_proof %}. Check proof{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+      {% endfor %}
+      {% if screening.film.allows_infants %}
+        <div class="field">
+          <label class="label" for="infants">Under 2s on a lap</label>
+          <input class="input" type="number" id="infants" name="infants" min="0" value="{{ infants }}" inputmode="numeric">
+        </div>
+      {% endif %}
+      <button class="button" type="submit" data-variant="primary">Hold these seats</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

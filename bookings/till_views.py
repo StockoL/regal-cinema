@@ -8,7 +8,10 @@ from screenings.models import Screening
 from staff.views import staff_permission_required
 from venue.models import get_settings
 
-from .services import seat_plan, seats_left
+from .basket import BasketError
+from .models import Booking
+from .services import SeatsUnavailable, seat_plan, seats_left, start_booking
+from .views import offered_ticket_types
 
 # How far ahead the till lists screenings: a walk-up sale is nearly
 # always for today, and sometimes for later in the week.
@@ -62,11 +65,76 @@ def till_seats(request, pk):
         ids = [int(i) for i in request.POST.getlist('seats') if i.isdecimal()]
         if ids:
             request.session[till_key_for(screening)] = ids
-            return redirect('bookings_staff:till_seats', pk=screening.pk)
+            return redirect('bookings_staff:till_tickets', pk=screening.pk)
         error = 'Choose at least one seat.'
     return render(request, 'bookings/staff/till_seats.html', {
         'screening': screening,
         'seat_areas': seat_plan(screening),
         'ticked': set(request.session.get(till_key_for(screening), [])),
+        'error': error,
+    })
+
+
+@staff_permission_required('bookings.create_in_venue_booking')
+def till_tickets(request, pk):
+    """A ticket type for each chosen seat and any infants, then the
+    seats are held for the sale through the same start_booking as
+    online, with the same basket rules (4.14)."""
+    screening = get_object_or_404(
+        Screening.objects.select_related('film'), pk=pk
+    )
+    if not screening.till_open_under(get_settings()):
+        messages.info(request,
+                      'That screening can no longer be sold at the till.')
+        return redirect('bookings_staff:till_screenings')
+    key = till_key_for(screening)
+    seats = list(
+        screening.seats().filter(pk__in=request.session.get(key, []))
+        .order_by('-area', 'row_index', 'column_index')
+    )
+    if not seats:
+        return redirect('bookings_staff:till_seats', pk=screening.pk)
+    offered = offered_ticket_types(screening)
+    types_by_id = {str(ticket_type.pk): ticket_type
+                   for ticket_type, _ in offered}
+    picked = {seat.pk: request.POST.get(f'type_{seat.pk}', '')
+              for seat in seats}
+    infants = request.POST.get('infants', '0')
+    infants = int(infants) if infants.isdecimal() else 0
+    error = None
+    if request.method == 'POST':
+        choices = [(seat, types_by_id.get(picked[seat.pk]))
+                   for seat in seats]
+        if any(ticket_type is None for _, ticket_type in choices):
+            error = 'Choose a ticket type for each seat.'
+        else:
+            if not request.session.session_key:
+                request.session.save()
+            try:
+                booking = start_booking(
+                    screening, choices, infants, request.session.session_key,
+                    channel=Booking.Channel.IN_VENUE, created_by=request.user,
+                )
+            except BasketError as rule:
+                error = str(rule)
+            except SeatsUnavailable as taken:
+                request.session[key] = [seat.pk for seat in seats
+                                        if seat not in taken.seats]
+                names = ', '.join(seat.label for seat in taken.seats)
+                messages.error(request, f'{names} has just been taken. The '
+                               'other seats are still ticked.')
+                return redirect('bookings_staff:till_seats', pk=screening.pk)
+            else:
+                del request.session[key]
+                messages.success(
+                    request, f'Seats held as booking {booking.reference}.'
+                )
+                return redirect('bookings_staff:till_screenings')
+    return render(request, 'bookings/staff/till_tickets.html', {
+        'screening': screening,
+        'seats': seats,
+        'picked': picked,
+        'ticket_types': offered,
+        'infants': infants,
         'error': error,
     })

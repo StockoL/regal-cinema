@@ -12,6 +12,7 @@ from screenings.models import (
     Film,
     Screen,
     Screening,
+    ScreeningPrice,
     Seat,
     SeatingLayout,
     TicketClass,
@@ -211,7 +212,11 @@ class TillSeatsTests(TestCase):
 
     def test_chosen_seats_are_kept_for_the_next_step(self):
         response = self.client.post(self.url, {'seats': [self.seat_2.pk]})
-        self.assertRedirects(response, self.url)
+        self.assertRedirects(
+            response, reverse('bookings_staff:till_tickets',
+                              args=[self.screening.pk]),
+            fetch_redirect_response=False,
+        )
         self.assertEqual(
             self.client.session[f'till:{self.screening.pk}'],
             [self.seat_2.pk],
@@ -229,3 +234,92 @@ class TillSeatsTests(TestCase):
         self.assertRedirects(response,
                              reverse('bookings_staff:till_screenings'))
         self.assertContains(response, 'can no longer be sold at the till')
+
+
+class TillTicketsTests(TestCase):
+    """A ticket type for each seat and any infants, then the seats are
+    held for the till sale (journey 14, "In-venue booking"; 4.14)."""
+
+    def setUp(self):
+        self.screening = screening_in(10, title='Metropolis')
+        self.seat_1, self.seat_2 = self.screening.seats()
+        self.adult = TicketType.objects.get(name='Adult')
+        ScreeningPrice.objects.create(screening=self.screening,
+                                      ticket_type=self.adult,
+                                      price_pence=950)
+        self.url = reverse('bookings_staff:till_tickets',
+                           args=[self.screening.pk])
+        self.seats_url = reverse('bookings_staff:till_seats',
+                                 args=[self.screening.pk])
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+        self.client.post(self.seats_url,
+                         {'seats': [self.seat_1.pk, self.seat_2.pk]})
+
+    def submit(self, **fields):
+        data = {f'type_{seat.pk}': self.adult.pk
+                for seat in (self.seat_1, self.seat_2)}
+        data.update(fields)
+        return self.client.post(self.url, data)
+
+    def test_the_address_is_under_the_till(self):
+        self.assertEqual(self.url,
+                         f'/staff/bookings/new/{self.screening.pk}/tickets/')
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_it_offers_each_seat_the_screening_prices(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Adult, £9.50', count=2)
+
+    def test_without_seats_it_goes_back_to_the_seat_map(self):
+        self.client.session.flush()
+        self.client.force_login(self.staff)
+        self.assertRedirects(self.client.get(self.url), self.seats_url)
+
+    def test_it_holds_the_seats_for_the_till_sale(self):
+        response = self.submit()
+        booking = Booking.objects.get()
+        self.assertRedirects(response,
+                             reverse('bookings_staff:till_screenings'))
+        self.assertEqual(booking.channel, Booking.Channel.IN_VENUE)
+        self.assertEqual(booking.created_by, self.staff)
+        self.assertIsNone(booking.user)
+        self.assertEqual(booking.holds.count(), 2)
+        self.assertNotIn(f'till:{self.screening.pk}', self.client.session)
+
+    def test_it_holds_after_online_sales_close_or_pause(self):
+        venue = get_settings()
+        venue.online_sales_close_minutes = 30
+        venue.online_sales_paused = True
+        venue.save()
+        self.submit()
+        self.assertEqual(Booking.objects.count(), 1)
+
+    def test_each_seat_needs_a_ticket_type(self):
+        response = self.submit(**{f'type_{self.seat_2.pk}': ''})
+        self.assertContains(response, 'Choose a ticket type for each seat.')
+        self.assertFalse(Booking.objects.exists())
+
+    def test_the_basket_rules_still_apply(self):
+        """Infants need a 12A film or younger (4.2): the film here has
+        no rating, so the same rule as online refuses them."""
+        response = self.submit(infants='1')
+        self.assertContains(response, 'role="alert"')
+        self.assertFalse(Booking.objects.exists())
+
+    def test_a_seat_taken_meanwhile_goes_back_with_the_others_kept(self):
+        SeatHold.objects.create(
+            screening=self.screening, seat=self.seat_1,
+            session_key='someone-online', ticket_type=self.adult,
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        response = self.submit()
+        self.assertRedirects(response, self.seats_url)
+        self.assertEqual(self.client.session[f'till:{self.screening.pk}'],
+                         [self.seat_2.pk])
+        self.assertFalse(Booking.objects.exists())

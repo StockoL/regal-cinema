@@ -31,4 +31,6 @@ urlpatterns = [
     path('screenings/', staff_views.screening_list, name='screening_list'),
     path('new/', till_views.till_screenings, name='till_screenings'),
     path('new/<int:pk>/seats/', till_views.till_seats, name='till_seats'),
+    path('new/<int:pk>/tickets/', till_views.till_tickets,
+         name='till_tickets'),
 ]
