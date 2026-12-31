@@ -18,7 +18,7 @@ from bookings.services import (
 )
 from bookings.tests.test_views import text_of
 from concessions.models import OrderItem, Product
-from membership.models import MembershipTier
+from membership.models import MembershipTier, PromoCode
 from screenings.models import (
     Film,
     Screen,
@@ -801,3 +801,63 @@ class TillFoodClosedTests(HeldTillSale):
         response = self.client.get(self.food_url)
         self.assertContains(response, 'closed')
         self.assertNotContains(response, 'name="fulfilment"')
+
+
+class TillPromoTests(HeldTillSale):
+    """A promo code at the till, under the same rules as online: each
+    ticket takes the lower of its member and promo prices (journey 5;
+    architecture 4.10, 4.14)."""
+
+    def setUp(self):
+        super().setUp()
+        self.promo = PromoCode.objects.create(code='SPRING', amount=50)
+        self.promo_url = reverse('bookings_staff:till_promo',
+                                 args=[self.booking.reference])
+        self.pay_url = reverse('bookings_staff:till_pay',
+                               args=[self.booking.reference])
+
+    def test_the_summary_asks_for_a_code(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'action="{self.promo_url}"')
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        response = self.client.post(self.promo_url, {'code': 'SPRING'})
+        self.assertEqual(response.status_code, 403)
+
+    def test_a_code_comes_off_the_tickets(self):
+        response = self.client.post(self.promo_url, {'code': 'spring'},
+                                    follow=True)
+        self.assertRedirects(response, self.url)
+        for words in ('SPRING', '£8.00 off tickets', '£4.75', '£3.25'):
+            with self.subTest(words=words):
+                self.assertContains(response, words)
+
+    def test_a_refused_code_says_why_beside_the_field(self):
+        response = self.client.post(self.promo_url, {'code': 'AUTUMN'})
+        self.assertContains(response, 'no promo code like that.')
+        self.assertContains(response, 'value="AUTUMN"')
+        self.assertContains(response, 'aria-describedby="promo-error"')
+
+    def test_the_code_can_be_taken_off(self):
+        self.client.post(self.promo_url, {'code': 'SPRING'})
+        self.client.post(self.promo_url, {'remove': 'yes'})
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.promo_code)
+
+    def test_the_sale_is_charged_at_the_promo_price(self):
+        self.client.post(self.promo_url, {'code': 'SPRING'})
+        self.client.post(self.pay_url)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.amount_charged_pence, 800)
+        self.assertEqual(self.booking.promo_discount_pence, 800)
+
+    def test_a_code_that_stopped_before_payment_is_taken_off(self):
+        self.client.post(self.promo_url, {'code': 'SPRING'})
+        PromoCode.objects.filter(pk=self.promo.pk).update(is_active=False)
+        response = self.client.post(self.pay_url, follow=True)
+        self.assertRedirects(response, self.url)
+        self.assertContains(response, 'running at the moment')
+        self.assertContains(response, '£16.00')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)

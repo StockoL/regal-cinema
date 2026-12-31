@@ -55,6 +55,24 @@
           <button class="button" type="submit" data-variant="secondary">Find their account</button>
         </form>
       {% endif %}
+      <h2>Promo code</h2>
+      {% if booking.promo_code %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_promo' booking.reference %}">
+          {% csrf_token %}
+          <p>Promo code <span class="nowrap">{{ booking.promo_code.code }}</span>, {{ promo_pence|pounds }} off tickets.</p>
+          <button class="button" type="submit" name="remove" value="yes" data-variant="secondary">Take the code off</button>
+        </form>
+      {% else %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_promo' booking.reference %}" novalidate>
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="promo">Promo code</label>
+            <input class="input" type="text" id="promo" name="code" value="{{ promo_code|default:'' }}" autocomplete="off" autocapitalize="characters" spellcheck="false"{% if promo_error %} aria-invalid="true" aria-describedby="promo-error"{% endif %}>
+            {% if promo_error %}<p class="field__error" id="promo-error">{{ promo_error }}</p>{% endif %}
+          </div>
+          <button class="button" type="submit" data-variant="secondary">Use the code</button>
+        </form>
+      {% endif %}
       <form class="flow" method="post" action="{% url 'bookings_staff:till_pay' booking.reference %}">
         {% csrf_token %}
         <p>Take {{ total_pence|pounds }} on the card terminal, then press the button once it's approved.</p>

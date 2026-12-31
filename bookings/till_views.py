@@ -13,6 +13,7 @@ from concessions.services import (
     menu,
     set_food_order,
 )
+from membership.promos import PromoRefused, find_promo
 from screenings.models import Screening
 from staff.views import staff_permission_required
 from venue.models import get_settings
@@ -23,6 +24,7 @@ from .services import (
     FoodChanged,
     HoldsExpired,
     HoldTimeUsedUp,
+    PromoChanged,
     SeatsUnavailable,
     amend_booking,
     apply_membership,
@@ -30,7 +32,9 @@ from .services import (
     basket_lines,
     basket_total,
     cancel_pending_booking,
+    drop_unusable_promo,
     find_till_customer,
+    promo_discount,
     seat_plan,
     seats_left,
     start_booking,
@@ -209,7 +213,11 @@ def till_summary(request, reference):
     seat with its ticket type and price, any infants and the total,
     worked out by the same pricing as online (4.10, 4.14). Seats whose
     hold ran out have to be chosen again."""
-    return render_summary(request, pending_till_sale(reference))
+    booking = pending_till_sale(reference)
+    # As online, a code that stopped applying comes off now, with the
+    # reason, rather than showing as if it did.
+    return render_summary(request, booking,
+                          promo_error=drop_unusable_promo(booking))
 
 
 def pending_till_sale(reference):
@@ -238,6 +246,7 @@ def render_summary(request, booking, **extra):
         'expired': expired,
         'lines': [] if expired else basket_lines(booking, holds),
         'total_pence': 0 if expired else basket_total(booking, holds),
+        'promo_pence': 0 if expired else promo_discount(booking, holds),
         'food': booking.order_items.select_related('product'),
         'food_closed': food_orders_closed(booking.screening, venue),
         'food_on_sale': menu(booking).exists(),
@@ -308,6 +317,26 @@ def till_customer(request, reference):
 
 @require_POST
 @staff_permission_required('bookings.create_in_venue_booking')
+def till_promo(request, reference):
+    """Enter a promo code for a till sale, or take it off, through the
+    same find_promo as online (journey 5; 4.10)."""
+    booking = pending_till_sale(reference)
+    if request.POST.get('remove'):
+        booking.promo_code = None
+    else:
+        code = request.POST.get('code', '')
+        try:
+            booking.promo_code = find_promo(code, booking)
+        except PromoRefused as refused:
+            return render_summary(request, booking,
+                                  promo_error=str(refused), promo_code=code)
+    booking.save(update_fields=['promo_code'])
+    return redirect('bookings_staff:till_summary',
+                    reference=booking.reference)
+
+
+@require_POST
+@staff_permission_required('bookings.create_in_venue_booking')
 def till_pay(request, reference):
     """"Card payment taken": pressed once the venue's terminal has
     approved the payment. Pressing it again changes nothing (4.14)."""
@@ -324,6 +353,10 @@ def till_pay(request, reference):
             # summary to take the new total instead (4.13).
             for reason in changed.reasons:
                 messages.warning(request, reason)
+            return redirect('bookings_staff:till_summary',
+                            reference=booking.reference)
+        except PromoChanged as changed:
+            messages.warning(request, str(changed))
             return redirect('bookings_staff:till_summary',
                             reference=booking.reference)
         request.session.pop(sale_key_for(booking.screening), None)
