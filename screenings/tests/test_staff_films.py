@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from html import unescape
 from unittest import mock
 
@@ -69,6 +69,40 @@ class FilmsPageTests(StaffFilmsTestCase):
         self.assertIn('Films', self.text(self.client.get(
             reverse('staff:home'))))
         self.assertEqual(FakeTmdb.calls, [])
+
+    def test_each_film_shows_how_old_its_tmdb_content_is(self):
+        """Staff refresh or remove TMDb's content within six months, and
+        nothing does it for them (4.15)."""
+        self.join('Manager')
+        Film.objects.create(title='NT Live: Hamlet', duration_minutes=200)
+        Film.objects.create(title='Metropolis', duration_minutes=150,
+                            tmdb_id=19)
+        Film.objects.create(
+            title='Nosferatu', duration_minutes=132, tmdb_id=426063,
+            tmdb_fields=['title'],
+            tmdb_fetched_at=timezone.make_aware(datetime(2026, 12, 30, 12)))
+        page = ' '.join(self.text(self.page()).split())
+        rows = {row: page.split(row)[1][:80]
+                for row in ('NT Live: Hamlet', 'Metropolis', 'Nosferatu')}
+        self.assertIn('Not applicable', rows['NT Live: Hamlet'])
+        self.assertIn('Refresh required', rows['Metropolis'])
+        self.assertIn('Fetched 30 Dec 2026', rows['Nosferatu'])
+
+    def test_a_rating_not_checked_against_the_bbfc_is_flagged(self):
+        self.join('Manager')
+        for title, rating, source in (
+                ('From TMDb', '15', 'tmdb'), ('Unknown', '12A', ''),
+                ('Checked', 'PG', 'bbfc'),
+                ('Unclassified', '', 'unclassified'), ('Unrated', '', '')):
+            Film.objects.create(title=title, duration_minutes=100,
+                                age_rating=rating, age_rating_source=source)
+        page = ' '.join(self.text(self.page()).split())
+        self.assertEqual(page.count('Rating not checked against the BBFC'),
+                         2)
+        for title in ('From TMDb', 'Unknown'):
+            with self.subTest(title):
+                self.assertIn('Rating not checked against the BBFC',
+                              page.split(title)[1][:60])
 
     def test_a_search_lists_poster_title_and_year(self):
         """Journey 13, "Search"."""

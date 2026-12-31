@@ -155,6 +155,13 @@ class Film(models.Model):
             return 'Refresh due'
         return 'Up to date'
 
+    @property
+    def rating_unchecked(self):
+        """A rating nobody has said was checked against the BBFC. A film
+        the BBFC hasn't classified has nothing to check (4.15)."""
+        return bool(self.age_rating) and self.age_rating_source not in (
+            self.RatingSource.BBFC, self.RatingSource.UNCLASSIFIED)
+
     def ticket_types(self):
         """The active ticket types this film can be booked with. A type is
         left out when its maximum age is below the film's minimum age, so

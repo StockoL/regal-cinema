@@ -40,15 +40,16 @@
     {% if films %}
       <div class="table-wrapper" role="region" aria-labelledby="catalogue" tabindex="0">
       <table class="table">
-        <thead><tr><th scope="col">Film</th><th scope="col">Rating</th><th scope="col">Runtime</th><th scope="col">On sale</th><th scope="col">Added</th><th scope="col">Change</th></tr></thead>
+        <thead><tr><th scope="col">Film</th><th scope="col">Rating</th><th scope="col">Runtime</th><th scope="col">On sale</th><th scope="col">Added</th><th scope="col">TMDb content</th><th scope="col">Change</th></tr></thead>
         <tbody>
           {% for film in films %}
             <tr>
               <th scope="row" id="film-{{ film.pk }}">{{ film.title }}</th>
-              <td>{{ film.age_rating|default:"Not set" }}</td>
+              <td>{{ film.age_rating|default:"Not set" }}{% if film.rating_unchecked %}<br>Rating not checked against the BBFC{% endif %}</td>
               <td class="nowrap">{{ film.duration_minutes }} minutes</td>
               <td>{% if film.is_active %}On sale{% else %}Not on sale{% endif %}</td>
               <td>{% if film.tmdb_id %}From TMDb{% else %}By hand{% endif %}</td>
+              <td>{{ film.tmdb_status }}{% if film.tmdb_id and film.tmdb_fetched_at %}<br><span class="nowrap">Fetched {{ film.tmdb_fetched_at|date:"j M Y" }}</span>{% endif %}</td>
               <td><a href="{% url 'admin:screenings_film_change' film.pk %}" aria-describedby="film-{{ film.pk }}">Change</a>{% if film.tmdb_id %} <a class="nowrap" href="{% url 'screenings_staff:film_refresh' film.pk %}" aria-describedby="film-{{ film.pk }}">Refresh from TMDb</a>{% endif %}</td>
             </tr>
           {% endfor %}
