@@ -47,6 +47,23 @@ from .services import (
 )
 from .views import food_quantities, offered_ticket_types
 
+# The till's own words for the shared refusals written to a customer,
+# keyed by their reason code. The rule stays where it was; any code not
+# here keeps the shared message (4.14).
+STAFF_WORDING = {
+    'members_only': "That code is for members. Attach the member's "
+                    'account first.',
+    'used_by_customer': 'This customer has already used this code.',
+}
+
+
+def for_staff(refusal):
+    """A refusal's message as staff should read it, or None."""
+    if refusal is None:
+        return None
+    return STAFF_WORDING.get(getattr(refusal, 'reason', ''), str(refusal))
+
+
 # How far ahead the till lists screenings: a walk-up sale is nearly
 # always for today, and sometimes for later in the week.
 TILL_DAYS = 7
@@ -230,7 +247,7 @@ def till_summary(request, reference):
     # As online, a code or voucher that stopped applying comes off now,
     # with the reason, rather than showing as if it did.
     return render_summary(request, booking,
-                          promo_error=drop_unusable_promo(booking),
+                          promo_error=for_staff(drop_unusable_promo(booking)),
                           voucher_error=drop_unusable_voucher(booking))
 
 
@@ -347,7 +364,8 @@ def till_promo(request, reference):
             booking.promo_code = find_promo(code, booking)
         except PromoRefused as refused:
             return render_summary(request, booking,
-                                  promo_error=str(refused), promo_code=code)
+                                  promo_error=for_staff(refused),
+                                  promo_code=code)
     booking.save(update_fields=['promo_code'])
     return redirect('bookings_staff:till_summary',
                     reference=booking.reference)
@@ -397,7 +415,7 @@ def till_pay(request, reference):
             return redirect('bookings_staff:till_summary',
                             reference=booking.reference)
         except (PromoChanged, VoucherChanged) as changed:
-            messages.warning(request, str(changed))
+            messages.warning(request, for_staff(changed))
             return redirect('bookings_staff:till_summary',
                             reference=booking.reference)
         request.session.pop(sale_key_for(booking.screening), None)

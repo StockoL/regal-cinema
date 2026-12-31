@@ -868,7 +868,8 @@ def drop_unusable_voucher(booking):
 
 def drop_unusable_promo(booking):
     """Take the booking's promo code off if it no longer applies, such
-    as when it has expired or the tickets have changed, and return why.
+    as when it has expired or the tickets have changed, and return the
+    refusal, which reads as the reason why and carries its code.
     Returns None when there's no code or it still applies."""
     if booking.promo_code_id is None:
         return None
@@ -878,7 +879,7 @@ def drop_unusable_promo(booking):
         booking.promo_code = None
         booking.promo_discount_pence = 0
         booking.save(update_fields=['promo_code', 'promo_discount_pence'])
-        return str(refused)
+        return refused
     return None
 
 
@@ -894,7 +895,12 @@ class VoucherChanged(Exception):
 
 class PromoChanged(Exception):
     """The booking's promo code no longer applies, so it was taken off
-    when Pay was pressed. Its message says why."""
+    when Pay was pressed. Its message says why, and its reason is the
+    refusal's code."""
+
+    def __init__(self, refusal):
+        super().__init__(str(refusal))
+        self.reason = refusal.reason
 
 
 class FoodChanged(Exception):

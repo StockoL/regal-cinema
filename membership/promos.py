@@ -11,7 +11,13 @@ from .models import PromoCode
 
 
 class PromoRefused(Exception):
-    """A code that doesn't apply, with the reason in words."""
+    """A code that doesn't apply, with the reason in words for the
+    customer and as a short code, so the till can word it for staff
+    without repeating the rule (4.14)."""
+
+    def __init__(self, message, reason):
+        super().__init__(message)
+        self.reason = reason
 
 
 def in_words(items):
@@ -43,45 +49,54 @@ def find_promo(code, booking):
     saying why not."""
     code = ''.join(code.split()).upper()
     if not code:
-        raise PromoRefused('Enter a promo code.')
+        raise PromoRefused('Enter a promo code.', 'blank')
     promo = PromoCode.objects.filter(code=code).first()
     if promo is None:
         raise PromoRefused(
-            "There's no promo code like that. Check it and try again.")
+            "There's no promo code like that. Check it and try again.",
+            'unknown')
     if not promo.is_active:
-        raise PromoRefused("That code isn't running at the moment.")
+        raise PromoRefused("That code isn't running at the moment.",
+                           'inactive')
     now = timezone.now()
     if promo.valid_from and promo.valid_from > now:
         when = timezone.localtime(promo.valid_from)
-        raise PromoRefused(f'That code starts on {when.day} {when:%B %Y}.')
+        raise PromoRefused(f'That code starts on {when.day} {when:%B %Y}.',
+                           'not_started')
     if promo.valid_until and promo.valid_until <= now:
-        raise PromoRefused('That code has expired.')
+        raise PromoRefused('That code has expired.', 'expired')
     screening = booking.screening
     if promo.film_id and promo.film_id != screening.film_id:
-        raise PromoRefused(f'That code is only for {promo.film.title}.')
+        raise PromoRefused(f'That code is only for {promo.film.title}.',
+                           'other_film')
     if promo.screening_id and promo.screening_id != screening.pk:
-        raise PromoRefused('That code is for a different showing.')
+        raise PromoRefused('That code is for a different showing.',
+                           'other_screening')
     weekday = timezone.localtime(screening.date_time).weekday()
     if promo.weekdays and weekday not in promo.weekdays:
         days = in_words([PromoCode.Weekday(day).label
                          for day in sorted(promo.weekdays)])
-        raise PromoRefused(f'That code is only for {days} showings.')
+        raise PromoRefused(f'That code is only for {days} showings.',
+                           'weekday')
     types = set(promo.ticket_types.values_list('pk', flat=True))
     if types and not types & {hold.ticket_type_id
                               for hold in booking.holds.all()}:
         raise PromoRefused(
-            "That code doesn't apply to any of these tickets.")
+            "That code doesn't apply to any of these tickets.",
+            'ticket_types')
     if promo.members_only and not (
             booking.user and booking.user.profile.current_tier()):
         raise PromoRefused(
-            'That code is for members. Log in or join to use it.')
+            'That code is for members. Log in or join to use it.',
+            'members_only')
     used = uses(promo, booking)
     if promo.max_uses is not None and used.count() >= promo.max_uses:
-        raise PromoRefused('That code has been used up.')
+        raise PromoRefused('That code has been used up.', 'used_up')
     if (promo.max_uses_per_user is not None and booking.user_id
             and used.filter(user=booking.user_id).count()
             >= promo.max_uses_per_user):
-        raise PromoRefused("You've already used this code.")
+        raise PromoRefused("You've already used this code.",
+                           'used_by_customer')
     return promo
 
 

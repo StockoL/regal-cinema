@@ -977,3 +977,43 @@ class TillVoucherTests(HeldTillSale):
         self.assertContains(response, 'nothing left on it')
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
+
+class TillPromoWordingTests(HeldSaleAndMember):
+    """The till keeps the promo rules but words their outcome for staff:
+    staff aren't told to log in or join (4.14)."""
+
+    def setUp(self):
+        super().setUp()
+        PromoCode.objects.create(code='FRIENDS', amount=25,
+                                 members_only=True)
+        self.promo_url = reverse('bookings_staff:till_promo',
+                                 args=[self.booking.reference])
+        self.customer_url = reverse('bookings_staff:till_customer',
+                                    args=[self.booking.reference])
+
+    def test_a_members_code_asks_for_their_account(self):
+        response = self.client.post(self.promo_url, {'code': 'FRIENDS'})
+        self.assertContains(response, 'That code is for members. Attach '
+                            'the member&#x27;s account first.')
+        self.assertNotContains(response, 'Log in or join')
+
+    def test_taking_the_account_off_says_why_the_code_went(self):
+        self.client.post(self.customer_url, {'email': 'jo@example.com'})
+        self.client.post(self.promo_url, {'code': 'FRIENDS'})
+        self.client.post(self.customer_url, {'remove': 'yes'})
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Attach the member&#x27;s account')
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.promo_code)
+
+    def test_a_code_the_member_has_used_up_says_so_for_staff(self):
+        PromoCode.objects.filter(code='FRIENDS').update(max_uses_per_user=1)
+        Booking.objects.create(
+            screening=self.screening, user=self.member,
+            status=Booking.Status.PAID,
+            promo_code=PromoCode.objects.get(code='FRIENDS'))
+        self.client.post(self.customer_url, {'email': 'jo@example.com'})
+        response = self.client.post(self.promo_url, {'code': 'FRIENDS'})
+        self.assertContains(response, 'This customer has already used '
+                            'this code.')

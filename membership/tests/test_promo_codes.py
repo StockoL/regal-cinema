@@ -115,6 +115,15 @@ class FindPromoTests(TestCase):
         code = PromoCode.objects.create(code='SPRING25', amount=25)
         self.assertEqual(find_promo(' spring 25 ', self.booking), code)
 
+    def test_a_refusal_carries_a_reason_code_beside_its_words(self):
+        """So the till can word it for staff while the rule stays
+        here (4.14)."""
+        PromoCode.objects.create(code='FRIENDS', amount=25,
+                                 members_only=True)
+        with self.assertRaises(PromoRefused) as caught:
+            find_promo('FRIENDS', self.booking)
+        self.assertEqual(caught.exception.reason, 'members_only')
+
     def test_nothing_typed_asks_for_a_code(self):
         self.assert_refused('  ', 'Enter a promo code.')
 
