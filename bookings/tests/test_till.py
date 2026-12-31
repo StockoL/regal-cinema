@@ -755,6 +755,23 @@ class TillFoodTests(HeldTillSale):
             with self.subTest(words=words):
                 self.assertIn(words, text)
 
+    def test_food_sold_out_before_payment_shows_the_new_total(self):
+        """The card hasn't been taken for the food that's gone, so staff
+        see the reason and the new total before taking it (4.13)."""
+        self.client.post(self.food_url, {
+            f'quantity_{self.cola.pk}': '2', 'fulfilment': 'bar',
+        })
+        Product.objects.filter(pk=self.cola.pk).update(is_available=False)
+        response = self.client.post(
+            reverse('bookings_staff:till_pay', args=[self.booking.reference]),
+            follow=True,
+        )
+        self.assertRedirects(response, self.url)
+        self.assertContains(response, 'Cola has sold out')
+        self.assertContains(response, '£16.00')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
     def test_a_refused_order_says_why(self):
         response = self.client.post(self.food_url, {
             f'quantity_{self.cola.pk}': 'lots', 'fulfilment': 'bar',

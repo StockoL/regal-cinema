@@ -20,6 +20,7 @@ from venue.models import get_settings
 from .basket import BasketError
 from .models import Booking
 from .services import (
+    FoodChanged,
     HoldsExpired,
     HoldTimeUsedUp,
     SeatsUnavailable,
@@ -316,6 +317,13 @@ def till_pay(request, reference):
         try:
             take_payment_in_person(booking)
         except HoldsExpired:
+            return redirect('bookings_staff:till_summary',
+                            reference=booking.reference)
+        except FoodChanged as changed:
+            # Nothing was taken for the food that's gone: back to the
+            # summary to take the new total instead (4.13).
+            for reason in changed.reasons:
+                messages.warning(request, reason)
             return redirect('bookings_staff:till_summary',
                             reference=booking.reference)
         request.session.pop(sale_key_for(booking.screening), None)
