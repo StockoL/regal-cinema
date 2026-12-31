@@ -559,3 +559,39 @@ class TillChangeSaleTests(TestCase):
         self.assertRedirects(response, self.seats_url,
                              fetch_redirect_response=False)
         self.assertFalse(Booking.objects.exists())
+
+
+class TillCancelSaleTests(HeldTillSale):
+    """A customer who walks away: the held seats go back on sale at once
+    rather than when the hold runs out (4.8 step 6; 4.14)."""
+
+    def setUp(self):
+        super().setUp()
+        self.cancel_url = reverse('bookings_staff:till_cancel',
+                                  args=[self.booking.reference])
+
+    def test_the_summary_has_the_button(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'action="{self.cancel_url}"')
+        self.assertContains(response, 'Cancel this sale')
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.client.post(self.cancel_url).status_code, 403)
+
+    def test_it_only_takes_a_post(self):
+        self.assertEqual(self.client.get(self.cancel_url).status_code, 405)
+
+    def test_it_lets_the_seats_go(self):
+        response = self.client.post(self.cancel_url, follow=True)
+        self.assertRedirects(response,
+                             reverse('bookings_staff:till_screenings'))
+        self.assertContains(response, 'Sale cancelled. Its seats are back '
+                            'on sale.')
+        self.assertFalse(Booking.objects.exists())
+        self.assertEqual(seats_left(self.screening), 2)
+
+    def test_a_paid_sale_is_not_cancelled_here(self):
+        take_payment_in_person(self.booking)
+        self.assertEqual(self.client.post(self.cancel_url).status_code, 404)
+        self.assertEqual(SeatBooking.objects.count(), 2)

@@ -34,6 +34,10 @@
         <button class="button" type="submit" data-variant="primary">Card payment taken</button>
       </form>
     {% endif %}
+    <form method="post" action="{% url 'bookings_staff:till_cancel' booking.reference %}">
+      {% csrf_token %}
+      <button class="button" type="submit" data-variant="secondary">Cancel this sale</button>
+    </form>
   </div>
 </div>
 {% endblock %}

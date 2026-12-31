@@ -234,6 +234,21 @@ def till_pay(request, reference):
     return redirect('bookings_staff:till_paid', reference=booking.reference)
 
 
+@require_POST
+@staff_permission_required('bookings.create_in_venue_booking')
+def till_cancel(request, reference):
+    """The customer walked away before paying: the held seats go back
+    on sale now rather than when the hold runs out (4.8 step 6)."""
+    booking = get_object_or_404(Booking, reference=reference,
+                                channel=Booking.Channel.IN_VENUE,
+                                status=Booking.Status.PENDING)
+    request.session.pop(sale_key_for(booking.screening), None)
+    request.session.pop(till_key_for(booking.screening), None)
+    cancel_pending_booking(booking)
+    messages.success(request, 'Sale cancelled. Its seats are back on sale.')
+    return redirect('bookings_staff:till_screenings')
+
+
 @staff_permission_required('bookings.create_in_venue_booking')
 def till_paid(request, reference):
     """The end of a till sale: the reference to read out, and what was
