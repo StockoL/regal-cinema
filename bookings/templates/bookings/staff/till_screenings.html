@@ -7,6 +7,28 @@
   <h1 id="till-screenings">Take a booking</h1>
   <p>Screenings you can still sell, up to the end of the trailers. The online cut-off and a pause on online sales don't apply here.</p>
   {% if rows %}
+    {% comment %}On a phone, a list with each screening as one link, so the film, the seats left and the state of online sales are seen together. The table takes over on a wider screen. Only one of them is ever displayed, so neither adds focus stops or reading to the other (4.14).{% endcomment %}
+    <div class="till-list">
+      {% for day in days %}
+        <h2 class="till-list__day">{{ day.date|date:"l j F" }}</h2>
+        <ul class="till-list__items" role="list">
+          {% for row in day.rows %}
+            {% with screening=row.screening %}
+            <li>
+              <a class="till-screening" href="{% url 'bookings_staff:till_seats' screening.pk %}">
+                <span class="till-screening__when"><span class="visually-hidden">{{ day.date|date:"l j F" }}, </span><span class="till-screening__time">{{ screening.date_time|time:"H:i" }}</span>, {{ screening.screen.name }}<span class="visually-hidden">.</span></span>
+                <span class="till-screening__film">{{ screening.film.title }}<span class="visually-hidden">.</span></span>
+                {% if screening.is_private %}<span class="badge">Private</span>{% endif %}
+                <span class="till-screening__status">{{ row.seats_left }} seats left. Online {% if online_paused %}paused{% elif row.online_closed %}closed{% else %}open{% endif %}.</span>
+                <span class="till-screening__chevron" aria-hidden="true">›</span>
+              </a>
+            </li>
+            {% endwith %}
+          {% endfor %}
+        </ul>
+      {% endfor %}
+    </div>
+    <div class="till-table">
     <div class="table-wrapper" role="region" aria-labelledby="till-screenings" tabindex="0">
     <table class="table">
       <thead><tr><th scope="col">Day</th><th scope="col">Time</th><th scope="col">Film</th><th scope="col">Screen</th><th scope="col">Seats</th><th scope="col">Online</th></tr></thead>
@@ -25,6 +47,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     </div>
   {% else %}
     <p>Nothing left to sell in the next week.</p>

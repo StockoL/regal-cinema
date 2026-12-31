@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -170,6 +171,40 @@ class TillScreeningsTests(TestCase):
         """Private hire seats go through the till (4.19)."""
         screening_in(120, title='Party', is_private=True)
         self.assertContains(self.client.get(self.url), 'Private')
+
+    def test_screenings_are_grouped_by_day_in_the_venue_s_time(self):
+        today = screening_in(10, title='Metropolis')
+        tomorrow = screening_in(60 * 48, title='Sunrise')
+        days = self.client.get(self.url).context['days']
+        self.assertEqual(
+            [(day['date'], [row['screening'] for row in day['rows']])
+             for day in days],
+            [(timezone.localdate(today.date_time), [today]),
+             (timezone.localdate(tomorrow.date_time), [tomorrow])],
+        )
+
+    def test_on_a_phone_each_screening_is_one_link(self):
+        """One focus stop per screening, named with its film, date and
+        time, instead of a table that scrolls sideways (4.14)."""
+        screening = screening_in(120, title='Metropolis')
+        seats_url = reverse('bookings_staff:till_seats',
+                            args=[screening.pk])
+        html = self.client.get(self.url).content.decode()
+        when = timezone.localtime(screening.date_time)
+        link = html[html.index(f'<a class="till-screening" '
+                               f'href="{seats_url}">'):]
+        link = text_of(link[:link.index('</a>')])
+        for words in (f'{when:%A} {when.day} {when:%B}',
+                      f'{when:%H:%M}', 'Metropolis', '2 seats left',
+                      'Online open'):
+            with self.subTest(words=words):
+                self.assertIn(words, link)
+
+    def test_the_list_and_the_table_share_no_ids(self):
+        screening_in(120, title='Metropolis')
+        html = self.client.get(self.url).content.decode()
+        ids = re.findall(r'\sid="([^"]+)"', html)
+        self.assertEqual(len(ids), len(set(ids)))
 
     def test_the_staff_menu_links_here(self):
         response = self.client.get(reverse('staff:home'))

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from itertools import groupby
 
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
@@ -71,8 +72,16 @@ def till_screenings(request):
          'online_closed': screening.online_sales_closed_under(venue)}
         for screening in screenings if screening.till_open_under(venue, now)
     ]
+    # Grouped by day in the venue's time, for the list a phone shows in
+    # place of the table (4.14).
+    days = [
+        {'date': date, 'rows': list(group)}
+        for date, group in groupby(rows, key=lambda row: timezone.localdate(
+            row['screening'].date_time))
+    ]
     return render(request, 'bookings/staff/till_screenings.html', {
-        'rows': rows, 'online_paused': venue.online_sales_paused,
+        'rows': rows, 'days': days,
+        'online_paused': venue.online_sales_paused,
     })
 
 
