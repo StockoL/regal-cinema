@@ -601,10 +601,8 @@ class TillCancelSaleTests(HeldTillSale):
         self.assertEqual(SeatBooking.objects.count(), 2)
 
 
-class TillCustomerTests(HeldTillSale):
-    """A customer who wants their membership discount gives their email
-    and staff attach their account to the sale (journey 14, "Member
-    discount"; 4.14)."""
+class HeldSaleAndMember(HeldTillSale):
+    """The held sale, and a Friend member with 10% off tickets."""
 
     def setUp(self):
         super().setUp()
@@ -615,6 +613,12 @@ class TillCustomerTests(HeldTillSale):
             name='Friend', annual_fee_pence=3000, ticket_discount_percent=10)
         profile.membership_expires_at = timezone.now() + timedelta(days=99)
         profile.save()
+
+
+class TillCustomerTests(HeldSaleAndMember):
+    """A customer who wants their membership discount gives their email
+    and staff attach their account to the sale (journey 14, "Member
+    discount"; 4.14)."""
 
     def prices(self):
         holds = self.booking.holds.order_by('seat__number')
@@ -644,3 +648,63 @@ class TillCustomerTests(HeldTillSale):
         self.booking.refresh_from_db()
         self.assertIsNone(self.booking.user)
         self.assertEqual(self.prices(), [950, 650])
+
+
+class TillCustomerViewTests(HeldSaleAndMember):
+    """Attaching a member from the order summary (journey 14, "Member
+    discount")."""
+
+    def setUp(self):
+        super().setUp()
+        self.customer_url = reverse('bookings_staff:till_customer',
+                                    args=[self.booking.reference])
+
+    def test_the_summary_asks_for_their_email(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'action="{self.customer_url}"')
+        self.assertContains(response, 'name="email"')
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        response = self.client.post(self.customer_url,
+                                    {'email': 'jo@example.com'})
+        self.assertEqual(response.status_code, 403)
+
+    def test_it_only_takes_a_post(self):
+        self.assertEqual(self.client.get(self.customer_url).status_code, 405)
+
+    def test_a_member_is_attached_and_the_total_drops(self):
+        response = self.client.post(self.customer_url,
+                                    {'email': 'JO@example.com'}, follow=True)
+        self.assertRedirects(response, self.url)
+        for words in ('jo@example.com', 'Friend member, 10% off tickets',
+                      '£8.55', '£5.85', '£14.40'):
+            with self.subTest(words=words):
+                self.assertContains(response, words)
+
+    def test_an_unknown_address_says_so_beside_the_field(self):
+        response = self.client.post(self.customer_url,
+                                    {'email': 'sam@example.com'})
+        self.assertContains(response, 'No customer account uses that '
+                            'address.')
+        self.assertContains(response, 'value="sam@example.com"')
+        self.assertContains(response, 'aria-invalid="true"')
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.user)
+
+    def test_the_account_can_be_taken_off(self):
+        self.client.post(self.customer_url, {'email': 'jo@example.com'})
+        self.client.post(self.customer_url, {'remove': 'yes'})
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.user)
+
+    def test_a_member_s_sale_emails_them_a_confirmation(self):
+        """They gave their address, so the receipt can go to it
+        (4.14)."""
+        self.client.post(self.customer_url, {'email': 'jo@example.com'})
+        self.client.post(reverse('bookings_staff:till_pay',
+                                 args=[self.booking.reference]))
+        self.assertEqual(
+            list(OutboundEmail.objects.values_list('recipient', flat=True)),
+            ['jo@example.com'],
+        )

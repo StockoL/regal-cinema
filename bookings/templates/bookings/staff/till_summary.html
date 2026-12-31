@@ -28,6 +28,25 @@
       </table>
       </div>
       {% if booking.infant_count %}<p>Also {{ booking.infant_count }} under 2 on a lap, free.</p>{% endif %}
+      <h2>Member discount</h2>
+      {% if booking.user %}
+        <p>Account {{ booking.user.email }}. {% if booking.membership_tier_at_booking %}{{ booking.membership_tier_at_booking.name }} member, {{ booking.ticket_discount_percent }}% off tickets{% if booking.free_ticket_used %} and a free ticket{% endif %}.{% else %}No current membership, so no discount.{% endif %} Their confirmation email goes to this address.</p>
+        <form method="post" action="{% url 'bookings_staff:till_customer' booking.reference %}">
+          {% csrf_token %}
+          <input type="hidden" name="remove" value="yes">
+          <button class="button" type="submit" data-variant="secondary">Take the account off</button>
+        </form>
+      {% else %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_customer' booking.reference %}" novalidate>
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="email">Customer's email, if they want their member discount</label>
+            <input class="input" type="email" id="email" name="email" value="{{ email|default:'' }}" autocomplete="off"{% if customer_error %} aria-invalid="true" aria-describedby="email-error"{% endif %}>
+            {% if customer_error %}<p class="field__error" id="email-error">{{ customer_error }}</p>{% endif %}
+          </div>
+          <button class="button" type="submit" data-variant="secondary">Find their account</button>
+        </form>
+      {% endif %}
       <form class="flow" method="post" action="{% url 'bookings_staff:till_pay' booking.reference %}">
         {% csrf_token %}
         <p>Take {{ total_pence|pounds }} on the card terminal, then press the button once it's approved.</p>

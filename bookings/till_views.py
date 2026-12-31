@@ -16,9 +16,12 @@ from .services import (
     HoldTimeUsedUp,
     SeatsUnavailable,
     amend_booking,
+    apply_membership,
+    attach_customer,
     basket_lines,
     basket_total,
     cancel_pending_booking,
+    find_till_customer,
     seat_plan,
     seats_left,
     start_booking,
@@ -197,24 +200,58 @@ def till_summary(request, reference):
     seat with its ticket type and price, any infants and the total,
     worked out by the same pricing as online (4.10, 4.14). Seats whose
     hold ran out have to be chosen again."""
-    booking = get_object_or_404(
+    return render_summary(request, pending_till_sale(reference))
+
+
+def pending_till_sale(reference):
+    return get_object_or_404(
         Booking.objects.select_related('screening__film',
-                                       'screening__screen'),
+                                       'screening__screen', 'user'),
         reference=reference, channel=Booking.Channel.IN_VENUE,
         status=Booking.Status.PENDING,
     )
+
+
+def render_summary(request, booking, **extra):
     holds = list(
         booking.holds.live().select_related('seat', 'ticket_type')
         .order_by('-seat__area', 'seat__row_index', 'seat__column_index')
     )
     expired = len(holds) < booking.seat_count
+    if not expired:
+        # As online, a membership that has started or ended since the
+        # account was attached shows in the price now (4.10).
+        apply_membership(booking)
     return render(request, 'bookings/staff/till_summary.html', {
         'booking': booking,
         'screening': booking.screening,
         'expired': expired,
         'lines': [] if expired else basket_lines(booking, holds),
         'total_pence': 0 if expired else basket_total(booking, holds),
+        **extra,
     })
+
+
+@require_POST
+@staff_permission_required('bookings.create_in_venue_booking')
+def till_customer(request, reference):
+    """Attach the account a customer gives the email of, for their
+    member discount, or take it off (journey 14, "Member discount").
+    """
+    booking = pending_till_sale(reference)
+    if request.POST.get('remove'):
+        attach_customer(booking, None)
+    else:
+        email = request.POST.get('email', '')
+        account = find_till_customer(email)
+        if account is None:
+            return render_summary(
+                request, booking, email=email.strip(),
+                customer_error='No customer account uses that address.',
+            )
+        attach_customer(booking, account)
+    return redirect('bookings_staff:till_summary',
+                    reference=booking.reference)
 
 
 @require_POST
