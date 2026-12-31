@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking, SeatBooking, SeatHold
-from bookings.services import seats_left
+from bookings.services import seats_left, start_booking
 from screenings.models import (
     Film,
     Screen,
@@ -71,6 +71,26 @@ class SeatsLeftTests(TestCase):
         hold.expires_at = timezone.now() - timedelta(minutes=1)
         hold.save()
         self.assertEqual(seats_left(self.screening), 2)
+
+
+class StartTillBookingTests(TestCase):
+    """A till sale goes through the same start_booking as online, and
+    says where it was made and by whom (4.14)."""
+
+    def test_a_till_booking_records_its_channel_and_staff_member(self):
+        screening = screening_in(120)
+        staff = User.objects.create_user('staff@example.com', 'a-long-pw-1',
+                                         is_staff=True)
+        adult = TicketType.objects.get(name='Adult')
+        booking = start_booking(
+            screening, [(seat, adult) for seat in screening.seats()], 0,
+            'staff-session', channel=Booking.Channel.IN_VENUE,
+            created_by=staff,
+        )
+        self.assertEqual(booking.channel, Booking.Channel.IN_VENUE)
+        self.assertEqual(booking.created_by, staff)
+        self.assertIsNone(booking.user)
+        self.assertEqual(booking.holds.count(), 2)
 
 
 class TillScreeningsTests(TestCase):

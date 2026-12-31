@@ -119,11 +119,13 @@ def hold_seats(screening, choices, session_key, user=None, expires_at=None):
             ) from None
 
 
-def start_booking(screening, choices, infants, session_key, user=None):
+def start_booking(screening, choices, infants, session_key, user=None,
+                  channel=Booking.Channel.ONLINE, created_by=None):
     """Proceed to checkout: check the basket, hold the seats and make
     the pending booking that holds everything else, in one transaction,
     so a refusal at any step leaves nothing behind (4.2, 4.8 step 3).
-    Raises BasketError or SeatsUnavailable."""
+    A sale at the till passes its channel and the staff member taking
+    it (4.14). Raises BasketError or SeatsUnavailable."""
     check_basket(
         screening.film, [ticket_type for _, ticket_type in choices], infants,
         max_tickets=get_settings().max_tickets_per_booking,
@@ -132,7 +134,7 @@ def start_booking(screening, choices, infants, session_key, user=None):
         holds = hold_seats(screening, choices, session_key, user=user)
         booking = Booking.objects.create(
             screening=screening, user=user, infant_count=infants,
-            seat_count=len(choices),
+            seat_count=len(choices), channel=channel, created_by=created_by,
         )
         SeatHold.objects.filter(pk__in=[hold.pk for hold in holds]).update(
             booking=booking
