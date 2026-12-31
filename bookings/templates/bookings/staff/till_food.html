@@ -1,0 +1,49 @@
+{% extends 'staff_base.html' %}
+{% load static screenings_extras %}
+
+{% block title %}Food and drink: {{ booking.reference }}{% endblock %}
+
+{% block scripts %}{{ block.super }}<script src="{% static 'js/quantity-stepper.js' %}" defer></script>{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <p><a href="{% url 'bookings_staff:till_summary' booking.reference %}"><span aria-hidden="true">← </span>Back to the order summary</a></p>
+    <h1>Food and drink</h1>
+    <p>For {{ booking.screening.film.title }}, paid with the tickets.</p>
+    {% if closed %}
+      <div class="alert flow" data-status="info" role="status">{% include '_alert_status.html' with status='info' %}<p>Food and drink orders closed {{ cutoff_minutes }} minutes before the start. Sell food over the bar instead.</p></div>
+    {% else %}
+      <form class="flow" method="post" novalidate>
+        {% csrf_token %}
+        {% if error %}<div class="alert flow" data-status="danger" role="alert">{% include '_alert_status.html' with status='danger' %}<p>{{ error }}</p></div>{% endif %}
+        <fieldset class="fieldset">
+          <legend class="legend">How do they want it?</legend>
+          <div class="choice-group">
+            {% for value, label in fulfilment_options %}
+              <label class="choice"><input class="choice__input" type="radio" name="fulfilment" value="{{ value }}"{% if value == fulfilment %} checked{% endif %}> {{ label }}</label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        <ul class="flow" role="list">
+          {% for product in products %}
+            <li class="cluster" style="--cluster-justify: space-between;">
+              <div class="flow" style="--flow-space: var(--space-3xs);">
+                <label class="label" for="quantity_{{ product.pk }}">{{ product.name }}</label>
+                {% if product.id_note %}<p class="field__hint" id="note_{{ product.pk }}">{{ product.id_note }}</p>{% endif %}
+              </div>
+              <div class="cluster">
+                <strong>{{ product.price_pence|pounds }}</strong>
+                <div class="quantity-stepper" data-quantity-stepper>
+                  <input class="input" type="number" id="quantity_{{ product.pk }}" name="quantity_{{ product.pk }}" min="0" max="{{ max_each }}" value="{{ chosen|get_item:product.pk|default:0 }}" inputmode="numeric"{% if product.id_note %} aria-describedby="note_{{ product.pk }}"{% endif %}>
+                </div>
+              </div>
+            </li>
+          {% endfor %}
+        </ul>
+        <button class="button" type="submit" data-variant="primary">Save and go back</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

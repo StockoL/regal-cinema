@@ -5,6 +5,14 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from concessions.services import (
+    MAX_EACH,
+    FoodOrderError,
+    food_orders_closed,
+    fulfilment_choices,
+    menu,
+    set_food_order,
+)
 from screenings.models import Screening
 from staff.views import staff_permission_required
 from venue.models import get_settings
@@ -27,7 +35,7 @@ from .services import (
     start_booking,
     take_payment_in_person,
 )
-from .views import offered_ticket_types
+from .views import food_quantities, offered_ticket_types
 
 # How far ahead the till lists screenings: a walk-up sale is nearly
 # always for today, and sometimes for later in the week.
@@ -218,6 +226,7 @@ def render_summary(request, booking, **extra):
         .order_by('-seat__area', 'seat__row_index', 'seat__column_index')
     )
     expired = len(holds) < booking.seat_count
+    venue = get_settings()
     if not expired:
         # As online, a membership that has started or ended since the
         # account was attached shows in the price now (4.10).
@@ -228,7 +237,49 @@ def render_summary(request, booking, **extra):
         'expired': expired,
         'lines': [] if expired else basket_lines(booking, holds),
         'total_pence': 0 if expired else basket_total(booking, holds),
+        'food': booking.order_items.select_related('product'),
+        'food_closed': food_orders_closed(booking.screening, venue),
+        'food_on_sale': menu(booking).exists(),
+        'cutoff_minutes': venue.food_order_cutoff_minutes,
         **extra,
+    })
+
+
+@staff_permission_required('bookings.create_in_venue_booking')
+def till_food(request, reference):
+    """Food and drink for a till sale, paid with the tickets, through
+    the same set_food_order and cut-off as online (4.3, 4.14)."""
+    booking = pending_till_sale(reference)
+    venue = get_settings()
+    if food_orders_closed(booking.screening, venue):
+        return render(request, 'bookings/staff/till_food.html', {
+            'booking': booking, 'closed': True,
+            'cutoff_minutes': venue.food_order_cutoff_minutes,
+        })
+    chosen = dict(booking.order_items.values_list('product_id', 'quantity'))
+    offered = fulfilment_choices(booking.screening)
+    fulfilment = booking.food_fulfilment
+    error = None
+    if request.method == 'POST':
+        fulfilment = request.POST.get('fulfilment', '')
+        try:
+            set_food_order(booking, food_quantities(request.POST),
+                           fulfilment)
+        except FoodOrderError as refused:
+            error = str(refused)
+            chosen = {product.pk: request.POST.get(
+                f'quantity_{product.pk}', '') for product in menu(booking)}
+        else:
+            return redirect('bookings_staff:till_summary',
+                            reference=booking.reference)
+    return render(request, 'bookings/staff/till_food.html', {
+        'booking': booking,
+        'products': menu(booking),
+        'chosen': chosen,
+        'fulfilment_options': [(choice, choice.label) for choice in offered],
+        'fulfilment': fulfilment if fulfilment in offered else offered[0],
+        'max_each': MAX_EACH,
+        'error': error,
     })
 
 

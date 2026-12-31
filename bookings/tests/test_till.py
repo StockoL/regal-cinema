@@ -16,6 +16,8 @@ from bookings.services import (
     start_booking,
     take_payment_in_person,
 )
+from bookings.tests.test_views import text_of
+from concessions.models import OrderItem, Product
 from membership.models import MembershipTier
 from screenings.models import (
     Film,
@@ -338,8 +340,11 @@ class TillTicketsTests(TestCase):
 class HeldTillSale(TestCase):
     """A held till sale for two, an Adult and a Child, £16 in all."""
 
+    # Minutes until the screening starts.
+    starts_in = 10
+
     def setUp(self):
-        self.screening = screening_in(10, title='Metropolis')
+        self.screening = screening_in(self.starts_in, title='Metropolis')
         self.seat_1, self.seat_2 = self.screening.seats()
         self.adult = TicketType.objects.get(name='Adult')
         self.child = TicketType.objects.get(name='Child')
@@ -708,3 +713,74 @@ class TillCustomerViewTests(HeldSaleAndMember):
             list(OutboundEmail.objects.values_list('recipient', flat=True)),
             ['jo@example.com'],
         )
+
+
+class TillFoodTests(HeldTillSale):
+    """Food and drink added to a till sale, paid with the tickets, under
+    the same rules as online, including its cut-off (journey 3;
+    architecture 4.3, 4.14)."""
+
+    starts_in = 180
+
+    def setUp(self):
+        super().setUp()
+        self.cola = Product.objects.create(name='Cola', price_pence=300,
+                                           category='drink')
+        self.food_url = reverse('bookings_staff:till_food',
+                                args=[self.booking.reference])
+
+    def test_the_summary_links_to_it(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{self.food_url}"')
+        self.assertContains(response, 'Add food and drink')
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.client.get(self.food_url).status_code, 403)
+
+    def test_it_offers_the_menu(self):
+        response = self.client.get(self.food_url)
+        self.assertContains(response, 'Cola')
+        self.assertContains(response, f'name="quantity_{self.cola.pk}"')
+
+    def test_food_goes_on_the_sale_and_the_summary(self):
+        response = self.client.post(self.food_url, {
+            f'quantity_{self.cola.pk}': '2', 'fulfilment': 'bar',
+        }, follow=True)
+        self.assertRedirects(response, self.url)
+        self.assertEqual(OrderItem.objects.get().quantity, 2)
+        text = text_of(response.content.decode())
+        for words in ('2 × Cola', '£6.00', 'collect from the bar',
+                      '£22.00', 'Change food and drink'):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+
+    def test_a_refused_order_says_why(self):
+        response = self.client.post(self.food_url, {
+            f'quantity_{self.cola.pk}': 'lots', 'fulfilment': 'bar',
+        })
+        self.assertContains(response, 'role="alert"')
+        self.assertFalse(OrderItem.objects.exists())
+
+
+class TillFoodClosedTests(HeldTillSale):
+    """Inside the cut-off, 90 minutes before the start by default, food
+    is sold over the bar instead, as for anyone online (4.3)."""
+
+    def setUp(self):
+        super().setUp()
+        Product.objects.create(name='Cola', price_pence=300,
+                               category='drink')
+        self.food_url = reverse('bookings_staff:till_food',
+                                args=[self.booking.reference])
+
+    def test_the_summary_says_food_orders_have_closed(self):
+        response = self.client.get(self.url)
+        self.assertNotContains(response, f'href="{self.food_url}"')
+        self.assertContains(response, 'Food and drink orders closed 90 '
+                            'minutes before the start')
+
+    def test_the_food_page_says_so_too(self):
+        response = self.client.get(self.food_url)
+        self.assertContains(response, 'closed')
+        self.assertNotContains(response, 'name="fulfilment"')

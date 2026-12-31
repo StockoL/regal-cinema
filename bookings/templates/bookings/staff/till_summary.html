@@ -23,11 +23,19 @@
           {% for hold, price in lines %}
             <tr><td>{{ hold.seat.label }}</td><td>{{ hold.ticket_type.name }}{% if hold.ticket_type.requires_proof %}. Check proof{% endif %}</td><td>{{ price|pounds }}</td></tr>
           {% endfor %}
+          {% for item in food %}
+            <tr><td>{% if forloop.first %}Food and drink, {{ booking.get_food_fulfilment_display|lower }}{% endif %}</td><td>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</td><td>{{ item.charged_pence|pounds }}</td></tr>
+          {% endfor %}
         </tbody>
         <tfoot><tr><th scope="row" colspan="2">Total</th><td>{{ total_pence|pounds }}</td></tr></tfoot>
       </table>
       </div>
       {% if booking.infant_count %}<p>Also {{ booking.infant_count }} under 2 on a lap, free.</p>{% endif %}
+      {% if food_closed %}
+        <p>Food and drink orders closed {{ cutoff_minutes }} minutes before the start. Sell food over the bar instead.</p>
+      {% elif food_on_sale %}
+        <p><a href="{% url 'bookings_staff:till_food' booking.reference %}">{% if food %}Change{% else %}Add{% endif %} food and drink</a></p>
+      {% endif %}
       <h2>Member discount</h2>
       {% if booking.user %}
         <p>Account {{ booking.user.email }}. {% if booking.membership_tier_at_booking %}{{ booking.membership_tier_at_booking.name }} member, {{ booking.ticket_discount_percent }}% off tickets{% if booking.free_ticket_used %} and a free ticket{% endif %}.{% else %}No current membership, so no discount.{% endif %} Their confirmation email goes to this address.</p>
