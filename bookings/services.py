@@ -888,20 +888,14 @@ class FoodChanged(Exception):
 CHECKOUT_SESSION_MINUTES = 31
 
 
-def start_payment(booking, success_url, cancel_url):
-    """The customer chose Pay (4.13 step 3). Ask the payment provider
-    for a Checkout Session for the total, store its id on the booking,
-    and extend the holds once to the session's expiry, so the seats
-    can't go to anyone else while the customer pays (4.8 step 5). The
-    idempotency key comes from the booking and its basket, so pressing
-    Pay twice gets the same session. Raises HoldsExpired, or
-    FoodChanged when food has sold out or orders have closed since it
-    was added, or VoucherChanged when the voucher has expired or been
-    used up since it was entered, or PromoChanged when the promo code
-    no longer applies. Only what the voucher doesn't cover
-    is charged (4.10 step 4). When it covers everything, the booking is
-    confirmed straight away without Stripe and None is returned (4.13
-    step 2)."""
+def price_for_payment(booking):
+    """Fix what a pending booking will be charged, the same way for
+    Stripe and for the till: the holds must still be live, food that
+    has sold out and a voucher or promo code that stopped applying are
+    refused, each seat's price is fixed on its hold and the voucher's
+    share reserved (4.10, 4.13 step 3, 4.14). Returns the live holds
+    and what's left to charge in pence. Raises HoldsExpired,
+    FoodChanged, VoucherChanged or PromoChanged."""
     holds = list(booking.holds.live().select_related('ticket_type'))
     if len(holds) != booking.seat_count:
         raise HoldsExpired()
@@ -940,6 +934,24 @@ def start_payment(booking, success_url, cancel_url):
         booking.voucher_applied_pence = voucher_takes(booking, total)
         booking.save(update_fields=['voucher_applied_pence'])
     total -= booking.voucher_applied_pence
+    return holds, total
+
+
+def start_payment(booking, success_url, cancel_url):
+    """The customer chose Pay (4.13 step 3). Ask the payment provider
+    for a Checkout Session for the total, store its id on the booking,
+    and extend the holds once to the session's expiry, so the seats
+    can't go to anyone else while the customer pays (4.8 step 5). The
+    idempotency key comes from the booking and its basket, so pressing
+    Pay twice gets the same session. Raises HoldsExpired, or
+    FoodChanged when food has sold out or orders have closed since it
+    was added, or VoucherChanged when the voucher has expired or been
+    used up since it was entered, or PromoChanged when the promo code
+    no longer applies. Only what the voucher doesn't cover
+    is charged (4.10 step 4). When it covers everything, the booking is
+    confirmed straight away without Stripe and None is returned (4.13
+    step 2)."""
+    holds, total = price_for_payment(booking)
     fingerprint = basket_fingerprint(booking, holds)
     provider = get_provider()
     previous = booking.stripe_checkout_session_id
