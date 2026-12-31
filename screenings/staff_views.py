@@ -17,8 +17,8 @@ from .services import RuntimeClash, save_film
 from .tmdb.review import (
     KEEP_OURS, KEEP_TMDB, TAKEABLE, USE_NEW, comparison, fetched_at,
     from_session, kept_default, new_values, rating_note, refreshed_fields,
-    suggested_rating, suggested_trailer, supplied_fields, to_session,
-    trailer_choices, trailer_keep,
+    still_current, suggested_rating, suggested_trailer, supplied_fields,
+    to_session, trailer_choices, trailer_keep,
 )
 
 # Searches use the site's TMDb token, so a stuck button or a script
@@ -199,10 +199,11 @@ def show_refresh(request, film, detail, form):
     })
 
 
-def take_refresh(film, detail, chosen):
+def take_refresh(film, detail, chosen, fetched):
     """Put what staff chose from TMDb's answer on the film, with which
     fields are TMDb's now, and say what changed. Anything not chosen is
-    left as it was."""
+    left as it was. The fetch date moves only if none of TMDb's content
+    is kept from an older answer (4.15)."""
     fields = refreshed_fields(film, detail, chosen)
     new = new_values(detail)
     changed = []
@@ -221,16 +222,19 @@ def take_refresh(film, detail, chosen):
     if chosen['age_rating_source'] not in ('keep', film.age_rating_source):
         film.age_rating_source = chosen['age_rating_source']
         changed.append('rating source')
+    if still_current(film, detail):
+        film.tmdb_fetched_at = fetched
     return changed
 
 
-def save_refresh(request, film, detail, form):
+def save_refresh(request, film, kept, form):
     """Save what staff chose through save_film, so a new runtime moves
     the upcoming screenings or, if one would clash, nothing is saved
     (4.1, 4.15)."""
-    before = film.tmdb_fields
-    changed = take_refresh(film, detail, form.cleaned_data)
-    if changed or film.tmdb_fields != before:
+    detail = from_session(kept)
+    record = (film.tmdb_fields, film.tmdb_fetched_at)
+    changed = take_refresh(film, detail, form.cleaned_data, fetched_at(kept))
+    if changed or (film.tmdb_fields, film.tmdb_fetched_at) != record:
         try:
             save_film(film)
         except RuntimeClash as clash:
@@ -245,7 +249,7 @@ def save_refresh(request, film, detail, form):
     if changed:
         messages.success(request, f'{film.title} refreshed: '
                          f"{get_text_list(changed, 'and')} changed.")
-    elif film.tmdb_fields != before:
+    elif (film.tmdb_fields, film.tmdb_fetched_at) != record:
         messages.success(request, f'{film.title} refreshed: only the '
                          'record of what came from TMDb changed.')
     else:
@@ -272,7 +276,7 @@ def film_refresh(request, pk):
         detail = from_session(kept)
         form = refresh_form(film, detail, request.POST)
         if form.is_valid():
-            return save_refresh(request, film, detail, form)
+            return save_refresh(request, film, kept, form)
         return show_refresh(request, film, detail, form)
     try:
         detail = get_tmdb().film(film.tmdb_id)

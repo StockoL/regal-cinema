@@ -722,6 +722,51 @@ class RefreshSaveTests(RefreshTestCase):
         self.save(trailer_key='abc')
         self.assertIn('trailer_key', self.saved().tmdb_fields)
 
+    def fetch_again(self):
+        """The film last fetched 200 days ago, and TMDb asked again 20
+        minutes ago."""
+        self.old = timezone.now() - timedelta(days=200)
+        self.film.tmdb_fetched_at = self.old
+        self.film.save()
+        self.fetched = timezone.now() - timedelta(minutes=20)
+        with mock.patch('django.utils.timezone.now',
+                        return_value=self.fetched):
+            self.client.get(self.url)
+
+    def test_taking_every_change_moves_the_fetch_date(self):
+        """TMDb's content on the film is as new as TMDb's answer (4.15)."""
+        self.fetch_again()
+        self.save(take_duration_minutes='new', take_poster_path='new')
+        self.assertEqual(self.saved().tmdb_fetched_at, self.fetched)
+
+    def test_keeping_old_tmdb_content_keeps_the_old_date(self):
+        self.fetch_again()
+        self.save(take_duration_minutes='new')
+        self.assertEqual(self.saved().tmdb_fetched_at, self.old)
+
+    def test_keeping_ours_lets_the_date_move(self):
+        self.fetch_again()
+        self.save(take_duration_minutes='new', take_poster_path='ours')
+        self.assertEqual(self.saved().tmdb_fetched_at, self.fetched)
+
+    def test_a_trailer_kept_as_tmdbs_but_no_longer_listed_keeps_it(self):
+        self.film.trailer_key = 'gone'
+        self.fetch_again()
+        self.save(take_duration_minutes='new', take_poster_path='new',
+                  trailer_key='kept')
+        self.assertEqual(self.saved().tmdb_fetched_at, self.old)
+
+    def test_a_film_already_matching_only_moves_its_date(self):
+        self.film.duration_minutes, self.film.poster_path = 132, '/a.jpg'
+        self.fetch_again()
+        response = self.save()
+        film = self.saved()
+        self.assertEqual((film.tmdb_fetched_at, film.duration_minutes),
+                         (self.fetched, 132))
+        self.assertIn('Nosferatu refreshed: only the record of what came '
+                      'from TMDb changed.',
+                      self.text(self.client.get(response.url)))
+
     def test_a_trailer_tmdb_didnt_send_is_refused(self):
         response = self.save(trailer_key='someone-elses')
         self.assertEqual(response.status_code, 200)

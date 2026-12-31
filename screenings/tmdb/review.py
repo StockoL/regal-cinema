@@ -155,6 +155,18 @@ def refreshed_fields(film, detail, chosen):
     return [field for field in TMDB_TRACKED if field in fields]
 
 
+def still_current(film, detail):
+    """Whether every field recorded as TMDb's matches TMDb's answer, so
+    the film's TMDb content is as new as the answer. A rating from TMDb
+    always matches, as the forms only take one TMDb lists (4.15)."""
+    new = new_values(detail)
+    keys = [video.key for video in youtube(detail.videos)]
+    return all(
+        film.trailer_key in keys if field == 'trailer_key'
+        else getattr(film, field) == new[field]
+        for field in film.tmdb_fields)
+
+
 def status(now, new):
     if new in ('', None, ()):
         return 'TMDb has none'
