@@ -6,14 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from concessions.services import (
-    MAX_EACH,
-    FoodOrderError,
-    food_orders_closed,
-    fulfilment_choices,
-    menu,
-    set_food_order,
-)
+from concessions.services import food_orders_closed, menu
 from membership.promos import PromoRefused, find_promo
 from membership.vouchers import VoucherRefused, find_voucher
 from screenings.models import Screening
@@ -45,7 +38,7 @@ from .services import (
     take_payment_in_person,
     voucher_takes,
 )
-from .views import food_quantities, offered_ticket_types
+from .views import food_form, offered_ticket_types
 
 # The till's own words for the shared refusals written to a customer,
 # keyed by their reason code. The rule stays where it was; any code not
@@ -312,39 +305,13 @@ def render_summary(request, booking, **extra):
 @staff_permission_required('bookings.create_in_venue_booking')
 def till_food(request, reference):
     """Food and drink for a till sale, paid with the tickets, through
-    the same set_food_order and cut-off as online (4.3, 4.14)."""
+    the same food form and cut-off as online (4.3, 4.14)."""
     booking = pending_till_sale(reference)
-    venue = get_settings()
-    if food_orders_closed(booking.screening, venue):
-        return render(request, 'bookings/staff/till_food.html', {
-            'booking': booking, 'closed': True,
-            'cutoff_minutes': venue.food_order_cutoff_minutes,
-        })
-    chosen = dict(booking.order_items.values_list('product_id', 'quantity'))
-    offered = fulfilment_choices(booking.screening)
-    fulfilment = booking.food_fulfilment
-    error = None
-    if request.method == 'POST':
-        fulfilment = request.POST.get('fulfilment', '')
-        try:
-            set_food_order(booking, food_quantities(request.POST),
-                           fulfilment)
-        except FoodOrderError as refused:
-            error = for_staff(refused)
-            chosen = {product.pk: request.POST.get(
-                f'quantity_{product.pk}', '') for product in menu(booking)}
-        else:
-            return redirect('bookings_staff:till_summary',
-                            reference=booking.reference)
-    return render(request, 'bookings/staff/till_food.html', {
-        'booking': booking,
-        'products': menu(booking),
-        'chosen': chosen,
-        'fulfilment_options': [(choice, choice.label) for choice in offered],
-        'fulfilment': fulfilment if fulfilment in offered else offered[0],
-        'max_each': MAX_EACH,
-        'error': error,
-    })
+    context = food_form(request, booking, word=for_staff)
+    if context is None:
+        return redirect('bookings_staff:till_summary',
+                        reference=booking.reference)
+    return render(request, 'bookings/staff/till_food.html', context)
 
 
 @require_POST

@@ -284,18 +284,16 @@ def food_quantities(data):
     return quantities
 
 
-def booking_food(request, reference):
-    """The optional food and drink step, between the tickets and the
-    order check (journey 3; 4.3). A plain form, so it works without
-    JavaScript."""
-    booking = owned_pending_booking(request, reference)
+def food_form(request, booking, word=str):
+    """The food and drink form for a pending booking, shared by the
+    online step and the till so they can't drift apart (4.3, 4.14).
+    Saves a posted order through set_food_order and returns None, or
+    returns what the page needs to show. word turns a refusal into the
+    words the caller's reader should see."""
     venue = get_settings()
     if food_orders_closed(booking.screening, venue):
-        return render(request, 'bookings/booking_food.html', {
-            'booking': booking,
-            'closed': True,
-            'cutoff_minutes': venue.food_order_cutoff_minutes,
-        })
+        return {'booking': booking, 'closed': True,
+                'cutoff_minutes': venue.food_order_cutoff_minutes}
     chosen = dict(booking.order_items.values_list('product_id',
                                                   'quantity'))
     offered = fulfilment_choices(booking.screening)
@@ -307,13 +305,12 @@ def booking_food(request, reference):
             set_food_order(booking, food_quantities(request.POST),
                            fulfilment)
         except FoodOrderError as refused:
-            error = str(refused)
+            error = word(refused)
             chosen = {product.pk: request.POST.get(
                 f'quantity_{product.pk}', '') for product in menu(booking)}
         else:
-            return redirect('bookings:booking_checkout',
-                            reference=booking.reference)
-    return render(request, 'bookings/booking_food.html', {
+            return None
+    return {
         'booking': booking,
         'products': menu(booking),
         'chosen': chosen,
@@ -321,7 +318,19 @@ def booking_food(request, reference):
         'fulfilment': fulfilment if fulfilment in offered else offered[0],
         'max_each': MAX_EACH,
         'error': error,
-    })
+    }
+
+
+def booking_food(request, reference):
+    """The optional food and drink step, between the tickets and the
+    order check (journey 3; 4.3). A plain form, so it works without
+    JavaScript."""
+    booking = owned_pending_booking(request, reference)
+    context = food_form(request, booking)
+    if context is None:
+        return redirect('bookings:booking_checkout',
+                        reference=booking.reference)
+    return render(request, 'bookings/booking_food.html', context)
 
 
 def booking_checkout(request, reference):

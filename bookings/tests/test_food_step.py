@@ -1,11 +1,12 @@
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from bookings.models import Booking
 from bookings.tests import test_views
+from bookings.views import food_form
 from concessions.models import Product
 
 
@@ -171,6 +172,53 @@ class FoodStepTests(TestCase):
         self.client.logout()
         self.client.cookies.clear()
         self.assertEqual(self.client.get(self.url).status_code, 404)
+
+
+class FoodFormTests(TestCase):
+    """The food form both the online step and the till use, so the two
+    can't drift apart. Each caller words a refusal its own way and
+    keeps its own page and next step (4.3, 4.14)."""
+
+    def setUp(self):
+        test = test_views.TicketTypesTests('setUp')
+        test.client = self.client
+        test.setUp()
+        test.submit()
+        self.booking = Booking.objects.get()
+        self.cola = Product.objects.create(name='Cola', price_pence=300,
+                                           category='drink')
+
+    def post(self, quantity, **options):
+        request = RequestFactory().post('/', {
+            f'quantity_{self.cola.pk}': quantity, 'fulfilment': 'bar',
+        })
+        return food_form(request, self.booking, **options)
+
+    def test_a_saved_order_leaves_nothing_to_show(self):
+        self.assertIsNone(self.post('2'))
+        self.assertEqual(self.booking.order_items.get().quantity, 2)
+
+    def test_a_refusal_is_worded_by_the_caller(self):
+        context = self.post('lots', word=lambda refusal: refusal.reason)
+        self.assertEqual(context['error'], 'not_a_number')
+        self.assertEqual(context['chosen'], {self.cola.pk: 'lots'})
+        self.assertFalse(self.booking.order_items.exists())
+
+    def test_the_form_starts_from_the_food_already_chosen(self):
+        self.post('3')
+        context = food_form(RequestFactory().get('/'), self.booking)
+        self.assertEqual(context['chosen'], {self.cola.pk: 3})
+        self.assertEqual(context['fulfilment'], 'bar')
+        self.assertEqual(context['max_each'], 10)
+
+    def test_once_orders_close_it_says_so(self):
+        self.booking.screening.date_time = (
+            timezone.now() + timedelta(minutes=60)
+        )
+        self.booking.screening.save()
+        context = food_form(RequestFactory().get('/'), self.booking)
+        self.assertTrue(context['closed'])
+        self.assertEqual(context['cutoff_minutes'], 90)
 
 
 class TicketsLeadToFoodTests(TestCase):
