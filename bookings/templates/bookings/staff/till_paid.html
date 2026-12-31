@@ -1,0 +1,24 @@
+{% extends 'staff_base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Paid: {{ booking.reference }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <h1>Booking <span class="nowrap">{{ booking.reference }}</span></h1>
+    <div class="alert flow" data-status="success">
+      {% include '_alert_status.html' with status='success' %}
+      <p>Paid by card at the till, {{ booking.amount_charged_pence|pounds }}.</p>
+    </div>
+    <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, <span class="nowrap">{{ screening.screen }}</span></p>
+    <ul class="flow" role="list">
+      {% for seat_booking in seat_bookings %}
+        <li>{{ seat_booking.seat.label }}, {{ seat_booking.ticket_type.name }}</li>
+      {% endfor %}
+      {% if booking.infant_count %}<li>{{ booking.infant_count }} under 2 on a lap</li>{% endif %}
+    </ul>
+    <p><a href="{% url 'bookings_staff:till_screenings' %}">Take another booking</a></p>
+  </div>
+</div>
+{% endblock %}

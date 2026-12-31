@@ -6,8 +6,13 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import Booking, SeatBooking, SeatHold
-from bookings.services import seats_left, start_booking
+from bookings.models import Booking, OutboundEmail, SeatBooking, SeatHold
+from bookings.services import (
+    HoldsExpired,
+    seats_left,
+    start_booking,
+    take_payment_in_person,
+)
 from screenings.models import (
     Film,
     Screen,
@@ -326,9 +331,8 @@ class TillTicketsTests(TestCase):
         self.assertFalse(Booking.objects.exists())
 
 
-class TillSummaryTests(TestCase):
-    """The order summary staff read back before taking the card: seats,
-    ticket types, infants and the total (journey 14; 4.14)."""
+class HeldTillSale(TestCase):
+    """A held till sale for two, an Adult and a Child, £16 in all."""
 
     def setUp(self):
         self.screening = screening_in(10, title='Metropolis')
@@ -351,6 +355,11 @@ class TillSummaryTests(TestCase):
         )
         self.url = reverse('bookings_staff:till_summary',
                            args=[self.booking.reference])
+
+
+class TillSummaryTests(HeldTillSale):
+    """The order summary staff read back before taking the card: seats,
+    ticket types, infants and the total (journey 14; 4.14)."""
 
     def test_the_address_is_under_the_till(self):
         self.assertEqual(
@@ -389,3 +398,91 @@ class TillSummaryTests(TestCase):
             'bookings_staff:till_seats', args=[self.screening.pk]
         ))
         self.assertNotContains(response, '£16.00')
+
+
+class TakePaymentInPersonTests(HeldTillSale):
+    """Staff confirm a sale once the venue's card terminal approves it:
+    the same confirm_booking as online, with no Stripe call (4.14)."""
+
+    def test_the_booking_is_paid_by_card_in_person(self):
+        booking = take_payment_in_person(self.booking)
+        self.assertEqual(booking.status, Booking.Status.PAID)
+        self.assertEqual(booking.payment_method,
+                         Booking.PaymentMethod.CARD_IN_PERSON)
+        self.assertEqual(booking.amount_charged_pence, 1600)
+        self.assertIsNotNone(booking.paid_at)
+        self.assertIsNone(booking.stripe_checkout_session_id)
+
+    def test_the_seats_are_sold_at_their_snapshotted_prices(self):
+        take_payment_in_person(self.booking)
+        self.assertEqual(
+            sorted(SeatBooking.objects.values_list('price_pence', flat=True)),
+            [650, 950],
+        )
+        self.assertFalse(SeatHold.objects.exists())
+
+    def test_a_walk_up_sale_queues_no_email(self):
+        """There's no customer email to send to (4.14)."""
+        take_payment_in_person(self.booking)
+        self.assertFalse(OutboundEmail.objects.exists())
+
+    def test_seats_whose_hold_ran_out_are_not_sold(self):
+        self.booking.holds.update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        with self.assertRaises(HoldsExpired):
+            take_payment_in_person(self.booking)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
+
+class TillPayViewTests(HeldTillSale):
+    """"Card payment taken" on the order summary, ending on a page with
+    the reference (journey 14, "In-venue booking")."""
+
+    def setUp(self):
+        super().setUp()
+        self.pay_url = reverse('bookings_staff:till_pay',
+                               args=[self.booking.reference])
+        self.paid_url = reverse('bookings_staff:till_paid',
+                                args=[self.booking.reference])
+
+    def test_the_summary_has_the_button(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'action="{self.pay_url}"')
+        self.assertContains(response, 'Card payment taken')
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.client.post(self.pay_url).status_code, 403)
+
+    def test_it_only_takes_a_post(self):
+        self.assertEqual(self.client.get(self.pay_url).status_code, 405)
+
+    def test_it_confirms_and_shows_the_reference(self):
+        response = self.client.post(self.pay_url, follow=True)
+        self.assertRedirects(response, self.paid_url)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+        for words in (self.booking.reference, 'Paid by card', '£16.00',
+                      'Stalls, seat 1, Adult', 'Stalls, seat 2, Child',
+                      'Take another booking'):
+            with self.subTest(words=words):
+                self.assertContains(response, words)
+
+    def test_pressing_it_twice_sells_the_seats_once(self):
+        self.client.post(self.pay_url)
+        response = self.client.post(self.pay_url)
+        self.assertRedirects(response, self.paid_url)
+        self.assertEqual(SeatBooking.objects.count(), 2)
+
+    def test_a_hold_that_ran_out_goes_back_to_the_summary(self):
+        self.booking.holds.update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        response = self.client.post(self.pay_url)
+        self.assertRedirects(response, self.url)
+        self.assertFalse(SeatBooking.objects.exists())
+
+    def test_the_paid_page_is_only_for_paid_till_sales(self):
+        self.assertEqual(self.client.get(self.paid_url).status_code, 404)

@@ -35,4 +35,8 @@ urlpatterns = [
          name='till_tickets'),
     path('new/booking/<str:reference>/', till_views.till_summary,
          name='till_summary'),
+    path('new/booking/<str:reference>/pay/', till_views.till_pay,
+         name='till_pay'),
+    path('new/booking/<str:reference>/paid/', till_views.till_paid,
+         name='till_paid'),
 ]

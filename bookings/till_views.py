@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from screenings.models import Screening
 from staff.views import staff_permission_required
@@ -11,12 +12,14 @@ from venue.models import get_settings
 from .basket import BasketError
 from .models import Booking
 from .services import (
+    HoldsExpired,
     SeatsUnavailable,
     basket_lines,
     basket_total,
     seat_plan,
     seats_left,
     start_booking,
+    take_payment_in_person,
 )
 from .views import offered_ticket_types
 
@@ -168,4 +171,39 @@ def till_summary(request, reference):
         'expired': expired,
         'lines': [] if expired else basket_lines(booking, holds),
         'total_pence': 0 if expired else basket_total(booking, holds),
+    })
+
+
+@require_POST
+@staff_permission_required('bookings.create_in_venue_booking')
+def till_pay(request, reference):
+    """"Card payment taken": pressed once the venue's terminal has
+    approved the payment. Pressing it again changes nothing (4.14)."""
+    booking = get_object_or_404(Booking, reference=reference,
+                                channel=Booking.Channel.IN_VENUE)
+    if booking.status == Booking.Status.PENDING:
+        try:
+            take_payment_in_person(booking)
+        except HoldsExpired:
+            return redirect('bookings_staff:till_summary',
+                            reference=booking.reference)
+    return redirect('bookings_staff:till_paid', reference=booking.reference)
+
+
+@staff_permission_required('bookings.create_in_venue_booking')
+def till_paid(request, reference):
+    """The end of a till sale: the reference to read out, and what was
+    sold and charged."""
+    booking = get_object_or_404(
+        Booking.objects.select_related('screening__film',
+                                       'screening__screen'),
+        reference=reference, channel=Booking.Channel.IN_VENUE,
+        status=Booking.Status.PAID,
+    )
+    return render(request, 'bookings/staff/till_paid.html', {
+        'booking': booking,
+        'screening': booking.screening,
+        'seat_bookings': booking.seats.live()
+        .select_related('seat', 'ticket_type')
+        .order_by('-seat__area', 'seat__row_index', 'seat__column_index'),
     })

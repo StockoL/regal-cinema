@@ -937,6 +937,23 @@ def price_for_payment(booking):
     return holds, total
 
 
+def take_payment_in_person(booking):
+    """Staff have taken the card on the venue's terminal: the booking
+    is priced as online and confirmed by the same confirm_booking, with
+    no Stripe call (4.14). Raises HoldsExpired if any seat has gone, or
+    whatever price_for_payment raises, and then nothing is sold."""
+    _, total = price_for_payment(booking)
+    try:
+        with transaction.atomic():
+            booking.payment_method = Booking.PaymentMethod.CARD_IN_PERSON
+            booking.amount_charged_pence = total
+            booking.save(update_fields=['payment_method',
+                                        'amount_charged_pence'])
+            return confirm_booking(booking)
+    except SeatsLost:
+        raise HoldsExpired() from None
+
+
 def start_payment(booking, success_url, cancel_url):
     """The customer chose Pay (4.13 step 3). Ask the payment provider
     for a Checkout Session for the total, store its id on the booking,

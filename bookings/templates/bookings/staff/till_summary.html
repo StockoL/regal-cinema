@@ -27,6 +27,11 @@
       </table>
       </div>
       {% if booking.infant_count %}<p>Also {{ booking.infant_count }} under 2 on a lap, free.</p>{% endif %}
+      <form class="flow" method="post" action="{% url 'bookings_staff:till_pay' booking.reference %}">
+        {% csrf_token %}
+        <p>Take {{ total_pence|pounds }} on the card terminal, then press the button once it's approved.</p>
+        <button class="button" type="submit" data-variant="primary">Card payment taken</button>
+      </form>
     {% endif %}
   </div>
 </div>
