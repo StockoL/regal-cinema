@@ -54,6 +54,11 @@ STAFF_WORDING = {
     'members_only': "That code is for members. Attach the member's "
                     'account first.',
     'used_by_customer': 'This customer has already used this code.',
+    'too_many': lambda refusal: (
+        f'A booking can have up to {refusal.limit} '
+        f"ticket{'' if refusal.limit == 1 else 's'}. Split a larger group "
+        'into more than one booking.'
+    ),
 }
 
 
@@ -61,7 +66,8 @@ def for_staff(refusal):
     """A refusal's message as staff should read it, or None."""
     if refusal is None:
         return None
-    return STAFF_WORDING.get(getattr(refusal, 'reason', ''), str(refusal))
+    wording = STAFF_WORDING.get(getattr(refusal, 'reason', ''), str(refusal))
+    return wording(refusal) if callable(wording) else wording
 
 
 # How far ahead the till lists screenings: a walk-up sale is nearly
@@ -214,7 +220,7 @@ def till_tickets(request, pk):
                               'again.')
                 return redirect('bookings_staff:till_seats', pk=screening.pk)
             except BasketError as rule:
-                error = str(rule)
+                error = for_staff(rule)
             except SeatsUnavailable as taken:
                 request.session[key] = [seat.pk for seat in seats
                                         if seat not in taken.seats]

@@ -1017,3 +1017,32 @@ class TillPromoWordingTests(HeldSaleAndMember):
         response = self.client.post(self.promo_url, {'code': 'FRIENDS'})
         self.assertContains(response, 'This customer has already used '
                             'this code.')
+
+
+class TillBasketWordingTests(TestCase):
+    """The ticket limit applies at the till as online, but staff are
+    the box office, so they aren't told to call it (4.14, 4.23)."""
+
+    def test_too_many_tickets_says_so_for_staff(self):
+        staff = User.objects.create_user('staff@example.com', 'a-long-pw-1',
+                                         is_staff=True)
+        staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(staff)
+        venue = get_settings()
+        venue.max_tickets_per_booking = 1
+        venue.save()
+        screening = screening_in(120)
+        adult = TicketType.objects.get(name='Adult')
+        ScreeningPrice.objects.create(screening=screening, ticket_type=adult,
+                                      price_pence=950)
+        seats = list(screening.seats())
+        self.client.post(
+            reverse('bookings_staff:till_seats', args=[screening.pk]),
+            {'seats': [seat.pk for seat in seats]})
+        response = self.client.post(
+            reverse('bookings_staff:till_tickets', args=[screening.pk]),
+            {f'type_{seat.pk}': adult.pk for seat in seats})
+        self.assertContains(response, 'A booking can have up to 1 ticket. '
+                            'Split a larger group into more than one '
+                            'booking.')
+        self.assertNotContains(response, 'call the box office')
