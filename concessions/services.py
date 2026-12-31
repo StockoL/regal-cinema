@@ -23,12 +23,13 @@ class FoodOrderError(Exception):
     """A food order that can't be taken. The message is for the
     customer, and the reason a short code, so the till can word it for
     staff without repeating the rule (4.14). A broken limit also
-    carries the limit."""
+    carries the limit, and an item that has gone carries the product."""
 
-    def __init__(self, message, reason, limit=None):
+    def __init__(self, message, reason, limit=None, product=None):
         super().__init__(message)
         self.reason = reason
         self.limit = limit
+        self.product = product
 
 
 class OrderStatusRefused(Exception):
@@ -188,21 +189,26 @@ def drop_unavailable_food(booking):
     """Take off a pending booking's food that can no longer be had:
     all of it once orders have closed, or any item sold out or retired
     since it was added (4.3). Nothing has been paid for it. Returns
-    what was taken off, as sentences to show the customer."""
+    what was taken off, as FoodOrderErrors that aren't raised."""
     items = list(booking.order_items.select_related('product'))
     if not items:
         return []
     venue = get_settings()
     if food_orders_closed(booking.screening, venue):
         gone = items
-        reasons = [f'Food and drink orders close '
-                   f'{venue.food_order_cutoff_minutes} minutes before the '
-                   f"start, so we've taken the food off your order."]
+        reasons = [FoodOrderError(
+            f'Food and drink orders close '
+            f'{venue.food_order_cutoff_minutes} minutes before the start, '
+            f"so we've taken the food off your order.",
+            'closed_since', limit=venue.food_order_cutoff_minutes,
+        )]
     else:
         on_menu = set(menu(booking).values_list('pk', flat=True))
         gone = [item for item in items if item.product_id not in on_menu]
-        reasons = [f"Sorry, {item.product} has sold out, so we've taken "
-                   f'it off your order.' for item in gone]
+        reasons = [FoodOrderError(f"Sorry, {item.product} has sold out, so "
+                                  f"we've taken it off your order.",
+                                  'sold_out', product=item.product)
+                   for item in gone]
     if gone:
         with transaction.atomic():
             OrderItem.objects.filter(pk__in=[i.pk for i in gone]).delete()

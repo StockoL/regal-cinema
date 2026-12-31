@@ -65,6 +65,13 @@ STAFF_WORDING = {
     'too_many_each': lambda refusal: (
         f'A booking can have up to {refusal.limit} of each item.'
     ),
+    'closed_since': lambda refusal: (
+        f'Food and drink orders close {refusal.limit} minutes before the '
+        'start, so the food has come off this sale.'
+    ),
+    'sold_out': lambda refusal: (
+        f'{refusal.product} has sold out, so it has come off this sale.'
+    ),
 }
 
 
@@ -423,7 +430,7 @@ def till_pay(request, reference):
             # Nothing was taken for the food that's gone: back to the
             # summary to take the new total instead (4.13).
             for reason in changed.reasons:
-                messages.warning(request, reason)
+                messages.warning(request, for_staff(reason))
             return redirect('bookings_staff:till_summary',
                             reference=booking.reference)
         except (PromoChanged, VoucherChanged) as changed:

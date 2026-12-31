@@ -429,7 +429,7 @@ def booking_pay(request, reference):
         return redirect('bookings:screening_seats', pk=booking.screening.pk)
     except FoodChanged as changed:
         for reason in changed.reasons:
-            messages.warning(request, reason)
+            messages.warning(request, str(reason))
         return redirect(checkout)
     except (VoucherChanged, PromoChanged) as changed:
         messages.warning(request, str(changed))

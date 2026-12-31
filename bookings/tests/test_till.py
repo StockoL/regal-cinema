@@ -809,7 +809,9 @@ class TillFoodTests(HeldTillSale):
             follow=True,
         )
         self.assertRedirects(response, self.url)
-        self.assertContains(response, 'Cola has sold out')
+        self.assertContains(response, 'Cola has sold out, so it has come '
+                            'off this sale.')
+        self.assertNotContains(response, 'your order')
         self.assertContains(response, '£16.00')
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.PENDING)

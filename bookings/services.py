@@ -908,7 +908,7 @@ class FoodChanged(Exception):
     customer sees the new total before paying it. Holds the reasons."""
 
     def __init__(self, reasons):
-        super().__init__(' '.join(reasons))
+        super().__init__(' '.join(str(reason) for reason in reasons))
         self.reasons = reasons
 
 
