@@ -1,0 +1,63 @@
+{% extends 'staff_base.html' %}
+
+{% block title %}Films{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1>Films</h1>
+  <p>Search TMDb to add a film with its synopsis, poster and trailer filled in. Nothing is saved until you've checked it.</p>
+  {% if perms.screenings.add_film %}<p>An event with no TMDb entry, such as a live broadcast or a private hire's own film, can be added with every detail typed in. <a href="{% url 'admin:screenings_film_add' %}">Add a film by hand</a></p>{% endif %}
+  <form class="flow" method="get" role="search">
+    {{ form }}
+    <button class="button" type="submit" data-variant="primary">Search TMDb</button>
+  </form>
+  {% if problem == 'not_configured' %}
+    <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>The film database isn't set up on this site. Films can still be {% if perms.screenings.add_film %}<a href="{% url 'admin:screenings_film_add' %}">added by hand</a>{% else %}added by hand{% endif %}.</p></div>
+  {% elif problem == 'unavailable' %}
+    <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>Couldn't reach the film database, try again in a moment. <a href="?title={{ title|urlencode }}">Try again</a></p></div>
+  {% elif problem == 'busy' %}
+    <div class="alert flow" data-status="warning" role="alert">{% include '_alert_status.html' with status='warning' %}<p>Too many searches in a short time. Wait a few minutes, then search again.</p></div>
+  {% elif results is not None %}
+    <section class="flow">
+      <h2>Matches for "{{ title }}"</h2>
+      {% if results %}
+        <ul class="flow" role="list">
+          {% for match in results %}
+            <li class="cluster">
+              {% if match.poster %}<img alt="" width="46" height="69" src="{{ match.poster }}" referrerpolicy="no-referrer" loading="lazy">{% endif %}
+              <span>{{ match.result.title }} ({% if match.result.year %}{{ match.result.year }}{% else %}year unknown{% endif %})</span>
+              {% if match.film_pk %}<span>Already added. <a href="{% url 'admin:screenings_film_change' match.film_pk %}">See the film</a></span>{% else %}<a href="{% url 'screenings_staff:film_review' match.result.tmdb_id %}">Review<span class="visually-hidden"> {{ match.result.title }}{% if match.result.year %} ({{ match.result.year }}){% endif %}</span></a>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>TMDb has nothing called "{{ title }}".</p>
+      {% endif %}
+    </section>
+  {% endif %}
+  <section class="flow">
+    <h2 id="catalogue">In the catalogue</h2>
+    {% if films %}
+      <div class="table-wrapper" role="region" aria-labelledby="catalogue" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">Film</th><th scope="col">Rating</th><th scope="col">Runtime</th><th scope="col">On sale</th><th scope="col">TMDb content</th><th scope="col">Change</th></tr></thead>
+        <tbody>
+          {% for film in films %}
+            <tr>
+              <th scope="row" id="film-{{ film.pk }}">{{ film.title }}</th>
+              <td>{{ film.age_rating|default:"Not set" }}{% if film.rating_unchecked %}<br>Not checked with the BBFC{% endif %}</td>
+              <td class="nowrap">{{ film.duration_minutes }} minutes</td>
+              <td>{% if film.is_active %}On sale{% else %}Not on sale{% endif %}</td>
+              <td>{{ film.tmdb_status }}{% if film.tmdb_id and film.tmdb_fetched_at %}<br><span class="nowrap">Fetched {{ film.tmdb_fetched_at|date:"j M Y" }}</span>{% endif %}</td>
+              <td><a href="{% url 'admin:screenings_film_change' film.pk %}" aria-describedby="film-{{ film.pk }}">Change</a>{% if film.tmdb_id %} <a class="nowrap" href="{% url 'screenings_staff:film_refresh' film.pk %}" aria-describedby="film-{{ film.pk }}">Refresh from TMDb</a>{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    {% else %}
+      <p>There are no films yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

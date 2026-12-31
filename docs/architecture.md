@@ -54,7 +54,7 @@ Within each app, logic goes in one place per kind. Models hold the data rules an
 
 ## 4.1 `screenings`
 
-- `Film`: `tmdb_id` (nullable, see 4.15), `title`, `slug` (unique, for the film's public URL, see 4.25), `release_date` (nullable), `synopsis`, `poster_path`, `trailer_key`, `age_rating` (blank until staff confirm it), `content_advice` (optional, a short line shown with the rating, such as "Includes themes of abuse"), `duration_minutes`, `is_active`. It's filled from the TMDb API and cached locally instead of being queried on every page load. See [4.15](#415-tmdb-integration).
+- `Film`: `tmdb_id` (nullable, see 4.15), `title`, `slug` (unique, for the film's public URL, see 4.25), `synopsis`, `poster_path`, `trailer_key`, `age_rating` (blank until staff confirm it, and only left blank for a film the BBFC hasn't classified), `age_rating_source` (checked against the BBFC, from TMDb only, or not classified by the BBFC), `content_advice` (optional, a short line shown with the rating, such as "Includes themes of abuse"), `duration_minutes`, `is_active`, `tmdb_fetched_at` and `tmdb_fields` (when TMDb was asked and which fields hold its content). It's filled from the TMDb API and cached locally instead of being queried on every page load. See [4.15](#415-tmdb-integration).
 - `Screen`: `name`, `is_active`. A screen has no capacity of its own. A screening's capacity is the set of seats it uses, below.
 - `SeatingLayout`: `screen` (FK), `name`, `is_default`. One arrangement of the stalls, such as standard rows or tables. Layouts are made in the Django admin or loaded by the `seed_seats` command. I'm not building a visual layout editor. Two are seeded: standard stalls and tables.
 - `Seat`: `screen` (FK), `layout` (nullable FK to `SeatingLayout`), `area` (stalls or circle), `row_label` (blank in the stalls), `number`, `table_number` (nullable, an optional grouping in the stalls), `row_index` and `column_index`, `is_wheelchair_space`, `is_companion_seat` (a seat beside a wheelchair space, see 4.17), `is_active` (false for a seat out of use), `label_override` (optional, for the few seats whose name isn't a row and number). A seat with no layout is fixed and appears in every layout, which is how the whole circle works. A seat with a layout belongs to that stalls arrangement only. Area says where a seat is, for the seat map and for a screen reader's description of it. It doesn't affect price: the real venue charges the same wherever you sit, and so does this project. If a venue did price areas differently, `ScreeningPrice` could take an area column later without disturbing anything else.
@@ -340,28 +340,67 @@ This is available to anyone holding `create_in_venue_booking`, which Front of Ho
 
 ## 4.15 TMDb integration
 
-Building on the `Film` model (4.1) and the hybrid approach I settled on, with real film data from TMDb and scheduling of my own, this section sets out when TMDb is called and what happens when it isn't available.
+Building on the `Film` model (4.1) and the hybrid approach I settled on, with real film data from TMDb and scheduling of my own, this section sets out when TMDb is called, what's kept from it and for how long, and what happens when it isn't available.
 
-The live API is only called in the staff "add a film" flow. The public site never calls TMDb. Customers see the `Film` rows already saved locally. So if TMDb is slow or down, the only effect is on a staff member adding a new film that day. Customers browsing or booking aren't affected, because that data comes entirely from the local database.
+TMDb is only called when staff add a film or refresh one. The public site never calls it. Customers see the `Film` rows already saved locally, so if TMDb is slow or down, the only effect is on a member of staff adding or refreshing a film that day. Customers browsing or booking aren't affected. There's no background sync.
 
 Adding a film:
 
-1. Staff search by title. Titles aren't unique (sequels, remakes, foreign-language titles), so results appear as a short list with poster thumbnail, title and release year, and staff pick the right match instead of the system guessing.
-2. On selecting a result, the app fetches the film's full detail (synopsis, runtime, genres), its trailer videos, and its UK age certification from TMDb's release-dates data, filtered to the GB entry.
-3. The results are pre-filled, not saved automatically. Staff see the synopsis, poster, a suggested trailer and a suggested age rating on a review screen before anything is saved. The age rating matters most, because TMDb's certification coverage is inconsistent and a wrong certificate on age-restricted content has real consequences. A person confirms before it goes live, and the API only saves the typing.
-4. Once confirmed, it's saved as a local `Film` row and isn't queried again unless staff choose to refresh it.
+1. Staff search by title from the Films page. Titles aren't unique (sequels, remakes, foreign-language titles), so up to ten matches appear with a poster thumbnail, title and year, and staff pick the right one instead of the system guessing. A match that's already been added links to that film instead of offering it again.
+2. Picking a match fetches the film from TMDb in one request, using `append_to_response=videos,release_dates`: the title, synopsis, runtime, poster, its videos and its UK certificates from the GB release dates. I left genres out, because nothing on the site uses them.
+3. Nothing is saved yet. A review screen shows what TMDb sent, filled in for staff to check and change. A rating is only filled in when TMDb lists exactly one UK certificate the site recognises. With none, two that disagree, or one the site doesn't use, the rating is left for staff to choose, and a note says what TMDb listed. Staff also choose where the rating comes from: checked against the BBFC, from TMDb only, or not classified by the BBFC. Nothing is chosen for them, because confirming a rating shows it was reviewed, not that it was checked. A rating said to be from TMDb has to be one TMDb lists, and only a film the BBFC hasn't classified can be added without a rating.
+4. Adding it saves a local `Film` row. What TMDb sent is kept in the session between steps 2 and 4, so saving doesn't call TMDb again. If that copy has expired, the film is fetched again for staff to check before adding. Two people adding the same film at once get one film: the unique `tmdb_id` stops the second, who is taken to the film the first one added.
 
-Films with no TMDb entry. Not everything a venue shows is a commercial release with a TMDb page. Event cinema (a National Theatre Live broadcast), a Q&A screening or a private hire's own content wouldn't have one. Staff can add a `Film` by hand, leave `tmdb_id` empty and fill in the same fields. A `Screening` doesn't need to know which path a film came from.
+Films with no TMDb entry. Not everything a venue shows is a commercial release with a TMDb page. Event cinema (a National Theatre Live broadcast), a Q&A screening or a private hire's own content wouldn't have one. The Films page links to adding a film by hand in the admin, with `tmdb_id` left empty and every field typed in. That stays available when TMDb isn't set up or can't be reached. A `Screening` doesn't need to know which path a film came from.
 
-Images. I don't download and re-host posters. `Film.poster_path` stores TMDb's relative image path and the display URL is built from TMDb's image CDN address at render time. TMDb serves these images for exactly this kind of use.
+Images. I don't download and re-host posters. `Film.poster_path` stores TMDb's relative image path and the display URL is built from TMDb's image address at render time. TMDb serves these images for exactly this kind of use.
 
-Trailers. A film can have several videos on TMDb (teasers, clips, trailers in different languages). The system suggests the likeliest candidate, an official YouTube trailer where it can find one, and staff confirm it or choose another from the list. If no suitable video exists, the trailer embed is left out instead of showing a broken player.
+Trailers. A film can have several videos on TMDb (teasers, clips, trailers in different languages). The film page only embeds YouTube, so only YouTube videos TMDb marks as a trailer or teaser are offered. Clips and featurettes are left out, because a recent film can have dozens. The suggestion is an official English trailer, then any official trailer, then any trailer, and staff can choose another from TMDb's list or no trailer at all.
 
-Failure handling. If TMDb is unreachable or returns an error during the add-film flow, staff see a plain, specific message ("Couldn't reach the film database, try again in a moment") with a retry option, not a generic crash. It's staff-only and not time-critical, so a clear message and a retry button is proportionate. A queued background retry would be overbuilt.
+Failure handling. Two problems get two different messages, because they need different things done about them. If no token is set, or TMDb refuses it, the site isn't set up: staff are told "The film database isn't set up on this site. Films can still be added by hand", with a link to do that. If TMDb can't be reached, times out, returns an error or sends an answer with no title, it's a passing problem: staff see "Couldn't reach the film database, try again in a moment" with a Try again link. Neither is a crash. It's staff-only and not time-critical, so a clear message and a retry is proportionate, and a queued background retry would be overbuilt.
 
-Rate limits and the API key. TMDb's limits are generous, and calls only happen when staff add a film, never on a customer page view. The API key is a server-side environment variable, like the Stripe keys, and the browser never sees it.
+Rate limits and the token. Calls only happen when staff search, add or refresh, never on a customer page view. Searches are limited to 30 in ten minutes from one address, so a stuck button or a script can't run through TMDb's limits for everyone. The read access token is a server-side environment variable, `TMDB_API_TOKEN`, like the Stripe keys, and the browser never sees it. TMDb sits behind a small interface of its own (4.27), and the tests use a fake one, so they never call TMDb.
 
-Refresh. Cached film data won't pick up a poster or synopsis that TMDb later corrects. A "Refresh from TMDb" action on a film's staff edit page re-runs steps 2 and 3 and overwrites the local record, again after staff review. That covers it without a background sync job.
+Refresh. Saved film data won't pick up a poster or synopsis that TMDb later corrects. Each film from TMDb has a "Refresh from TMDb" link on the Films page. It fetches the film again and shows what's saved beside what TMDb has now, field by field, as Same, Changed or TMDb has none. Nothing changes unless staff choose it:
+
+- Each field TMDb's answer doesn't match offers three choices: "Use TMDb's new version", "Keep the existing TMDb text" or "Keep ours: written by our staff". Each starts on how the field is recorded now, so saving without touching anything changes nothing. A field whose source nobody knows has no starting choice and has to be chosen. A field TMDb no longer has can only be kept, and an empty one can take TMDb's or stay empty.
+- A saved trailer TMDb still lists is kept as it is. One TMDb no longer lists is kept either as TMDb's or as ours, and staff can choose one of TMDb's instead.
+- The confirmed rating stays unless staff choose another. Its source can be kept while the rating stays the same, but a new rating needs its source chosen again, so a BBFC check of the old rating can't carry over.
+- A new runtime goes through the runtime rule in 4.1: upcoming screenings move with it, or nothing is saved and the clashes are listed.
+- Content advice, whether it's on sale, the film's identity, its page address and its screenings are never touched.
+
+The same rating rule applies in the admin. Changing a film's rating there without touching its source is refused and the source is cleared, so staff choose it again for the new rating.
+
+### What's kept from TMDb, and for how long
+
+TMDb's terms let its data be kept for up to six months. A film added by hand isn't cached TMDb data, and neither is anything staff wrote themselves, so the limit only applies to what actually came from TMDb. Three fields on `Film` keep track of that:
+
+- `tmdb_fetched_at` is when TMDb's answer was fetched, not when staff saved it. Editing the film never changes it.
+- `tmdb_fields` lists which of the title, synopsis, runtime, poster and trailer hold TMDb's content. Empty means none of them do. Null means nobody knows, which is the case for films imported before this was kept. A field TMDb sent stays TMDb's even if staff tidied it on the review screen, but a field TMDb left empty that staff filled in is ours. The admin shows both fields but nobody can type in them, and editing a film there never changes them. The database only accepts the five field names, each once.
+- `age_rating_source` is where the rating comes from (checked against the BBFC, from TMDb only, or not classified by the BBFC), or blank if nobody knows. The database refuses a rating said to be checked or from TMDb when there's no rating.
+
+Refreshing a film updates `tmdb_fields` from staff's choices. A field that matches TMDb's new answer stays TMDb's, or becomes TMDb's if nobody knew, but a field of ours stays ours. `tmdb_fetched_at` only moves to the new fetch if every field still recorded as TMDb's matches TMDb's new answer. Keeping any TMDb text or trailer from an older answer keeps the older date, so the six months keep counting from it. A rating from TMDb only counts as TMDb content, and it always matches, because the forms only take one TMDb lists.
+
+The Films page shows each film's status, counted in calendar months from `tmdb_fetched_at`. When the day doesn't exist in the later month, the month's last day is used (31 August plus six months is 28 February).
+
+| Status | When |
+| --- | --- |
+| Up to date | Fetched less than five months ago |
+| Refresh due | Fetched five to six months ago |
+| Refresh overdue | Fetched six months ago or more |
+| Refresh required | From TMDb, but nobody knows what came from it or when it was fetched |
+| No TMDb content | From TMDb, but none of its fields or its rating are TMDb's any more |
+| Not applicable | Added by hand |
+
+A rating that's from TMDb only, or whose source nobody knows, also shows "Not checked with the BBFC" under the rating.
+
+Staff have to refresh a film, or replace or remove its TMDb content, before it's six months old. The status is a reminder and doesn't enforce anything: nothing deletes a film or hides its content, and nothing syncs in the background. That's enough for this project, but before any commercial use I'd make the limit enforce itself.
+
+### Attribution and the terms of use
+
+Every page's footer shows TMDb's logo with the notice "This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB." The logo is TMDb's own approved file, unchanged.
+
+This is an assessment project, not a commercial site, and Stripe only runs in test mode, so no real money changes hands. TMDb's free API is for non-commercial use. Running the site as a real business would need TMDb's permission for commercial use first.
 
 ## 4.16 Authentication and registration flow
 

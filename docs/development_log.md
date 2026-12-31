@@ -156,6 +156,53 @@ The account pages, password reset, verification and email went live in one deplo
 
 Earlier the same day the live site showed a 500 once, and the next load worked. I couldn't reproduce it locally, even with `DEBUG` off and the static files collected the way Render does it, and every page and admin page loaded. The likeliest cause is the database connection. Django kept each connection open for ten minutes and reused it without checking it, but Neon's free plan suspends the database after a few idle minutes and drops its connections. The cron ping keeps the web service awake without touching the database, so the database still goes to sleep, and the first request after a quiet spell could reuse a dead connection. Django now checks a kept connection before using it (`conn_health_checks`) and opens a new one if it has gone, with a test. If it happens again, Render's logs should show the traceback.
 
+### 31 December 2026: adding films from TMDb
+
+Until now every film was typed into the admin by hand. Staff can now search TMDb from a Films page in the staff area, check what it sends on a review screen, and add the film. Nothing from TMDb is saved until a person has checked it, and the public site never calls TMDb (4.15, journey 13). Films are still added by hand when there's no TMDb entry, such as a live broadcast, and the Films page links to that.
+
+<img src="screenshots/tmdb/films-desktop.png" alt="The Films page on a desktop: a search for Nosferatu with ten matches, the 2024 film marked Already added with a link to it and the others each with a Review link, then the catalogue table with each film's rating, runtime, whether it's on sale, its TMDb content status and the date TMDb was asked, and Change and Refresh from TMDb links">
+
+Picking a match makes one request to TMDb, using `append_to_response` to bring the videos and UK release dates with the film. I left genres out, because nothing on the site uses them. A rating is only filled in when TMDb lists exactly one UK certificate the site recognises. With none, or two that disagree, the rating is left for staff, with a note saying what TMDb listed. Staff also choose where the rating comes from: checked against the BBFC, from TMDb only, or not classified by the BBFC. Nothing is chosen for them, because confirming a rating shows it was reviewed, not that it was checked.
+
+<img src="screenshots/tmdb/film-review-phone.png" alt="The review screen on a phone for Nosferatu (1922): the poster, the title, synopsis and runtime filled in, PG chosen with the note TMDb lists PG for the UK, three choices for where the rating comes from with none chosen, content advice, five trailers and No trailer, On sale ticked and Add the film" width="300"> <img src="screenshots/tmdb/film-review-error-phone.png" alt="The same screen after Add the film with no source chosen: the error Choose where the rating comes from, in red text under the three choices" width="300">
+
+TMDb not being set up and TMDb being down are different problems, so they get different messages. With no token, or one TMDb refuses, staff are told the film database isn't set up and that films can still be added by hand. When TMDb can't be reached or sends something unusable, they're told to try again in a moment, with a link to do so. Two people adding the same film at once get one film, because the TMDb id is unique. The tests use a fake TMDb, so the suite never calls the real one.
+
+Before the import, I made a film's runtime safe to change. A new runtime moves every upcoming screening's end time in one transaction, and if any would then overlap the next showing, nothing is saved and the clashing showings are listed with links. That applies in the admin and on the refresh screen.
+
+Refreshing a film fetches it again and shows what's saved beside what TMDb has now. For each field that doesn't match, staff choose between TMDb's new version, keeping the existing TMDb text, or keeping our own. Each choice starts on how the field is recorded, so saving without touching anything changes nothing. Content advice, whether the film is on sale, its page address and its screenings are never touched. A new rating needs its source chosen again, here and in the admin, so a BBFC check of the old rating can't carry over to a new one.
+
+<img src="screenshots/tmdb/film-refresh-desktop.png" alt="Refresh Nosferatu from TMDb on a desktop: a table of what's saved and what TMDb has now, with the synopsis, runtime and trailer marked Changed, then three choices each for the synopsis and runtime with Keep the existing TMDb text chosen, the trailer choices starting with Keep the existing TMDb trailer and Keep ours, the UK age rating, and where the rating comes from with Keep as it is chosen">
+
+TMDb's terms let its data be kept for six months, so a film now records when TMDb was asked, which of its fields hold TMDb's content, and where its rating came from. A field TMDb sent stays TMDb's even if staff tidied it, but one TMDb left empty that staff filled in is ours. A refresh only moves the date on if nothing from TMDb is kept from an older answer. The Films page shows each film's status, from up to date to refresh overdue, counted in calendar months, and flags a rating nobody has checked against the BBFC. The status is a reminder: nothing deletes or hides a film by itself. Staff have to refresh or remove TMDb's content within six months, and before any commercial use I'd make the limit enforce itself. This is an assessment project with Stripe in test mode, and TMDb's permission would come first for commercial use.
+
+<img src="screenshots/tmdb/film-admin-rating-source-desktop.png" alt="The film's admin page after changing Paddington 2's rating to U without touching the source: Please correct the error below, and under Age rating source the error The rating has changed, so choose where it comes from again, with the source cleared to Select an option">
+
+Every page's footer now credits TMDb with its approved logo and notice, and the README credits it too.
+
+<img src="screenshots/tmdb/footer-tmdb-phone.png" alt="The footer on a phone: the box office number, the privacy link, the note that Regal Cinema is fictional, and the TMDB logo with This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB" width="300">
+
+Taking the screenshots, with real TMDb answers on a throwaway database, found three faults the tests hadn't:
+
+- The review and refresh forms let the browser stop a submit with a required choice empty, so staff saw the browser's own pop-up, not the site's error text beside the field. Both forms now turn the browser's check off, like the other forms staff fill in.
+- Both screens offered every YouTube video TMDb had. For Nosferatu (2024) that was more than 60 radio buttons, mostly clips and featurettes. Only trailers and teasers are offered now, about 20 for that film.
+- The warning "Rating not checked against the BBFC" wrapped to seven lines in the catalogue. My first fix kept a shorter warning on one line, which made the table 156 pixels wider than its box at desktop width and cut off the Change links. I measured three layouts in the browser and kept the one that fitted: the shorter warning wraps, and an Added column that repeated the TMDb status has gone. The screenshot script now reports a table box that overflows, not only the page.
+
+The Films page on a phone is [one long picture](screenshots/tmdb/films-phone.png), as is the [refresh screen](screenshots/tmdb/film-refresh-phone.png), and the [review screen on a desktop](screenshots/tmdb/film-review-desktop.png) is there too. I checked each page at 390 and 1280 pixels in Chromium: no axe violations, no sideways scrolling of the page and no broken images. The catalogue and comparison tables scroll inside their own boxes on a phone, as on the other staff pages.
+
+One commit went in with an unrelated edit to `.env.example`, made in the working copy while the suite was running. The next commit put the file back. I now read the whole staged diff after the suite has passed, right before committing, not before it runs.
+
+Still not done, and not claimed: anything that enforces the six-month limit by itself, and the end-to-end payment check through Stripe's test mode, which was waiting for real films and now has them. The suite, run in two halves:
+
+```text
+Ran 615 tests in 322.345s
+OK
+Ran 918 tests in 307.195s
+OK
+```
+
+That's 1533 tests, all passing, 76 of them in `screenings/tests/test_staff_films.py`.
+
 </details>
 
 ## Phase 2: Core booking skeleton, seats and holds

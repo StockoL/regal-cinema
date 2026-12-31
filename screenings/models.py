@@ -1,7 +1,9 @@
+import calendar
 from datetime import timedelta
 
 from django.contrib.postgres.constraints import ExclusionConstraint
 from django.contrib.postgres.fields import (
+    ArrayField,
     DateTimeRangeField,
     RangeBoundary,
     RangeOperators,
@@ -16,6 +18,30 @@ from venue.models import get_settings
 
 TMDB_IMAGES = 'https://image.tmdb.org/t/p'
 
+# The fields a film can take from TMDb, whose age counts towards TMDb's
+# six-month limit. The rating is tracked apart, by its source (4.15).
+TMDB_TRACKED = ('title', 'synopsis', 'duration_minutes', 'poster_path',
+                'trailer_key')
+# TMDb's terms allow its data to be kept for six months. Staff are told
+# when a refresh is due a month before that (4.15).
+TMDB_DUE_MONTHS = 5
+TMDB_LIMIT_MONTHS = 6
+
+
+def add_months(moment, months):
+    """The same time a number of calendar months later, on the month's
+    last day when it's too short for the day."""
+    moment = timezone.localtime(moment)
+    month = moment.month - 1 + months
+    year, month = moment.year + month // 12, month % 12 + 1
+    day = min(moment.day, calendar.monthrange(year, month)[1])
+    return moment.replace(year=year, month=month, day=day)
+
+
+def validate_tmdb_fields(fields):
+    if len(set(fields)) != len(fields):
+        raise ValidationError('A field can only be listed once.')
+
 
 class Film(models.Model):
     """A film or event in the local catalogue, filled from TMDb or by hand
@@ -28,6 +54,13 @@ class Film(models.Model):
         TWELVE = '12', '12'
         FIFTEEN = '15', '15'
         EIGHTEEN = '18', '18'
+
+    class RatingSource(models.TextChoices):
+        """Where the confirmed rating comes from. Staff confirming a
+        rating shows it was reviewed, not that it was checked (4.15)."""
+        BBFC = 'bbfc', 'Checked against the BBFC'
+        TMDB = 'tmdb', 'From TMDb only, not yet checked'
+        UNCLASSIFIED = 'unclassified', 'Not classified by the BBFC'
 
     tmdb_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
     title = models.CharField(max_length=200)
@@ -44,10 +77,30 @@ class Film(models.Model):
         validators=[MinValueValidator(1)]
     )
     is_active = models.BooleanField(default=True)
+    # When TMDb was last fetched for the content the film still holds.
+    tmdb_fetched_at = models.DateTimeField(null=True, blank=True)
+    # Which of TMDB_TRACKED hold TMDb's content. Null means nobody knows,
+    # as for films imported before this was kept, and empty means none.
+    tmdb_fields = ArrayField(
+        models.CharField(max_length=20,
+                         choices=[(name, name) for name in TMDB_TRACKED]),
+        null=True, blank=True, validators=[validate_tmdb_fields])
+    age_rating_source = models.CharField(
+        max_length=12, choices=RatingSource.choices, blank=True)
 
     class Meta:
         ordering = ['title']
         permissions = [('manage_films', 'Can add and edit films')]
+        constraints = [
+            models.CheckConstraint(
+                name='film_tmdb_fields_are_tracked',
+                condition=models.Q(tmdb_fields__isnull=True)
+                | models.Q(tmdb_fields__contained_by=list(TMDB_TRACKED))),
+            models.CheckConstraint(
+                name='film_sourced_rating_exists',
+                condition=~models.Q(age_rating='', age_rating_source__in=[
+                    'bbfc', 'tmdb'])),
+        ]
 
     def __str__(self):
         return self.title
@@ -81,6 +134,33 @@ class Film(models.Model):
         return self.age_rating in (
             self.AgeRating.U, self.AgeRating.PG, self.AgeRating.TWELVE_A
         )
+
+    def tmdb_status(self, now=None):
+        """How old the film's TMDb content is, in words for staff, who
+        refresh or remove it within six months (4.15). A rating from TMDb
+        alone counts as TMDb content."""
+        if self.tmdb_id is None:
+            return 'Not applicable'
+        if self.tmdb_fields is None:
+            return 'Refresh required'
+        if (not self.tmdb_fields
+                and self.age_rating_source != self.RatingSource.TMDB):
+            return 'No TMDb content'
+        if self.tmdb_fetched_at is None:
+            return 'Refresh required'
+        now = now or timezone.now()
+        if now >= add_months(self.tmdb_fetched_at, TMDB_LIMIT_MONTHS):
+            return 'Refresh overdue'
+        if now >= add_months(self.tmdb_fetched_at, TMDB_DUE_MONTHS):
+            return 'Refresh due'
+        return 'Up to date'
+
+    @property
+    def rating_unchecked(self):
+        """A rating nobody has said was checked against the BBFC. A film
+        the BBFC hasn't classified has nothing to check (4.15)."""
+        return bool(self.age_rating) and self.age_rating_source not in (
+            self.RatingSource.BBFC, self.RatingSource.UNCLASSIFIED)
 
     def ticket_types(self):
         """The active ticket types this film can be booked with. A type is
@@ -420,11 +500,13 @@ class Screening(models.Model):
     def capacity(self):
         return self.seats().count()
 
-    def calculate_ends_at(self):
+    def calculate_ends_at(self, runtime=None):
+        """When the screen is free again, with the film's runtime or
+        one proposed for it."""
         venue = get_settings()
         minutes = (
             venue.trailer_minutes
-            + self.film.duration_minutes
+            + (runtime or self.film.duration_minutes)
             + venue.turnaround_minutes
         )
         return self.date_time + timedelta(minutes=minutes)

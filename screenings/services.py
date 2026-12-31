@@ -1,7 +1,9 @@
 from django.core.cache import cache
+from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.utils import timezone
 
-from .models import ScreeningPrice, Seat, SeatingLayout
+from .models import Film, Screening, ScreeningPrice, Seat, SeatingLayout
 
 
 def fill_prices(screening):
@@ -57,3 +59,81 @@ def clear_layout_seats(screen_id):
         layout_cache_key(screen_id, layout_id)
         for layout_id in layouts.values_list('pk', flat=True)
     ])
+
+
+class RuntimeClash(Exception):
+    """A new runtime would make an upcoming screening run into another
+    showing on its screen. clashes pairs each one with what it would
+    hit, and is empty when only the database caught it, because another
+    showing was scheduled in the meantime (4.1)."""
+
+    def __init__(self, clashes):
+        self.clashes = clashes
+        super().__init__(clashes)
+
+
+def upcoming_screenings(film):
+    """The film's screenings that a new runtime moves: not yet started
+    and not cancelled. Earlier ones stay as they happened."""
+    return film.screenings.filter(cancelled_at__isnull=True,
+                                  date_time__gt=timezone.now())
+
+
+def runtime_clashes(film, runtime):
+    """Each upcoming screening that would overlap another showing on
+    its screen if the film ran for runtime minutes, with that showing,
+    in time order. Two showings of the film are paired once."""
+    upcoming = list(upcoming_screenings(film).select_related('film'))
+    if not upcoming:
+        return []
+    ends = {s.pk: s.calculate_ends_at(runtime) for s in upcoming}
+    nearby = list(Screening.objects.filter(
+        screen__in={s.screen_id for s in upcoming},
+        cancelled_at__isnull=True,
+        date_time__lt=max(ends.values()),
+        ends_at__gt=min(s.date_time for s in upcoming),
+    ).select_related('film', 'screen'))
+    clashes = []
+    for screening in upcoming:
+        for other in nearby:
+            if (other.pk == screening.pk
+                    or other.screen_id != screening.screen_id
+                    or (other.pk in ends
+                        and other.date_time < screening.date_time)):
+                continue
+            if (other.date_time < ends[screening.pk]
+                    and ends.get(other.pk, other.ends_at)
+                    > screening.date_time):
+                clashes.append((screening, other))
+    return sorted(clashes, key=lambda pair: pair[0].date_time)
+
+
+def save_film(film):
+    """Save a film. A changed runtime moves the end of every upcoming
+    screening in the same transaction, or nothing is saved if one would
+    then overlap another showing (4.1). The film's screenings are
+    locked while that's checked, and the overlap constraint catches a
+    showing scheduled anywhere else in the meantime. A new film has no
+    screenings yet, so it's simply saved, and any database error is
+    its own."""
+    if film.pk is None:
+        film.save()
+        return
+    try:
+        with transaction.atomic():
+            saved = Film.objects.select_for_update().filter(
+                pk=film.pk).values_list('duration_minutes', flat=True)
+            if saved.get() == film.duration_minutes:
+                film.save()
+                return
+            upcoming = list(upcoming_screenings(film).select_for_update())
+            clashes = runtime_clashes(film, film.duration_minutes)
+            if clashes:
+                raise RuntimeClash(clashes)
+            film.save()
+            for screening in upcoming:
+                screening.ends_at = screening.calculate_ends_at(
+                    film.duration_minutes)
+            Screening.objects.bulk_update(upcoming, ['ends_at'])
+    except IntegrityError:
+        raise RuntimeClash([])
