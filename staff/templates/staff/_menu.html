@@ -4,6 +4,9 @@ convenience, and each page still checks the permission (4.9).{% endcomment %}
 <nav class="staff-menu no-print" aria-label="Staff">
   <ul class="staff-menu__list" role="list">
     <li><a href="{% url 'staff:home' %}"{% if current == 'staff:home' %} aria-current="page"{% endif %}>Staff home</a></li>
+    {% if perms.bookings.create_in_venue_booking %}
+      <li><a href="{% url 'bookings_staff:till_screenings' %}"{% if current == 'bookings_staff:till_screenings' %} aria-current="page"{% endif %}>Take a booking</a></li>
+    {% endif %}
     {% if perms.bookings.view_bookings %}
       <li><a href="{% url 'bookings_staff:check_in' %}"{% if current == 'bookings_staff:check_in' %} aria-current="page"{% endif %}>Check-in</a></li>
       <li><a href="{% url 'bookings_staff:screening_list' %}"{% if current == 'bookings_staff:screening_list' %} aria-current="page"{% elif current == 'bookings_staff:guest_list' or current == 'concessions_staff:service_list' %} aria-current="true"{% endif %}>Guest lists</a></li>

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import staff_views
+from . import staff_views, till_views
 
 app_name = 'bookings_staff'
 
@@ -29,4 +29,5 @@ urlpatterns = [
     path('screenings/<int:pk>/guests/download/',
          staff_views.guest_list_download, name='guest_list_download'),
     path('screenings/', staff_views.screening_list, name='screening_list'),
+    path('new/', till_views.till_screenings, name='till_screenings'),
 ]

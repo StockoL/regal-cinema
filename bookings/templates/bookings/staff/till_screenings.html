@@ -1,0 +1,33 @@
+{% extends 'staff_base.html' %}
+
+{% block title %}Take a booking{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1 id="till-screenings">Take a booking</h1>
+  <p>Screenings you can still sell, up to the end of the trailers. The online cut-off and a pause on online sales don't apply here.</p>
+  {% if rows %}
+    <div class="table-wrapper" role="region" aria-labelledby="till-screenings" tabindex="0">
+    <table class="table">
+      <thead><tr><th scope="col">Day</th><th scope="col">Time</th><th scope="col">Film</th><th scope="col">Screen</th><th scope="col">Seats</th><th scope="col">Online</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+          {% with screening=row.screening %}
+          <tr>
+            <td class="nowrap">{{ screening.date_time|date:"D j M" }}</td>
+            <td>{{ screening.date_time|time:"H:i" }}</td>
+            <td>{{ screening.film.title }}{% if screening.is_private %} <span class="badge">Private</span>{% endif %}</td>
+            <td>{{ screening.screen.name }}</td>
+            <td class="nowrap">{{ row.seats_left }} left</td>
+            <td>{% if online_paused %}Paused{% elif row.online_closed %}Closed{% else %}Open{% endif %}</td>
+          </tr>
+          {% endwith %}
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% else %}
+    <p>Nothing left to sell in the next week.</p>
+  {% endif %}
+</div>
+{% endblock %}

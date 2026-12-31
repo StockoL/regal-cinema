@@ -1,0 +1,143 @@
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from bookings.models import Booking, SeatBooking, SeatHold
+from bookings.services import seats_left
+from screenings.models import (
+    Film,
+    Screen,
+    Screening,
+    Seat,
+    SeatingLayout,
+    TicketClass,
+    TicketType,
+)
+from venue.models import get_settings
+
+User = get_user_model()
+
+
+def screening_in(minutes, title='Nosferatu', **fields):
+    """A two-seat screening starting this many minutes from now, on a
+    screen of its own so screenings never overlap."""
+    screen = Screen.objects.create(name=f'Screen {Screen.objects.count()}')
+    layout = SeatingLayout.objects.create(screen=screen, name='Rows')
+    screening = Screening.objects.create(
+        film=Film.objects.create(title=title, duration_minutes=100),
+        screen=screen, layout=layout,
+        ticket_class=TicketClass.objects.get_or_create(name='Standard')[0],
+        date_time=timezone.now() + timedelta(minutes=minutes), **fields,
+    )
+    for number in (1, 2):
+        Seat.objects.create(screen=screen, layout=layout,
+                            area=Seat.Area.STALLS, number=number,
+                            row_index=0, column_index=number)
+    return screening
+
+
+class SeatsLeftTests(TestCase):
+    """What the till can still sell, so staff can answer "are there
+    seats?" before choosing any (4.14)."""
+
+    def setUp(self):
+        self.screening = screening_in(120)
+        self.seat_1, self.seat_2 = self.screening.seats()
+
+    def test_every_seat_is_left_when_nothing_is_sold(self):
+        self.assertEqual(seats_left(self.screening), 2)
+
+    def test_a_sold_seat_is_not_left(self):
+        SeatBooking.objects.create(
+            booking=Booking.objects.create(screening=self.screening),
+            screening=self.screening, seat=self.seat_1,
+            ticket_type=TicketType.objects.get(name='Adult'),
+            price_pence=950, vat_rate_percent=20,
+        )
+        self.assertEqual(seats_left(self.screening), 1)
+
+    def test_a_held_seat_is_not_left_until_the_hold_runs_out(self):
+        hold = SeatHold.objects.create(
+            screening=self.screening, seat=self.seat_1,
+            session_key='session-a',
+            ticket_type=TicketType.objects.get(name='Adult'),
+            expires_at=timezone.now() + timedelta(minutes=5),
+        )
+        self.assertEqual(seats_left(self.screening), 1)
+        hold.expires_at = timezone.now() - timedelta(minutes=1)
+        hold.save()
+        self.assertEqual(seats_left(self.screening), 2)
+
+
+class TillScreeningsTests(TestCase):
+    """The first step of a sale at the till: the screenings staff can
+    still sell (journey 14, "In-venue booking"; architecture 4.14)."""
+
+    def setUp(self):
+        self.url = reverse('bookings_staff:till_screenings')
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+
+    def test_the_address_is_under_staff_bookings(self):
+        self.assertEqual(self.url, '/staff/bookings/new/')
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_a_manager_can_sell(self):
+        self.staff.groups.set([Group.objects.get(name='Manager')])
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_it_lists_what_the_till_can_sell(self):
+        """Online sales have closed for the first and the second is in
+        its trailers, but the till can sell both."""
+        self.close_online_sales(30)
+        screening_in(10, title='Metropolis')
+        screening_in(-10, title='Sunrise')
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Metropolis')
+        self.assertContains(response, 'Sunrise')
+        self.assertContains(response, '2 left')
+
+    def test_it_leaves_out_what_the_till_cannot_sell(self):
+        screening_in(-30, title='Finished')
+        screening_in(120, title='Called off', cancelled_at=timezone.now())
+        screening_in(60 * 24 * 8, title='Next week')
+        response = self.client.get(self.url)
+        for title in ('Finished', 'Called off', 'Next week'):
+            with self.subTest(title=title):
+                self.assertNotContains(response, title)
+
+    def close_online_sales(self, minutes):
+        venue = get_settings()
+        venue.online_sales_close_minutes = minutes
+        venue.save()
+
+    def test_it_says_whether_online_sales_are_open(self):
+        self.close_online_sales(30)
+        screening_in(10, title='Metropolis')
+        screening_in(120, title='Sunrise')
+        response = self.client.get(self.url)
+        self.assertContains(response, '<td>Closed</td>', html=True)
+        self.assertContains(response, '<td>Open</td>', html=True)
+        venue = get_settings()
+        venue.online_sales_paused = True
+        venue.save()
+        self.assertContains(self.client.get(self.url), '<td>Paused</td>',
+                            count=2, html=True)
+
+    def test_a_private_screening_is_sold_here_and_labelled(self):
+        """Private hire seats go through the till (4.19)."""
+        screening_in(120, title='Party', is_private=True)
+        self.assertContains(self.client.get(self.url), 'Private')
+
+    def test_the_staff_menu_links_here(self):
+        response = self.client.get(reverse('staff:home'))
+        self.assertContains(response, f'href="{self.url}"', count=2)

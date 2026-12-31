@@ -1032,6 +1032,17 @@ def seat_plan(screening, own_booking=None):
     return areas
 
 
+def seats_left(screening):
+    """How many seats nobody holds or has bought: one query, for a
+    list of screenings at the till (4.14)."""
+    return (
+        screening.seats()
+        .exclude(pk__in=screening.holds.live().values('seat'))
+        .exclude(pk__in=screening.seat_bookings.live().values('seat'))
+        .count()
+    )
+
+
 def seat_status(seat, closed_areas, held_seats):
     if seat.area in closed_areas:
         return 'outside section'
