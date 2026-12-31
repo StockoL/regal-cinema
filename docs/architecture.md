@@ -326,7 +326,7 @@ A walk-up customer should be able to book much the same way an online customer d
 
 Channel (online or in venue) is a separate decision from payment method. A customer at the venue pays by card without that counting as online, and without needing to give an email address or create an account. That matters to customers who'd rather not hand over an email just to pay at the counter.
 
-This reuses the existing booking flow. The same `SeatHold` to `SeatBooking` mechanics, the same ticket types (including any infants) and the same discount order (4.10) apply unchanged. The differences are who starts it and how payment is recorded:
+This reuses the booking system behind the online flow, though not its pages (see below). The same `SeatHold` to `SeatBooking` mechanics, the same ticket types (including any infants) and the same discount order (4.10) apply unchanged. The differences are who starts it and how payment is recorded:
 
 - `Booking.channel = 'in_venue'`, `Booking.payment_method = 'card_in_person'`, and `Booking.created_by` is the staff member completing the sale.
 - `card_in_person` means the customer paid on the venue's own card machine, not through Stripe. That terminal sits outside this application, like a till would, and staff mark the booking paid once payment is confirmed. No PaymentIntent is created, so `stripe_payment_intent_id` stays empty.
@@ -335,6 +335,22 @@ This reuses the existing booking flow. The same `SeatHold` to `SeatBooking` mech
 - A same-day in-person purchase needs no email confirmation, though staff can send one if the customer gives an address. The booking screen serves as the receipt.
 
 This is available to anyone holding `create_in_venue_booking`, which Front of House has by default. It is a routine box-office sale, not a discretionary override.
+
+### One booking system, two interfaces
+
+I first planned to take walk-up sales through the customer's own pages, with staff using the same seat, ticket and checkout screens. I've built separate staff pages instead, under `/staff/`, on top of the same booking services. The rules live in one place and the screens are made for the person using them.
+
+What's shared is everything that decides whether a sale is valid and what it costs. Both interfaces call the same service functions to hold seats (4.8), check the basket (ticket types, infants, companions and the ticket limit), start the pending booking, work out each ticket's price in the discount order (4.10), and confirm the booking in one transaction, turning holds into `SeatBooking` rows behind the same database constraint. Both use the same seat map. A seat can't be sold twice, and a ticket costs the same, whichever screen sold it.
+
+What differs is who is using the screen and what they need from it:
+
+- The customer pages are public and self-service, and are usually used on a phone. They close at the online sales cut-off, stop while online sales are paused, need an account to finish, and hand payment to Stripe Checkout, with the webhook deciding when a booking is paid (4.13).
+- The till is used by trained staff serving someone standing in front of them, so it's built for speed: a screening list for today first, fewer steps and no account needed. It carries on while online sales are paused and after the online cut-off, until the advertised start plus the venue's trailer time (20 minutes by default, `trailer_minutes`), so someone arriving during the adverts can still buy. Payment is taken on the venue's own card terminal, outside this application, and a member of staff confirms it.
+- The two sit behind different doors. The customer pages are open to anyone. The till needs the staff login and the `create_in_venue_booking` permission, records who took each sale in `created_by`, and is the only way to make a `card_in_person` or `complimentary` booking.
+
+Putting both on one set of pages would have meant a staff branch in every customer view: skip the cut-off here, skip the pause there, swap Pay for a card-terminal button. Each branch would be a place where a customer could reach something only staff should do, and every change to the customer flow would have to be checked against the till as well. Keeping the pages apart lets each one stay simple for its user, and keeping the services shared means the two can't drift apart on the rules that matter: availability, price and confirmation.
+
+The till takes a sale in these steps: choose the screening, choose seats on the same seat map, choose a ticket type for each seat and any infants, add food and drink if wanted, attach a member's account by email if they want their discount, take a promo code or voucher, then confirm once the card terminal has approved the payment.
 
 `TillReconciliation`: `terminal` (short text, default "Box office"), `business_date`, unique together, `expected_card_pence` (worked out from that day's `card_in_person` bookings on that terminal, tickets and food), `terminal_total_pence` (the card terminal's end-of-day total, typed in), `note`, `closed_by` and `signed_off_by` (FKs to `User`), `closed_at` and `signed_off_at`. There's one record per card terminal per day. The difference is worked out, not stored. A member of staff closes the day and a Manager signs it off. Closing writes an audit entry, and a closed day can't be edited. The venue stays cashless, so there's no cash to count, and this isn't a till replacement: it only checks that the site and the card terminal agree.
 
