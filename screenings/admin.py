@@ -42,9 +42,32 @@ LATE_CLASH = ('Not saved. Another showing was scheduled while this was '
 
 
 class FilmAdminForm(forms.ModelForm):
+    # The rating the source was chosen for. A new rating needs its source
+    # chosen again, so a BBFC check of the old one can't carry over (4.15).
+    source_for = forms.CharField(widget=forms.HiddenInput, required=False)
+
     class Meta:
         model = Film
         fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial.setdefault('source_for', self.instance.age_rating)
+
+    def clean(self):
+        cleaned = super().clean()
+        rating = cleaned.get('age_rating')
+        source = cleaned.get('age_rating_source')
+        if (self.instance.pk and source
+                and rating != self.instance.age_rating
+                and source == self.instance.age_rating_source
+                and cleaned.get('source_for') != rating):
+            self.data = self.data.copy()
+            self.data['source_for'] = rating
+            self.data['age_rating_source'] = ''
+            self.add_error('age_rating_source', 'The rating has changed, '
+                           'so choose where it comes from again.')
+        return cleaned
 
     def clean_duration_minutes(self):
         runtime = self.cleaned_data['duration_minutes']

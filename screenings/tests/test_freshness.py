@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.contrib.auth import get_user_model
+from django.forms.models import model_to_dict
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
@@ -125,15 +126,55 @@ class ProvenanceRuleTests(TestCase):
 
 class FreshnessAdminTests(TestCase):
     """The admin shows when TMDb was fetched and what came from it, but
-    nobody types them (4.15)."""
+    nobody types them, and a new rating needs its source chosen again
+    (4.15)."""
 
-    def test_the_provenance_cant_be_typed_in(self):
+    def setUp(self):
         self.client.force_login(get_user_model().objects.create_superuser(
             email='manager@example.com', password='a-long-password'))
-        film = Film.objects.create(title='Nosferatu', duration_minutes=132,
-                                   tmdb_id=426063, tmdb_fields=['title'])
-        response = self.client.get(reverse('admin:screenings_film_change',
-                                           args=[film.pk]))
+        self.film = Film.objects.create(
+            title='Nosferatu', duration_minutes=132, tmdb_id=426063,
+            tmdb_fields=['title'], age_rating='15',
+            age_rating_source=Film.RatingSource.BBFC)
+        self.url = reverse('admin:screenings_film_change',
+                           args=[self.film.pk])
+
+    def change(self, **fields):
+        data = {key: value for key, value in model_to_dict(self.film).items()
+                if value is not None and key != 'tmdb_fields'}
+        data['source_for'] = '15'
+        data.update(fields)
+        return self.client.post(self.url, data)
+
+    def saved(self):
+        self.film.refresh_from_db()
+        return (self.film.age_rating, self.film.age_rating_source)
+
+    def test_the_provenance_cant_be_typed_in(self):
+        response = self.client.get(self.url)
         self.assertNotContains(response, 'name="tmdb_fields"')
         self.assertNotContains(response, 'name="tmdb_fetched_at"')
         self.assertContains(response, 'name="age_rating_source"')
+
+    def test_a_new_rating_cant_keep_the_old_source_unasked(self):
+        """A BBFC check of the old rating says nothing about the new
+        one, so the source is cleared and has to be chosen again."""
+        response = self.change(age_rating='18')
+        self.assertContains(response, 'The rating has changed, so choose '
+                            'where it comes from again.')
+        form = response.context['adminform'].form
+        self.assertEqual((form['age_rating_source'].value(),
+                          form['source_for'].value()), ('', '18'))
+        self.assertEqual(self.saved(), ('15', 'bbfc'))
+        self.change(age_rating='18', age_rating_source='bbfc',
+                    source_for='18')
+        self.assertEqual(self.saved(), ('18', 'bbfc'))
+
+    def test_a_source_chosen_with_the_new_rating_is_taken(self):
+        self.change(age_rating='18', age_rating_source='tmdb')
+        self.assertEqual(self.saved(), ('18', 'tmdb'))
+
+    def test_the_same_rating_keeps_its_source(self):
+        self.assertEqual(self.change(title='Nosferatu (2024)').status_code,
+                         302)
+        self.assertEqual(self.saved(), ('15', 'bbfc'))
