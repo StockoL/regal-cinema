@@ -1,0 +1,33 @@
+{% extends 'staff_base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Order summary: {{ booking.reference }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <h1 id="till-summary">Order summary</h1>
+    <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, <span class="nowrap">{{ screening.screen }}</span></p>
+    <p>Booking <span class="nowrap">{{ booking.reference }}</span></p>
+    {% if expired %}
+      <div class="alert flow" data-status="warning" role="alert">
+        {% include '_alert_status.html' with status='warning' %}
+        <p>The hold on these seats ran out. <a href="{% url 'bookings_staff:till_seats' screening.pk %}">Choose the seats again</a>.</p>
+      </div>
+    {% else %}
+      <div class="table-wrapper" role="region" aria-labelledby="till-summary" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">Seat</th><th scope="col">Ticket</th><th scope="col">Price</th></tr></thead>
+        <tbody>
+          {% for hold, price in lines %}
+            <tr><td>{{ hold.seat.label }}</td><td>{{ hold.ticket_type.name }}{% if hold.ticket_type.requires_proof %}. Check proof{% endif %}</td><td>{{ price|pounds }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th scope="row" colspan="2">Total</th><td>{{ total_pence|pounds }}</td></tr></tfoot>
+      </table>
+      </div>
+      {% if booking.infant_count %}<p>Also {{ booking.infant_count }} under 2 on a lap, free.</p>{% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -10,7 +10,14 @@ from venue.models import get_settings
 
 from .basket import BasketError
 from .models import Booking
-from .services import SeatsUnavailable, seat_plan, seats_left, start_booking
+from .services import (
+    SeatsUnavailable,
+    basket_lines,
+    basket_total,
+    seat_plan,
+    seats_left,
+    start_booking,
+)
 from .views import offered_ticket_types
 
 # How far ahead the till lists screenings: a walk-up sale is nearly
@@ -126,10 +133,8 @@ def till_tickets(request, pk):
                 return redirect('bookings_staff:till_seats', pk=screening.pk)
             else:
                 del request.session[key]
-                messages.success(
-                    request, f'Seats held as booking {booking.reference}.'
-                )
-                return redirect('bookings_staff:till_screenings')
+                return redirect('bookings_staff:till_summary',
+                                reference=booking.reference)
     return render(request, 'bookings/staff/till_tickets.html', {
         'screening': screening,
         'seats': seats,
@@ -137,4 +142,30 @@ def till_tickets(request, pk):
         'ticket_types': offered,
         'infants': infants,
         'error': error,
+    })
+
+
+@staff_permission_required('bookings.create_in_venue_booking')
+def till_summary(request, reference):
+    """The order summary staff read back before taking the card: each
+    seat with its ticket type and price, any infants and the total,
+    worked out by the same pricing as online (4.10, 4.14). Seats whose
+    hold ran out have to be chosen again."""
+    booking = get_object_or_404(
+        Booking.objects.select_related('screening__film',
+                                       'screening__screen'),
+        reference=reference, channel=Booking.Channel.IN_VENUE,
+        status=Booking.Status.PENDING,
+    )
+    holds = list(
+        booking.holds.live().select_related('seat', 'ticket_type')
+        .order_by('-seat__area', 'seat__row_index', 'seat__column_index')
+    )
+    expired = len(holds) < booking.seat_count
+    return render(request, 'bookings/staff/till_summary.html', {
+        'booking': booking,
+        'screening': booking.screening,
+        'expired': expired,
+        'lines': [] if expired else basket_lines(booking, holds),
+        'total_pence': 0 if expired else basket_total(booking, holds),
     })

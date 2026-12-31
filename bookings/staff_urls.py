@@ -33,4 +33,6 @@ urlpatterns = [
     path('new/<int:pk>/seats/', till_views.till_seats, name='till_seats'),
     path('new/<int:pk>/tickets/', till_views.till_tickets,
          name='till_tickets'),
+    path('new/booking/<str:reference>/', till_views.till_summary,
+         name='till_summary'),
 ]

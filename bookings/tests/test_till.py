@@ -284,8 +284,9 @@ class TillTicketsTests(TestCase):
     def test_it_holds_the_seats_for_the_till_sale(self):
         response = self.submit()
         booking = Booking.objects.get()
-        self.assertRedirects(response,
-                             reverse('bookings_staff:till_screenings'))
+        self.assertRedirects(response, reverse(
+            'bookings_staff:till_summary', args=[booking.reference]
+        ))
         self.assertEqual(booking.channel, Booking.Channel.IN_VENUE)
         self.assertEqual(booking.created_by, self.staff)
         self.assertIsNone(booking.user)
@@ -323,3 +324,68 @@ class TillTicketsTests(TestCase):
         self.assertEqual(self.client.session[f'till:{self.screening.pk}'],
                          [self.seat_2.pk])
         self.assertFalse(Booking.objects.exists())
+
+
+class TillSummaryTests(TestCase):
+    """The order summary staff read back before taking the card: seats,
+    ticket types, infants and the total (journey 14; 4.14)."""
+
+    def setUp(self):
+        self.screening = screening_in(10, title='Metropolis')
+        self.seat_1, self.seat_2 = self.screening.seats()
+        self.adult = TicketType.objects.get(name='Adult')
+        self.child = TicketType.objects.get(name='Child')
+        for ticket_type, pence in ((self.adult, 950), (self.child, 650)):
+            ScreeningPrice.objects.create(screening=self.screening,
+                                          ticket_type=ticket_type,
+                                          price_pence=pence)
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+        self.booking = start_booking(
+            self.screening,
+            [(self.seat_1, self.adult), (self.seat_2, self.child)], 0,
+            'staff-session', channel=Booking.Channel.IN_VENUE,
+            created_by=self.staff,
+        )
+        self.url = reverse('bookings_staff:till_summary',
+                           args=[self.booking.reference])
+
+    def test_the_address_is_under_the_till(self):
+        self.assertEqual(
+            self.url, f'/staff/bookings/new/booking/{self.booking.reference}/'
+        )
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_it_shows_each_seat_and_the_total(self):
+        response = self.client.get(self.url)
+        for words in ('Metropolis', self.booking.reference,
+                      'Stalls, seat 1', 'Adult', '£9.50',
+                      'Stalls, seat 2', 'Child', '£6.50', '£16.00'):
+            with self.subTest(words=words):
+                self.assertContains(response, words)
+
+    def test_it_shows_infants(self):
+        Booking.objects.filter(pk=self.booking.pk).update(infant_count=1)
+        self.assertContains(self.client.get(self.url), '1 under 2')
+
+    def test_an_online_booking_is_not_shown_here(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            channel=Booking.Channel.ONLINE
+        )
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_seats_whose_hold_ran_out_must_be_chosen_again(self):
+        self.booking.holds.update(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        response = self.client.get(self.url)
+        self.assertContains(response, 'The hold on these seats ran out')
+        self.assertContains(response, reverse(
+            'bookings_staff:till_seats', args=[self.screening.pk]
+        ))
+        self.assertNotContains(response, '£16.00')
