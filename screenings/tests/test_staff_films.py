@@ -96,13 +96,15 @@ class FilmsPageTests(StaffFilmsTestCase):
                 ('Unclassified', '', 'unclassified'), ('Unrated', '', '')):
             Film.objects.create(title=title, duration_minutes=100,
                                 age_rating=rating, age_rating_source=source)
-        page = ' '.join(self.text(self.page()).split())
-        self.assertEqual(page.count('Rating not checked against the BBFC'),
-                         2)
+        response = self.page()
+        page = ' '.join(self.text(response).split())
+        self.assertEqual(page.count('Not checked with the BBFC'), 2)
         for title in ('From TMDb', 'Unknown'):
             with self.subTest(title):
-                self.assertIn('Rating not checked against the BBFC',
+                self.assertIn('Not checked with the BBFC',
                               page.split(title)[1][:60])
+        self.assertContains(response, '<span class="nowrap">Not checked '
+                            'with the BBFC</span>', count=2)
 
     def test_a_search_lists_poster_title_and_year(self):
         """Journey 13, "Search"."""

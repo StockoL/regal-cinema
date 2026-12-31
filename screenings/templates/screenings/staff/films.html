@@ -45,7 +45,7 @@
           {% for film in films %}
             <tr>
               <th scope="row" id="film-{{ film.pk }}">{{ film.title }}</th>
-              <td>{{ film.age_rating|default:"Not set" }}{% if film.rating_unchecked %}<br>Rating not checked against the BBFC{% endif %}</td>
+              <td>{{ film.age_rating|default:"Not set" }}{% if film.rating_unchecked %}<br><span class="nowrap">Not checked with the BBFC</span>{% endif %}</td>
               <td class="nowrap">{{ film.duration_minutes }} minutes</td>
               <td>{% if film.is_active %}On sale{% else %}Not on sale{% endif %}</td>
               <td>{% if film.tmdb_id %}From TMDb{% else %}By hand{% endif %}</td>
