@@ -287,6 +287,11 @@ class FilmReviewTests(StaffFilmsTestCase):
         self.assertIn("The film database isn't set up on this site.",
                       self.text(self.review()))
 
+    def test_errors_are_shown_on_the_page_not_by_the_browser(self):
+        """The site's own error text, linked to its field (4.17)."""
+        self.assertContains(self.review(), '<form class="flow" method="post" '
+                            'novalidate>')
+
     def test_front_of_house_cant_review(self):
         self.staff.groups.clear()
         self.join('FrontOfHouse')
@@ -605,6 +610,10 @@ class RefreshScreenTests(RefreshTestCase):
         FakeTmdb.configured = False
         self.assertIn("The film database isn't set up on this site.",
                       self.text(self.client.get(self.url)))
+
+    def test_errors_are_shown_on_the_page_not_by_the_browser(self):
+        self.assertContains(self.client.get(self.url),
+                            '<form class="flow" method="post" novalidate>')
 
     def test_front_of_house_cant_refresh(self):
         self.staff.groups.clear()

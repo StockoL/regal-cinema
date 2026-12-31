@@ -14,7 +14,7 @@
     {% else %}
       <p>This is what TMDb has for {{ detail.title }}{% if detail.year %} ({{ detail.year }}){% endif %}. Nothing is saved until you add it, and you can change anything first.</p>
       {% if poster %}<img alt="" width="171" height="257" src="{{ poster }}" referrerpolicy="no-referrer">{% endif %}
-      <form class="flow" method="post">
+      <form class="flow" method="post" novalidate>
         {% csrf_token %}
         {{ form }}
         <button class="button" type="submit" data-variant="primary">Add the film</button>

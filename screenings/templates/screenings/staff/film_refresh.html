@@ -36,7 +36,7 @@
       </tbody>
     </table>
     </div>
-    <form class="flow" method="post">
+    <form class="flow" method="post" novalidate>
       {% csrf_token %}
       {{ form }}
       <button class="button" type="submit" data-variant="primary">Save the changes</button>
