@@ -9,10 +9,14 @@ from django.utils import timezone
 from bookings.models import Booking, OutboundEmail, SeatBooking, SeatHold
 from bookings.services import (
     HoldsExpired,
+    attach_customer,
+    basket_lines,
+    find_till_customer,
     seats_left,
     start_booking,
     take_payment_in_person,
 )
+from membership.models import MembershipTier
 from screenings.models import (
     Film,
     Screen,
@@ -595,3 +599,48 @@ class TillCancelSaleTests(HeldTillSale):
         take_payment_in_person(self.booking)
         self.assertEqual(self.client.post(self.cancel_url).status_code, 404)
         self.assertEqual(SeatBooking.objects.count(), 2)
+
+
+class TillCustomerTests(HeldTillSale):
+    """A customer who wants their membership discount gives their email
+    and staff attach their account to the sale (journey 14, "Member
+    discount"; 4.14)."""
+
+    def setUp(self):
+        super().setUp()
+        self.member = User.objects.create_user('jo@example.com',
+                                               'a-long-pw-1')
+        profile = self.member.profile
+        profile.membership_tier = MembershipTier.objects.create(
+            name='Friend', annual_fee_pence=3000, ticket_discount_percent=10)
+        profile.membership_expires_at = timezone.now() + timedelta(days=99)
+        profile.save()
+
+    def prices(self):
+        holds = self.booking.holds.order_by('seat__number')
+        return [price for _, price in basket_lines(self.booking, holds)]
+
+    def test_the_address_must_match_in_full_in_any_case(self):
+        self.assertEqual(find_till_customer(' JO@example.com '), self.member)
+        self.assertIsNone(find_till_customer('jo@example'))
+        self.assertIsNone(find_till_customer('  '))
+
+    def test_staff_and_deactivated_accounts_are_never_found(self):
+        self.assertIsNone(find_till_customer('staff@example.com'))
+        self.member.is_active = False
+        self.member.save()
+        self.assertIsNone(find_till_customer('jo@example.com'))
+
+    def test_attaching_a_member_gives_their_discount(self):
+        attach_customer(self.booking, self.member)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.user, self.member)
+        self.assertEqual(self.booking.ticket_discount_percent, 10)
+        self.assertEqual(self.prices(), [855, 585])
+
+    def test_taking_the_account_off_takes_the_discount_off(self):
+        attach_customer(self.booking, self.member)
+        attach_customer(self.booking, None)
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.user)
+        self.assertEqual(self.prices(), [950, 650])

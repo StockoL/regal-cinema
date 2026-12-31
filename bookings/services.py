@@ -5,7 +5,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from accounts.models import Profile, get_system_user
+from accounts.models import Profile, User, get_system_user
+from accounts.services import is_customer_account
 from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import (
     MEMBERSHIP_LENGTH,
@@ -726,6 +727,28 @@ def apply_membership(booking):
             setattr(booking, field, value)
         booking.save(update_fields=list(snapshot))
     return booking
+
+
+def find_till_customer(email):
+    """The customer account using exactly this address, in any case, so
+    staff can attach it to a till sale, or None. As on the customer
+    page, one account or none, never a list of near matches. Staff,
+    the system user and deactivated accounts never match (4.14, 4.32).
+    """
+    if not email.strip():
+        return None
+    account = User.objects.filter(email__iexact=email.strip(),
+                                  is_active=True).first()
+    return account if account and is_customer_account(account) else None
+
+
+def attach_customer(booking, account):
+    """Attach a customer's account to a pending till sale, or take it
+    off with None, and price it for their membership as online (4.14).
+    """
+    booking.user = account
+    booking.save(update_fields=['user'])
+    return apply_membership(booking)
 
 
 def ticket_prices(booking):
