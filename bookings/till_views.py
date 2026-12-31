@@ -14,6 +14,7 @@ from concessions.services import (
     set_food_order,
 )
 from membership.promos import PromoRefused, find_promo
+from membership.vouchers import VoucherRefused, find_voucher
 from screenings.models import Screening
 from staff.views import staff_permission_required
 from venue.models import get_settings
@@ -26,6 +27,7 @@ from .services import (
     HoldTimeUsedUp,
     PromoChanged,
     SeatsUnavailable,
+    VoucherChanged,
     amend_booking,
     apply_membership,
     attach_customer,
@@ -33,12 +35,14 @@ from .services import (
     basket_total,
     cancel_pending_booking,
     drop_unusable_promo,
+    drop_unusable_voucher,
     find_till_customer,
     promo_discount,
     seat_plan,
     seats_left,
     start_booking,
     take_payment_in_person,
+    voucher_takes,
 )
 from .views import food_quantities, offered_ticket_types
 
@@ -214,10 +218,11 @@ def till_summary(request, reference):
     worked out by the same pricing as online (4.10, 4.14). Seats whose
     hold ran out have to be chosen again."""
     booking = pending_till_sale(reference)
-    # As online, a code that stopped applying comes off now, with the
-    # reason, rather than showing as if it did.
+    # As online, a code or voucher that stopped applying comes off now,
+    # with the reason, rather than showing as if it did.
     return render_summary(request, booking,
-                          promo_error=drop_unusable_promo(booking))
+                          promo_error=drop_unusable_promo(booking),
+                          voucher_error=drop_unusable_voucher(booking))
 
 
 def pending_till_sale(reference):
@@ -240,12 +245,16 @@ def render_summary(request, booking, **extra):
         # As online, a membership that has started or ended since the
         # account was attached shows in the price now (4.10).
         apply_membership(booking)
+    total = 0 if expired else basket_total(booking, holds)
+    voucher_pence = voucher_takes(booking, total)
     return render(request, 'bookings/staff/till_summary.html', {
         'booking': booking,
         'screening': booking.screening,
         'expired': expired,
         'lines': [] if expired else basket_lines(booking, holds),
-        'total_pence': 0 if expired else basket_total(booking, holds),
+        'total_pence': total,
+        'voucher_pence': voucher_pence,
+        'to_pay_pence': total - voucher_pence,
         'promo_pence': 0 if expired else promo_discount(booking, holds),
         'food': booking.order_items.select_related('product'),
         'food_closed': food_orders_closed(booking.screening, venue),
@@ -337,6 +346,29 @@ def till_promo(request, reference):
 
 @require_POST
 @staff_permission_required('bookings.create_in_venue_booking')
+def till_voucher(request, reference):
+    """Enter a voucher code for a till sale, or take it off, through the
+    same find_voucher as online. Nothing comes off its balance until the
+    sale is confirmed (journey 5; 4.13)."""
+    booking = pending_till_sale(reference)
+    if request.POST.get('remove'):
+        booking.voucher_used = None
+    else:
+        code = request.POST.get('code', '')
+        try:
+            booking.voucher_used = find_voucher(code)
+        except VoucherRefused as refused:
+            return render_summary(request, booking,
+                                  voucher_error=str(refused),
+                                  voucher_code=code)
+    booking.voucher_applied_pence = 0
+    booking.save(update_fields=['voucher_used', 'voucher_applied_pence'])
+    return redirect('bookings_staff:till_summary',
+                    reference=booking.reference)
+
+
+@require_POST
+@staff_permission_required('bookings.create_in_venue_booking')
 def till_pay(request, reference):
     """"Card payment taken": pressed once the venue's terminal has
     approved the payment. Pressing it again changes nothing (4.14)."""
@@ -355,7 +387,7 @@ def till_pay(request, reference):
                 messages.warning(request, reason)
             return redirect('bookings_staff:till_summary',
                             reference=booking.reference)
-        except PromoChanged as changed:
+        except (PromoChanged, VoucherChanged) as changed:
             messages.warning(request, str(changed))
             return redirect('bookings_staff:till_summary',
                             reference=booking.reference)

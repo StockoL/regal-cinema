@@ -18,7 +18,8 @@ from bookings.services import (
 )
 from bookings.tests.test_views import text_of
 from concessions.models import OrderItem, Product
-from membership.models import MembershipTier, PromoCode
+from membership.models import MembershipTier, PromoCode, Voucher
+from membership.tests.test_redemption import make_voucher
 from screenings.models import (
     Film,
     Screen,
@@ -859,5 +860,79 @@ class TillPromoTests(HeldTillSale):
         self.assertRedirects(response, self.url)
         self.assertContains(response, 'running at the moment')
         self.assertContains(response, '£16.00')
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PENDING)
+
+
+class TillVoucherTests(HeldTillSale):
+    """A voucher at the till: its balance comes off what's taken on the
+    card, and only when the sale is confirmed (journey 5; architecture
+    4.10 step 3, 4.13, 4.14)."""
+
+    def setUp(self):
+        super().setUp()
+        self.voucher = make_voucher(initial_value_pence=1000,
+                                    remaining_value_pence=1000)
+        self.voucher_url = reverse('bookings_staff:till_voucher',
+                                   args=[self.booking.reference])
+        self.pay_url = reverse('bookings_staff:till_pay',
+                               args=[self.booking.reference])
+
+    def use_voucher(self, **extra):
+        return self.client.post(self.voucher_url,
+                                {'code': self.voucher.code}, **extra)
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.use_voucher().status_code, 403)
+
+    def test_the_voucher_comes_off_what_to_take_on_the_card(self):
+        response = self.use_voucher(follow=True)
+        self.assertRedirects(response, self.url)
+        for words in (self.voucher.code, '£10.00 off', 'Take £6.00 on the '
+                      'card terminal'):
+            with self.subTest(words=words):
+                self.assertContains(response, words)
+
+    def test_a_refused_voucher_says_why_beside_the_field(self):
+        response = self.client.post(self.voucher_url, {'code': 'NOPE'})
+        self.assertContains(response, 'no voucher with that code')
+        self.assertContains(response, 'aria-describedby="voucher-error"')
+
+    def test_the_voucher_can_be_taken_off(self):
+        self.use_voucher()
+        self.client.post(self.voucher_url, {'remove': 'yes'})
+        self.booking.refresh_from_db()
+        self.assertIsNone(self.booking.voucher_used)
+
+    def test_its_balance_is_spent_when_the_sale_is_confirmed(self):
+        self.use_voucher()
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.remaining_value_pence, 1000)
+        self.client.post(self.pay_url)
+        self.booking.refresh_from_db()
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.booking.amount_charged_pence, 600)
+        self.assertEqual(self.booking.voucher_applied_pence, 1000)
+        self.assertEqual(self.voucher.remaining_value_pence, 0)
+
+    def test_a_voucher_that_covers_it_all_needs_no_card(self):
+        Voucher.objects.filter(pk=self.voucher.pk).update(
+            initial_value_pence=5000, remaining_value_pence=5000)
+        response = self.use_voucher(follow=True)
+        self.assertContains(response, 'The voucher covers it all')
+        self.assertContains(response, 'Confirm the sale')
+        self.client.post(self.pay_url)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+        self.assertEqual(self.booking.amount_charged_pence, 0)
+
+    def test_a_voucher_used_up_before_payment_is_taken_off(self):
+        self.use_voucher()
+        Voucher.objects.filter(pk=self.voucher.pk).update(
+            remaining_value_pence=0)
+        response = self.client.post(self.pay_url, follow=True)
+        self.assertRedirects(response, self.url)
+        self.assertContains(response, 'nothing left on it')
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.PENDING)

@@ -47,4 +47,6 @@ urlpatterns = [
          name='till_food'),
     path('new/booking/<str:reference>/promo/', till_views.till_promo,
          name='till_promo'),
+    path('new/booking/<str:reference>/voucher/', till_views.till_voucher,
+         name='till_voucher'),
 ]

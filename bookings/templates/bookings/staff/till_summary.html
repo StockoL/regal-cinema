@@ -73,10 +73,33 @@
           <button class="button" type="submit" data-variant="secondary">Use the code</button>
         </form>
       {% endif %}
+      <h2>Voucher</h2>
+      {% if booking.voucher_used %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_voucher' booking.reference %}">
+          {% csrf_token %}
+          <p>Voucher <span class="nowrap">{{ booking.voucher_used.code }}</span>, {{ voucher_pence|pounds }} off. Its balance is spent when the sale is confirmed.</p>
+          <button class="button" type="submit" name="remove" value="yes" data-variant="secondary">Take the voucher off</button>
+        </form>
+      {% else %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_voucher' booking.reference %}" novalidate>
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="voucher">Voucher code</label>
+            <input class="input" type="text" id="voucher" name="code" value="{{ voucher_code|default:'' }}" autocomplete="off" autocapitalize="characters" spellcheck="false"{% if voucher_error %} aria-invalid="true" aria-describedby="voucher-error"{% endif %}>
+            {% if voucher_error %}<p class="field__error" id="voucher-error">{{ voucher_error }}</p>{% endif %}
+          </div>
+          <button class="button" type="submit" data-variant="secondary">Use the voucher</button>
+        </form>
+      {% endif %}
       <form class="flow" method="post" action="{% url 'bookings_staff:till_pay' booking.reference %}">
         {% csrf_token %}
-        <p>Take {{ total_pence|pounds }} on the card terminal, then press the button once it's approved.</p>
-        <button class="button" type="submit" data-variant="primary">Card payment taken</button>
+        {% if to_pay_pence %}
+          <p>Take {{ to_pay_pence|pounds }} on the card terminal, then press the button once it's approved.</p>
+          <button class="button" type="submit" data-variant="primary">Card payment taken</button>
+        {% else %}
+          <p>The voucher covers it all, so there's nothing to take on the card.</p>
+          <button class="button" type="submit" data-variant="primary">Confirm the sale</button>
+        {% endif %}
       </form>
     {% endif %}
     <form method="post" action="{% url 'bookings_staff:till_cancel' booking.reference %}">
