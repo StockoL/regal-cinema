@@ -59,6 +59,12 @@ STAFF_WORDING = {
         f"ticket{'' if refusal.limit == 1 else 's'}. Split a larger group "
         'into more than one booking.'
     ),
+    'no_seat_delivery': 'Seat delivery is off for this screening. Choose '
+                        'collection from the bar.',
+    'no_fulfilment': 'Choose seat delivery or collection from the bar.',
+    'too_many_each': lambda refusal: (
+        f'A booking can have up to {refusal.limit} of each item.'
+    ),
 }
 
 
@@ -317,7 +323,7 @@ def till_food(request, reference):
             set_food_order(booking, food_quantities(request.POST),
                            fulfilment)
         except FoodOrderError as refused:
-            error = str(refused)
+            error = for_staff(refused)
             chosen = {product.pk: request.POST.get(
                 f'quantity_{product.pk}', '') for product in menu(booking)}
         else:

@@ -20,7 +20,15 @@ MAX_EACH = 10
 
 
 class FoodOrderError(Exception):
-    """A food order that can't be taken, with the reason to show."""
+    """A food order that can't be taken. The message is for the
+    customer, and the reason a short code, so the till can word it for
+    staff without repeating the rule (4.14). A broken limit also
+    carries the limit."""
+
+    def __init__(self, message, reason, limit=None):
+        super().__init__(message)
+        self.reason = reason
+        self.limit = limit
 
 
 class OrderStatusRefused(Exception):
@@ -132,18 +140,21 @@ def set_food_order(booking, quantities, fulfilment):
         raise FoodOrderError(
             f'Food and drink orders close '
             f'{venue.food_order_cutoff_minutes} minutes before the start, '
-            f"so they've closed for this screening."
+            f"so they've closed for this screening.",
+            'closed', limit=venue.food_order_cutoff_minutes,
         )
     offered = fulfilment_choices(booking.screening)
     if wanted and fulfilment not in offered:
         if fulfilment == Booking.FoodFulfilment.SEAT:
             raise FoodOrderError("Food can't be brought to the seats for "
                                  "this screening, so please collect it "
-                                 "from the bar.")
+                                 "from the bar.", 'no_seat_delivery')
         raise FoodOrderError('Choose whether to have it brought to your '
-                             'seats or collect it from the bar.')
+                             'seats or collect it from the bar.',
+                             'no_fulfilment')
     if any(not 0 < quantity <= MAX_EACH for quantity in wanted.values()):
-        raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.')
+        raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.',
+                             'too_many_each', limit=MAX_EACH)
     with transaction.atomic():
         # Locked in id order before the stock is counted, so a second
         # basket after the last one waits and then sees it gone.
@@ -154,11 +165,13 @@ def set_food_order(booking, quantities, fulfilment):
             if pk not in products:
                 gone = Product.objects.filter(pk=pk).first()
                 raise FoodOrderError(
-                    f"Sorry, {gone or 'that item'} isn't available now."
+                    f"Sorry, {gone or 'that item'} isn't available now.",
+                    'unavailable',
                 )
             if products[pk].tracked and quantity > products[pk].available:
                 raise FoodOrderError(f'Only {products[pk].available} '
-                                     f'{products[pk]} left.')
+                                     f'{products[pk]} left.', 'low_stock',
+                                     limit=products[pk].available)
         booking.order_items.all().delete()
         OrderItem.objects.bulk_create(
             OrderItem(booking=booking, product=products[pk],

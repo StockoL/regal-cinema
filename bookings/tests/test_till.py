@@ -821,6 +821,26 @@ class TillFoodTests(HeldTillSale):
         self.assertContains(response, 'role="alert"')
         self.assertFalse(OrderItem.objects.exists())
 
+    def test_seat_delivery_being_off_is_worded_for_staff(self):
+        """The rule is the same as online, but staff are told what to
+        choose rather than asked to collect anything (4.14)."""
+        self.screening.table_service_enabled = False
+        self.screening.save()
+        response = self.client.post(self.food_url, {
+            f'quantity_{self.cola.pk}': '1', 'fulfilment': 'seat',
+        })
+        self.assertContains(response, 'Seat delivery is off for this '
+                            'screening. Choose collection from the bar.')
+        self.assertNotContains(response, 'please collect it')
+
+    def test_too_many_of_one_item_is_worded_for_staff(self):
+        response = self.client.post(self.food_url, {
+            f'quantity_{self.cola.pk}': '11', 'fulfilment': 'bar',
+        })
+        self.assertContains(response, 'A booking can have up to 10 of '
+                            'each item.')
+        self.assertNotContains(response, 'You can order')
+
 
 class TillFoodClosedTests(HeldTillSale):
     """Inside the cut-off, 90 minutes before the start by default, food

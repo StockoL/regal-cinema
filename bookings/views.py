@@ -277,7 +277,8 @@ def food_quantities(data):
         value = value.strip() or '0'
         if not value.isdecimal():
             raise FoodOrderError(
-                f'Choose a number from 0 to {MAX_EACH} for each item.'
+                f'Choose a number from 0 to {MAX_EACH} for each item.',
+                'not_a_number', limit=MAX_EACH,
             )
         quantities[int(pk)] = int(value)
     return quantities
