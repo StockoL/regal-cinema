@@ -141,3 +141,71 @@ class TillScreeningsTests(TestCase):
     def test_the_staff_menu_links_here(self):
         response = self.client.get(reverse('staff:home'))
         self.assertContains(response, f'href="{self.url}"', count=2)
+
+
+class TillSeatsTests(TestCase):
+    """Choosing seats at the till on the same seat map as online
+    (journey 14, "In-venue booking"; architecture 4.14)."""
+
+    def setUp(self):
+        self.screening = screening_in(10, title='Metropolis')
+        self.seat_1, self.seat_2 = self.screening.seats()
+        self.url = reverse('bookings_staff:till_seats',
+                           args=[self.screening.pk])
+        self.staff = User.objects.create_user('staff@example.com',
+                                              'a-long-pw-1', is_staff=True)
+        self.staff.groups.add(Group.objects.get(name='FrontOfHouse'))
+        self.client.force_login(self.staff)
+
+    def test_the_address_is_under_the_till(self):
+        self.assertEqual(self.url,
+                         f'/staff/bookings/new/{self.screening.pk}/seats/')
+
+    def test_it_needs_the_permission_to_take_a_booking(self):
+        self.staff.groups.clear()
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_the_screening_list_links_here(self):
+        response = self.client.get(reverse('bookings_staff:till_screenings'))
+        self.assertContains(response, f'href="{self.url}"')
+
+    def test_it_shows_the_seat_map_with_sold_seats_marked(self):
+        SeatBooking.objects.create(
+            booking=Booking.objects.create(screening=self.screening),
+            screening=self.screening, seat=self.seat_1,
+            ticket_type=TicketType.objects.get(name='Adult'),
+            price_pence=950, vat_rate_percent=20,
+        )
+        response = self.client.get(self.url)
+        self.assertContains(response, 'Metropolis')
+        self.assertContains(response, 'data-seat-map')
+        self.assertContains(response, 'data-seat-status="sold"', count=2)
+        self.assertContains(response, 'js/seat-map.js')
+
+    def test_it_sells_after_online_sales_close_or_pause(self):
+        venue = get_settings()
+        venue.online_sales_close_minutes = 30
+        venue.online_sales_paused = True
+        venue.save()
+        self.assertContains(self.client.get(self.url), 'data-seat-map')
+
+    def test_chosen_seats_are_kept_for_the_next_step(self):
+        response = self.client.post(self.url, {'seats': [self.seat_2.pk]})
+        self.assertRedirects(response, self.url)
+        self.assertEqual(
+            self.client.session[f'till:{self.screening.pk}'],
+            [self.seat_2.pk],
+        )
+        self.assertContains(self.client.get(self.url), 'checked', count=1)
+
+    def test_it_asks_for_a_seat(self):
+        response = self.client.post(self.url, {})
+        self.assertContains(response, 'Choose at least one seat.')
+
+    def test_a_screening_the_till_cannot_sell_goes_back_to_the_list(self):
+        late = screening_in(-30, title='Finished')
+        url = reverse('bookings_staff:till_seats', args=[late.pk])
+        response = self.client.get(url, follow=True)
+        self.assertRedirects(response,
+                             reverse('bookings_staff:till_screenings'))
+        self.assertContains(response, 'can no longer be sold at the till')

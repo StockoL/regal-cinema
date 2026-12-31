@@ -16,7 +16,7 @@
           <tr>
             <td class="nowrap">{{ screening.date_time|date:"D j M" }}</td>
             <td>{{ screening.date_time|time:"H:i" }}</td>
-            <td>{{ screening.film.title }}{% if screening.is_private %} <span class="badge">Private</span>{% endif %}</td>
+            <td><a href="{% url 'bookings_staff:till_seats' screening.pk %}">{{ screening.film.title }}</a>{% if screening.is_private %} <span class="badge">Private</span>{% endif %}</td>
             <td>{{ screening.screen.name }}</td>
             <td class="nowrap">{{ row.seats_left }} left</td>
             <td>{% if online_paused %}Paused{% elif row.online_closed %}Closed{% else %}Open{% endif %}</td>

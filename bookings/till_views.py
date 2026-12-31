@@ -1,13 +1,14 @@
 from datetime import timedelta
 
-from django.shortcuts import render
+from django.contrib import messages
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from screenings.models import Screening
 from staff.views import staff_permission_required
 from venue.models import get_settings
 
-from .services import seats_left
+from .services import seat_plan, seats_left
 
 # How far ahead the till lists screenings: a walk-up sale is nearly
 # always for today, and sometimes for later in the week.
@@ -36,4 +37,36 @@ def till_screenings(request):
     ]
     return render(request, 'bookings/staff/till_screenings.html', {
         'rows': rows, 'online_paused': venue.online_sales_paused,
+    })
+
+
+def till_key_for(screening):
+    """The session key for seats chosen at the till, kept apart from
+    the online flow's so the two never mix in one browser."""
+    return f'till:{screening.pk}'
+
+
+@staff_permission_required('bookings.create_in_venue_booking')
+def till_seats(request, pk):
+    """Choosing seats at the till, on the same seat map and the same
+    rules about who holds what as the online flow (4.14)."""
+    screening = get_object_or_404(
+        Screening.objects.select_related('film', 'screen'), pk=pk
+    )
+    if not screening.till_open_under(get_settings()):
+        messages.info(request,
+                      'That screening can no longer be sold at the till.')
+        return redirect('bookings_staff:till_screenings')
+    error = None
+    if request.method == 'POST':
+        ids = [int(i) for i in request.POST.getlist('seats') if i.isdecimal()]
+        if ids:
+            request.session[till_key_for(screening)] = ids
+            return redirect('bookings_staff:till_seats', pk=screening.pk)
+        error = 'Choose at least one seat.'
+    return render(request, 'bookings/staff/till_seats.html', {
+        'screening': screening,
+        'seat_areas': seat_plan(screening),
+        'ticked': set(request.session.get(till_key_for(screening), [])),
+        'error': error,
     })
