@@ -103,8 +103,9 @@ class FilmsPageTests(StaffFilmsTestCase):
             with self.subTest(title):
                 self.assertIn('Not checked with the BBFC',
                               page.split(title)[1][:60])
-        self.assertContains(response, '<span class="nowrap">Not checked '
-                            'with the BBFC</span>', count=2)
+        # It wraps with the rating's column, so the table fits.
+        self.assertContains(response, '<br>Not checked with the BBFC</td>',
+                            count=2)
 
     def test_a_search_lists_poster_title_and_year(self):
         """Journey 13, "Search"."""
