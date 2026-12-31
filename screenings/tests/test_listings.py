@@ -11,7 +11,7 @@ from screenings.models import (
     SeatingLayout,
     TicketClass,
 )
-from venue.models import VenueSettings
+from venue.models import VenueSettings, get_settings
 
 LONDON = ZoneInfo('Europe/London')
 
@@ -93,3 +93,38 @@ class OnlineSalesCutoffTests(TestCase):
         VenueSettings.objects.update(online_sales_close_minutes=30)
         self.assertTrue(self.screening_starting_in(20).online_sales_closed)
         self.assertFalse(self.screening_starting_in(40).online_sales_closed)
+
+
+class TillWindowTests(TestCase):
+    """Staff can sell at the till until the film itself starts: the
+    advertised start plus the venue's trailer time, whatever online
+    sales are doing (architecture 4.14)."""
+
+    def setUp(self):
+        self.start = datetime(2027, 1, 5, 19, 30, tzinfo=LONDON)
+        self.screening = Screening(
+            film=Film(title='Nosferatu', duration_minutes=90),
+            date_time=self.start)
+
+    def open_at(self, minutes_after_start):
+        return self.screening.till_open_under(
+            get_settings(),
+            now=self.start + timedelta(minutes=minutes_after_start))
+
+    def test_the_till_sells_until_the_trailers_end(self):
+        self.assertTrue(self.open_at(20 - 1 / 60))
+        self.assertFalse(self.open_at(20))
+
+    def test_the_venues_trailer_time_moves_it(self):
+        VenueSettings.objects.update(trailer_minutes=10)
+        self.assertTrue(self.open_at(10 - 1 / 60))
+        self.assertFalse(self.open_at(10))
+
+    def test_online_closing_or_pausing_doesnt_close_the_till(self):
+        VenueSettings.objects.update(online_sales_close_minutes=30,
+                                     online_sales_paused=True)
+        self.assertTrue(self.open_at(-10))
+
+    def test_a_cancelled_screening_cant_be_sold(self):
+        self.screening.cancelled_at = self.start - timedelta(days=1)
+        self.assertFalse(self.open_at(-60))

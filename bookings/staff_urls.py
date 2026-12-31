@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import staff_views
+from . import staff_views, till_views
 
 app_name = 'bookings_staff'
 
@@ -29,4 +29,24 @@ urlpatterns = [
     path('screenings/<int:pk>/guests/download/',
          staff_views.guest_list_download, name='guest_list_download'),
     path('screenings/', staff_views.screening_list, name='screening_list'),
+    path('new/', till_views.till_screenings, name='till_screenings'),
+    path('new/<int:pk>/seats/', till_views.till_seats, name='till_seats'),
+    path('new/<int:pk>/tickets/', till_views.till_tickets,
+         name='till_tickets'),
+    path('new/booking/<str:reference>/', till_views.till_summary,
+         name='till_summary'),
+    path('new/booking/<str:reference>/pay/', till_views.till_pay,
+         name='till_pay'),
+    path('new/booking/<str:reference>/paid/', till_views.till_paid,
+         name='till_paid'),
+    path('new/booking/<str:reference>/cancel/', till_views.till_cancel,
+         name='till_cancel'),
+    path('new/booking/<str:reference>/customer/', till_views.till_customer,
+         name='till_customer'),
+    path('new/booking/<str:reference>/food/', till_views.till_food,
+         name='till_food'),
+    path('new/booking/<str:reference>/promo/', till_views.till_promo,
+         name='till_promo'),
+    path('new/booking/<str:reference>/voucher/', till_views.till_voucher,
+         name='till_voucher'),
 ]

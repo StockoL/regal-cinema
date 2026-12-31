@@ -20,7 +20,16 @@ MAX_EACH = 10
 
 
 class FoodOrderError(Exception):
-    """A food order that can't be taken, with the reason to show."""
+    """A food order that can't be taken. The message is for the
+    customer, and the reason a short code, so the till can word it for
+    staff without repeating the rule (4.14). A broken limit also
+    carries the limit, and an item that has gone carries the product."""
+
+    def __init__(self, message, reason, limit=None, product=None):
+        super().__init__(message)
+        self.reason = reason
+        self.limit = limit
+        self.product = product
 
 
 class OrderStatusRefused(Exception):
@@ -132,18 +141,21 @@ def set_food_order(booking, quantities, fulfilment):
         raise FoodOrderError(
             f'Food and drink orders close '
             f'{venue.food_order_cutoff_minutes} minutes before the start, '
-            f"so they've closed for this screening."
+            f"so they've closed for this screening.",
+            'closed', limit=venue.food_order_cutoff_minutes,
         )
     offered = fulfilment_choices(booking.screening)
     if wanted and fulfilment not in offered:
         if fulfilment == Booking.FoodFulfilment.SEAT:
             raise FoodOrderError("Food can't be brought to the seats for "
                                  "this screening, so please collect it "
-                                 "from the bar.")
+                                 "from the bar.", 'no_seat_delivery')
         raise FoodOrderError('Choose whether to have it brought to your '
-                             'seats or collect it from the bar.')
+                             'seats or collect it from the bar.',
+                             'no_fulfilment')
     if any(not 0 < quantity <= MAX_EACH for quantity in wanted.values()):
-        raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.')
+        raise FoodOrderError(f'You can order up to {MAX_EACH} of each item.',
+                             'too_many_each', limit=MAX_EACH)
     with transaction.atomic():
         # Locked in id order before the stock is counted, so a second
         # basket after the last one waits and then sees it gone.
@@ -154,11 +166,13 @@ def set_food_order(booking, quantities, fulfilment):
             if pk not in products:
                 gone = Product.objects.filter(pk=pk).first()
                 raise FoodOrderError(
-                    f"Sorry, {gone or 'that item'} isn't available now."
+                    f"Sorry, {gone or 'that item'} isn't available now.",
+                    'unavailable',
                 )
             if products[pk].tracked and quantity > products[pk].available:
                 raise FoodOrderError(f'Only {products[pk].available} '
-                                     f'{products[pk]} left.')
+                                     f'{products[pk]} left.', 'low_stock',
+                                     limit=products[pk].available)
         booking.order_items.all().delete()
         OrderItem.objects.bulk_create(
             OrderItem(booking=booking, product=products[pk],
@@ -175,21 +189,26 @@ def drop_unavailable_food(booking):
     """Take off a pending booking's food that can no longer be had:
     all of it once orders have closed, or any item sold out or retired
     since it was added (4.3). Nothing has been paid for it. Returns
-    what was taken off, as sentences to show the customer."""
+    what was taken off, as FoodOrderErrors that aren't raised."""
     items = list(booking.order_items.select_related('product'))
     if not items:
         return []
     venue = get_settings()
     if food_orders_closed(booking.screening, venue):
         gone = items
-        reasons = [f'Food and drink orders close '
-                   f'{venue.food_order_cutoff_minutes} minutes before the '
-                   f"start, so we've taken the food off your order."]
+        reasons = [FoodOrderError(
+            f'Food and drink orders close '
+            f'{venue.food_order_cutoff_minutes} minutes before the start, '
+            f"so we've taken the food off your order.",
+            'closed_since', limit=venue.food_order_cutoff_minutes,
+        )]
     else:
         on_menu = set(menu(booking).values_list('pk', flat=True))
         gone = [item for item in items if item.product_id not in on_menu]
-        reasons = [f"Sorry, {item.product} has sold out, so we've taken "
-                   f'it off your order.' for item in gone]
+        reasons = [FoodOrderError(f"Sorry, {item.product} has sold out, so "
+                                  f"we've taken it off your order.",
+                                  'sold_out', product=item.product)
+                   for item in gone]
     if gone:
         with transaction.atomic():
             OrderItem.objects.filter(pk__in=[i.pk for i in gone]).delete()

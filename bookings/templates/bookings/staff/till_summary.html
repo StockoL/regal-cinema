@@ -1,0 +1,111 @@
+{% extends 'staff_base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Order summary: {{ booking.reference }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <h1 id="till-summary">Order summary</h1>
+    <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, <span class="nowrap">{{ screening.screen }}</span></p>
+    <p>Booking <span class="nowrap">{{ booking.reference }}</span></p>
+    <p><a href="{% url 'bookings_staff:till_seats' screening.pk %}">Change seats or tickets</a></p>
+    {% if expired %}
+      <div class="alert flow" data-status="warning" role="alert">
+        {% include '_alert_status.html' with status='warning' %}
+        <p>The hold on these seats ran out. <a href="{% url 'bookings_staff:till_seats' screening.pk %}">Choose the seats again</a>.</p>
+      </div>
+    {% else %}
+      <div class="table-wrapper" role="region" aria-labelledby="till-summary" tabindex="0">
+      <table class="table">
+        <thead><tr><th scope="col">Seat</th><th scope="col">Ticket</th><th scope="col">Price</th></tr></thead>
+        <tbody>
+          {% for hold, price in lines %}
+            <tr><td>{{ hold.seat.label }}</td><td>{{ hold.ticket_type.name }}{% if hold.ticket_type.requires_proof %}. Check proof{% endif %}</td><td>{% if price %}{{ price|pounds }}{% else %}Free{% endif %}</td></tr>
+          {% endfor %}
+          {% for item in food %}
+            <tr><td>{% if forloop.first %}Food and drink, {{ booking.get_food_fulfilment_display|lower }}{% endif %}</td><td>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</td><td>{{ item.charged_pence|pounds }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th scope="row" colspan="2">Total</th><td>{{ total_pence|pounds }}</td></tr></tfoot>
+      </table>
+      </div>
+      {% if booking.infant_count %}<p>Also {{ booking.infant_count }} under 2 on a lap, free.</p>{% endif %}
+      {% if food_closed %}
+        <p>Food and drink orders closed {{ cutoff_minutes }} minutes before the start. Sell food over the bar instead.</p>
+      {% elif food_on_sale %}
+        <p><a href="{% url 'bookings_staff:till_food' booking.reference %}">{% if food %}Change{% else %}Add{% endif %} food and drink</a></p>
+      {% endif %}
+      <h2>Member discount</h2>
+      {% if booking.user %}
+        <p>Account {{ booking.user.email }}. {% if booking.membership_tier_at_booking %}{{ booking.membership_tier_at_booking.name }} member, {{ booking.ticket_discount_percent }}% off tickets{% if booking.free_ticket_used %} and a free ticket{% endif %}.{% else %}No current membership, so no discount.{% endif %} Their confirmation email goes to this address.</p>
+        <form method="post" action="{% url 'bookings_staff:till_customer' booking.reference %}">
+          {% csrf_token %}
+          <input type="hidden" name="remove" value="yes">
+          <button class="button" type="submit" data-variant="secondary">Take the account off</button>
+        </form>
+      {% else %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_customer' booking.reference %}" novalidate>
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="email">Customer's email, if they want their member discount</label>
+            <input class="input" type="email" id="email" name="email" value="{{ email|default:'' }}" autocomplete="off"{% if customer_error %} aria-invalid="true" aria-describedby="email-error"{% endif %}>
+            {% if customer_error %}<p class="field__error" id="email-error">{{ customer_error }}</p>{% endif %}
+          </div>
+          <button class="button" type="submit" data-variant="secondary">Find their account</button>
+        </form>
+      {% endif %}
+      <h2>Promo code</h2>
+      {% if booking.promo_code %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_promo' booking.reference %}">
+          {% csrf_token %}
+          <p>Promo code <span class="nowrap">{{ booking.promo_code.code }}</span>, {{ promo_pence|pounds }} off tickets.</p>
+          <button class="button" type="submit" name="remove" value="yes" data-variant="secondary">Take the code off</button>
+        </form>
+      {% else %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_promo' booking.reference %}" novalidate>
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="promo">Promo code</label>
+            <input class="input" type="text" id="promo" name="code" value="{{ promo_code|default:'' }}" autocomplete="off" autocapitalize="characters" spellcheck="false"{% if promo_error %} aria-invalid="true" aria-describedby="promo-error"{% endif %}>
+            {% if promo_error %}<p class="field__error" id="promo-error">{{ promo_error }}</p>{% endif %}
+          </div>
+          <button class="button" type="submit" data-variant="secondary">Use the code</button>
+        </form>
+      {% endif %}
+      <h2>Voucher</h2>
+      {% if booking.voucher_used %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_voucher' booking.reference %}">
+          {% csrf_token %}
+          <p>Voucher <span class="nowrap">{{ booking.voucher_used.code }}</span>, {{ voucher_pence|pounds }} off. Its balance is spent when the sale is confirmed.</p>
+          <button class="button" type="submit" name="remove" value="yes" data-variant="secondary">Take the voucher off</button>
+        </form>
+      {% else %}
+        <form class="flow" method="post" action="{% url 'bookings_staff:till_voucher' booking.reference %}" novalidate>
+          {% csrf_token %}
+          <div class="field">
+            <label class="label" for="voucher">Voucher code</label>
+            <input class="input" type="text" id="voucher" name="code" value="{{ voucher_code|default:'' }}" autocomplete="off" autocapitalize="characters" spellcheck="false"{% if voucher_error %} aria-invalid="true" aria-describedby="voucher-error"{% endif %}>
+            {% if voucher_error %}<p class="field__error" id="voucher-error">{{ voucher_error }}</p>{% endif %}
+          </div>
+          <button class="button" type="submit" data-variant="secondary">Use the voucher</button>
+        </form>
+      {% endif %}
+      <form class="flow" method="post" action="{% url 'bookings_staff:till_pay' booking.reference %}">
+        {% csrf_token %}
+        {% if to_pay_pence %}
+          <p>Take {{ to_pay_pence|pounds }} on the card terminal, then press the button once it's approved.</p>
+          <button class="button" type="submit" data-variant="primary">Card payment taken</button>
+        {% else %}
+          <p>The voucher covers it all, so there's nothing to take on the card.</p>
+          <button class="button" type="submit" data-variant="primary">Confirm the sale</button>
+        {% endif %}
+      </form>
+    {% endif %}
+    <form method="post" action="{% url 'bookings_staff:till_cancel' booking.reference %}">
+      {% csrf_token %}
+      <button class="button" type="submit" data-variant="secondary">Cancel this sale</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

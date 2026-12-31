@@ -479,6 +479,16 @@ class Screening(models.Model):
         )
         return timezone.now() >= cutoff
 
+    def till_open_under(self, venue, now=None):
+        """Whether staff can still sell at the till: until the film
+        itself starts, after the venue's trailer time, so someone
+        arriving during the adverts can buy. The online cut-off and a
+        pause on online sales don't apply (4.14)."""
+        if self.is_cancelled:
+            return False
+        starts = self.date_time + timedelta(minutes=venue.trailer_minutes)
+        return (now or timezone.now()) < starts
+
     def seat_delivery_on_under(self, venue):
         """Whether food can be brought to the seats (4.3): this
         screening's own choice, or the venue's default when it has

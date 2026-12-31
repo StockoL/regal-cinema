@@ -5,7 +5,8 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from accounts.models import Profile, get_system_user
+from accounts.models import Profile, User, get_system_user
+from accounts.services import is_customer_account
 from concessions.services import cancel_started_food, drop_unavailable_food
 from membership.models import (
     MEMBERSHIP_LENGTH,
@@ -119,11 +120,13 @@ def hold_seats(screening, choices, session_key, user=None, expires_at=None):
             ) from None
 
 
-def start_booking(screening, choices, infants, session_key, user=None):
+def start_booking(screening, choices, infants, session_key, user=None,
+                  channel=Booking.Channel.ONLINE, created_by=None):
     """Proceed to checkout: check the basket, hold the seats and make
     the pending booking that holds everything else, in one transaction,
     so a refusal at any step leaves nothing behind (4.2, 4.8 step 3).
-    Raises BasketError or SeatsUnavailable."""
+    A sale at the till passes its channel and the staff member taking
+    it (4.14). Raises BasketError or SeatsUnavailable."""
     check_basket(
         screening.film, [ticket_type for _, ticket_type in choices], infants,
         max_tickets=get_settings().max_tickets_per_booking,
@@ -132,7 +135,7 @@ def start_booking(screening, choices, infants, session_key, user=None):
         holds = hold_seats(screening, choices, session_key, user=user)
         booking = Booking.objects.create(
             screening=screening, user=user, infant_count=infants,
-            seat_count=len(choices),
+            seat_count=len(choices), channel=channel, created_by=created_by,
         )
         SeatHold.objects.filter(pk__in=[hold.pk for hold in holds]).update(
             booking=booking
@@ -726,6 +729,28 @@ def apply_membership(booking):
     return booking
 
 
+def find_till_customer(email):
+    """The customer account using exactly this address, in any case, so
+    staff can attach it to a till sale, or None. As on the customer
+    page, one account or none, never a list of near matches. Staff,
+    the system user and deactivated accounts never match (4.14, 4.32).
+    """
+    if not email.strip():
+        return None
+    account = User.objects.filter(email__iexact=email.strip(),
+                                  is_active=True).first()
+    return account if account and is_customer_account(account) else None
+
+
+def attach_customer(booking, account):
+    """Attach a customer's account to a pending till sale, or take it
+    off with None, and price it for their membership as online (4.14).
+    """
+    booking.user = account
+    booking.save(update_fields=['user'])
+    return apply_membership(booking)
+
+
 def ticket_prices(booking):
     """Each ticket type's price at this screening after the booking's
     ticket discount, taken off each ticket on its own (4.10)."""
@@ -843,7 +868,8 @@ def drop_unusable_voucher(booking):
 
 def drop_unusable_promo(booking):
     """Take the booking's promo code off if it no longer applies, such
-    as when it has expired or the tickets have changed, and return why.
+    as when it has expired or the tickets have changed, and return the
+    refusal, which reads as the reason why and carries its code.
     Returns None when there's no code or it still applies."""
     if booking.promo_code_id is None:
         return None
@@ -853,7 +879,7 @@ def drop_unusable_promo(booking):
         booking.promo_code = None
         booking.promo_discount_pence = 0
         booking.save(update_fields=['promo_code', 'promo_discount_pence'])
-        return str(refused)
+        return refused
     return None
 
 
@@ -869,7 +895,12 @@ class VoucherChanged(Exception):
 
 class PromoChanged(Exception):
     """The booking's promo code no longer applies, so it was taken off
-    when Pay was pressed. Its message says why."""
+    when Pay was pressed. Its message says why, and its reason is the
+    refusal's code."""
+
+    def __init__(self, refusal):
+        super().__init__(str(refusal))
+        self.reason = refusal.reason
 
 
 class FoodChanged(Exception):
@@ -877,7 +908,7 @@ class FoodChanged(Exception):
     customer sees the new total before paying it. Holds the reasons."""
 
     def __init__(self, reasons):
-        super().__init__(' '.join(reasons))
+        super().__init__(' '.join(str(reason) for reason in reasons))
         self.reasons = reasons
 
 
@@ -886,20 +917,14 @@ class FoodChanged(Exception):
 CHECKOUT_SESSION_MINUTES = 31
 
 
-def start_payment(booking, success_url, cancel_url):
-    """The customer chose Pay (4.13 step 3). Ask the payment provider
-    for a Checkout Session for the total, store its id on the booking,
-    and extend the holds once to the session's expiry, so the seats
-    can't go to anyone else while the customer pays (4.8 step 5). The
-    idempotency key comes from the booking and its basket, so pressing
-    Pay twice gets the same session. Raises HoldsExpired, or
-    FoodChanged when food has sold out or orders have closed since it
-    was added, or VoucherChanged when the voucher has expired or been
-    used up since it was entered, or PromoChanged when the promo code
-    no longer applies. Only what the voucher doesn't cover
-    is charged (4.10 step 4). When it covers everything, the booking is
-    confirmed straight away without Stripe and None is returned (4.13
-    step 2)."""
+def price_for_payment(booking):
+    """Fix what a pending booking will be charged, the same way for
+    Stripe and for the till: the holds must still be live, food that
+    has sold out and a voucher or promo code that stopped applying are
+    refused, each seat's price is fixed on its hold and the voucher's
+    share reserved (4.10, 4.13 step 3, 4.14). Returns the live holds
+    and what's left to charge in pence. Raises HoldsExpired,
+    FoodChanged, VoucherChanged or PromoChanged."""
     holds = list(booking.holds.live().select_related('ticket_type'))
     if len(holds) != booking.seat_count:
         raise HoldsExpired()
@@ -938,6 +963,41 @@ def start_payment(booking, success_url, cancel_url):
         booking.voucher_applied_pence = voucher_takes(booking, total)
         booking.save(update_fields=['voucher_applied_pence'])
     total -= booking.voucher_applied_pence
+    return holds, total
+
+
+def take_payment_in_person(booking):
+    """Staff have taken the card on the venue's terminal: the booking
+    is priced as online and confirmed by the same confirm_booking, with
+    no Stripe call (4.14). Raises HoldsExpired if any seat has gone, or
+    whatever price_for_payment raises, and then nothing is sold."""
+    _, total = price_for_payment(booking)
+    try:
+        with transaction.atomic():
+            booking.payment_method = Booking.PaymentMethod.CARD_IN_PERSON
+            booking.amount_charged_pence = total
+            booking.save(update_fields=['payment_method',
+                                        'amount_charged_pence'])
+            return confirm_booking(booking)
+    except SeatsLost:
+        raise HoldsExpired() from None
+
+
+def start_payment(booking, success_url, cancel_url):
+    """The customer chose Pay (4.13 step 3). Ask the payment provider
+    for a Checkout Session for the total, store its id on the booking,
+    and extend the holds once to the session's expiry, so the seats
+    can't go to anyone else while the customer pays (4.8 step 5). The
+    idempotency key comes from the booking and its basket, so pressing
+    Pay twice gets the same session. Raises HoldsExpired, or
+    FoodChanged when food has sold out or orders have closed since it
+    was added, or VoucherChanged when the voucher has expired or been
+    used up since it was entered, or PromoChanged when the promo code
+    no longer applies. Only what the voucher doesn't cover
+    is charged (4.10 step 4). When it covers everything, the booking is
+    confirmed straight away without Stripe and None is returned (4.13
+    step 2)."""
+    holds, total = price_for_payment(booking)
     fingerprint = basket_fingerprint(booking, holds)
     provider = get_provider()
     previous = booking.stripe_checkout_session_id
@@ -1030,6 +1090,17 @@ def seat_plan(screening, own_booking=None):
                       for seat in in_area],
         })
     return areas
+
+
+def seats_left(screening):
+    """How many seats nobody holds or has bought: one query, for a
+    list of screenings at the till (4.14)."""
+    return (
+        screening.seats()
+        .exclude(pk__in=screening.holds.live().values('seat'))
+        .exclude(pk__in=screening.seat_bookings.live().values('seat'))
+        .count()
+    )
 
 
 def seat_status(seat, closed_areas, held_seats):

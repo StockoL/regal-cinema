@@ -26,6 +26,14 @@ class BasketRuleTests(TestCase):
     def test_an_ordinary_basket_passes(self):
         check_basket(self.pg, self.tickets('Adult', 'Child'), 1)
 
+    def test_a_refusal_carries_a_reason_code_and_the_limit(self):
+        """So the till can word it for staff (4.14)."""
+        with self.assertRaises(BasketError) as caught:
+            check_basket(self.pg, self.tickets(*['Adult'] * 5),
+                         max_tickets=4)
+        self.assertEqual(caught.exception.reason, 'too_many')
+        self.assertEqual(caught.exception.limit, 4)
+
     def test_a_basket_can_be_up_to_the_venues_limit(self):
         """4.23, 4.29: max_tickets_per_booking."""
         check_basket(self.pg, self.tickets(*['Adult'] * 4), max_tickets=4)

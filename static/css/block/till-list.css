@@ -1,0 +1,72 @@
+/* The till's screenings on a phone (4.14). Choosing a screening starts a
+   sale, so each one is a single link showing the time, the film, the
+   seats left and the state of online sales together, rather than a
+   table that hides some of them off to the side. A wider screen keeps
+   the table. Only one of the two is displayed at a time, so the other
+   adds no focus stops and isn't read out. */
+.till-list {
+  display: none;
+}
+
+@media (max-width: 39.99rem) {
+  .till-list {
+    display: block;
+  }
+
+  .till-table {
+    display: none;
+  }
+}
+
+.till-list__day {
+  margin-block: var(--space-m) var(--space-2xs);
+}
+
+.till-list__items {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.till-screening {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--space-xs);
+  row-gap: var(--space-3xs);
+  align-items: center;
+  min-block-size: var(--target-min);
+  padding: var(--space-xs) var(--space-2xs);
+  border-block-end: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.till-screening > :not(.till-screening__chevron) {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.till-screening__time {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+/* A long single word breaks rather than pushing the page sideways. */
+.till-screening__film {
+  color: var(--color-link);
+  font-size: var(--step-1);
+  font-weight: var(--weight-medium);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.till-screening__chevron {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  color: var(--color-link);
+  font-size: var(--step-1);
+}
+
+@media (hover: hover) {
+  .till-screening:hover {
+    background: var(--color-surface-sunken);
+  }
+}

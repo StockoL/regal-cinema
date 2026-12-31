@@ -179,16 +179,19 @@ class DropUnavailableFoodTests(TestCase):
     def test_a_sold_out_item_is_taken_off_and_named(self):
         self.cola.is_available = False
         self.cola.save()
-        self.assertEqual(drop_unavailable_food(self.booking), [
-            "Sorry, Cola has sold out, so we've taken it off your order."
-        ])
+        [reason] = drop_unavailable_food(self.booking)
+        self.assertEqual(str(reason), "Sorry, Cola has sold out, so we've "
+                                      'taken it off your order.')
+        self.assertEqual(reason.reason, 'sold_out')
+        self.assertEqual(reason.product, self.cola)
         self.assertEqual(self.left(), ['Crisps'])
 
     def test_once_orders_close_all_the_food_comes_off(self):
         self.screening.date_time = timezone.now() + timedelta(minutes=60)
         self.screening.save()
         [reason] = drop_unavailable_food(self.booking)
-        self.assertIn("so we've taken the food off your order", reason)
+        self.assertIn("so we've taken the food off your order", str(reason))
+        self.assertEqual(reason.reason, 'closed_since')
         self.assertEqual(self.left(), [])
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.food_fulfilment, '')

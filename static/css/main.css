@@ -30,5 +30,6 @@
 @import url("block/staff-brand.css") layer(blocks);
 @import url("block/staff-menu.css") layer(blocks);
 @import url("block/tier-card.css") layer(blocks);
+@import url("block/till-list.css") layer(blocks);
 @import url("utilities/nowrap.css") layer(utilities);
 @import url("utilities/print.css") layer(utilities);
