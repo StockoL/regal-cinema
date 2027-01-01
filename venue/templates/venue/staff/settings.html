@@ -1,0 +1,30 @@
+{% extends 'staff_base.html' %}
+
+{% block title %}Venue settings{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1>Venue settings</h1>
+  <p>Changes apply from now on. Bookings already made keep what they were sold with, and a new trailer or cleaning time applies to screenings saved after it. Every change is logged with your name, the old and new values, and your reason.</p>
+  <form class="flow" method="post" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+      <div class="alert flow" data-status="danger" role="alert">
+        {% include '_alert_status.html' with status='danger' %}
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
+    <div class="grid" style="--grid-min-item-size: 24rem;">
+      {% for heading, fields in form.groups %}
+        <fieldset class="fieldset flow">
+          <legend class="legend">{{ heading }}</legend>
+          {% for field in fields %}{{ field.as_field_group }}{% endfor %}
+        </fieldset>
+      {% endfor %}
+    </div>
+    <p>Online sales are {% if venue.online_sales_paused %}paused{% else %}on{% endif %}. <a href="{% url 'venue_staff:online_sales' %}">Pause or resume them on their own page</a>, which asks why.</p>
+    {{ form.reason.as_field_group }}
+    <button class="button" type="submit" data-variant="primary">Save settings</button>
+  </form>
+</div>
+{% endblock %}
