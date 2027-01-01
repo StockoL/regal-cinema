@@ -327,6 +327,16 @@ class Refund(models.Model):
         'membership.MembershipPurchase', on_delete=models.PROTECT,
         related_name='refunds', null=True, blank=True,
     )
+    # Set when only part of a booking is refunded: the ticket or the
+    # food line it's for (4.32).
+    seat_booking = models.ForeignKey(
+        'SeatBooking', on_delete=models.PROTECT, related_name='refunds',
+        null=True, blank=True,
+    )
+    order_item = models.ForeignKey(
+        'concessions.OrderItem', on_delete=models.PROTECT,
+        related_name='refunds', null=True, blank=True,
+    )
     amount_pence = models.PositiveIntegerField()
     reason = models.CharField(max_length=200)
     # The payment this refunds: usually the booking's own, but a second
@@ -360,6 +370,18 @@ class Refund(models.Model):
                                membership_purchase__isnull=False)
                 ),
                 name='refund_for_one_thing',
+            ),
+            # A line is refunded once. A failed refund doesn't count, so
+            # it can be made again (4.2).
+            models.UniqueConstraint(
+                fields=['seat_booking'],
+                condition=~models.Q(status='failed'),
+                name='one_refund_per_ticket',
+            ),
+            models.UniqueConstraint(
+                fields=['order_item'],
+                condition=~models.Q(status='failed'),
+                name='one_refund_per_food_line',
             ),
         ]
 
