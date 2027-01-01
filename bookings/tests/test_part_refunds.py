@@ -8,6 +8,7 @@ from django.utils import timezone
 from bookings.models import Booking, Refund, SeatBooking
 from bookings.part_refunds import PartRefundNotAllowed, refund_part
 from bookings.tests.test_holds import make_screening
+from concessions.models import OrderItem, Product
 from payments.fake import FakeProvider
 from screenings.models import TicketType
 from staff.models import AuditLogEntry
@@ -40,9 +41,22 @@ class PartRefundCase(TestCase):
             for seat in seats
         ]
 
-    def refund(self, tickets=(), reason='Seat was broken', **kwargs):
+    def add_food(self, quantity=2, unit_price=300):
+        """A food line on the booking, with the card charge raised to
+        cover it."""
+        self.booking.amount_charged_pence += quantity * unit_price
+        self.booking.save()
+        return OrderItem.objects.create(
+            booking=self.booking, quantity=quantity,
+            unit_price_pence=unit_price, vat_rate_percent=20,
+            product=Product.objects.create(
+                name=f'Cola {quantity}', price_pence=unit_price,
+                category=Product.Category.DRINK),
+        )
+
+    def refund(self, tickets=(), reason='Seat was broken', food=()):
         return refund_part(self.booking, self.staff, reason,
-                           tickets=tickets, **kwargs)
+                           tickets=tickets, food=food)
 
 
 class RefundTicketTests(PartRefundCase):
@@ -131,3 +145,45 @@ class RefundTicketTests(PartRefundCase):
         with self.assertRaises(PartRefundNotAllowed):
             self.refund([self.tickets[0]])
         self.assertFalse(Refund.objects.exists())
+
+
+class RefundFoodTests(PartRefundCase):
+
+    def test_a_food_line_is_refunded_whole(self):
+        cola = self.add_food(quantity=2, unit_price=300)
+        self.refund(food=[cola])
+        refund = Refund.objects.get()
+        self.assertEqual(refund.order_item, cola)
+        self.assertIsNone(refund.seat_booking)
+        self.assertEqual(refund.amount_pence, 600)
+
+    def test_tickets_and_food_together(self):
+        cola = self.add_food()
+        self.refund([self.tickets[0]], food=[cola])
+        self.assertEqual(Refund.objects.count(), 2)
+        entry = AuditLogEntry.objects.get(
+            action_type=AuditLogEntry.Action.REFUND)
+        self.assertIn(self.tickets[0].seat.label, entry.reason)
+        self.assertIn(str(cola), entry.reason)
+        self.assertIn('£15.50', entry.reason)
+
+    def test_the_seats_stay_sold_when_only_food_goes(self):
+        cola = self.add_food()
+        self.refund(food=[cola])
+        self.assertFalse(SeatBooking.objects.filter(
+            released_at__isnull=False).exists())
+
+    def test_a_food_line_cant_be_refunded_twice(self):
+        cola = self.add_food()
+        self.refund(food=[cola])
+        with self.assertRaises(PartRefundNotAllowed):
+            self.refund(food=[cola])
+        self.assertEqual(Refund.objects.count(), 1)
+
+    def test_food_from_another_booking_is_refused(self):
+        cola = self.add_food()
+        other = Booking.objects.create(
+            screening=self.screening, status=Booking.Status.PAID,
+            amount_charged_pence=950, stripe_payment_intent_id='pi_other')
+        with self.assertRaises(PartRefundNotAllowed):
+            refund_part(other, self.staff, 'Wrong', food=[cola])

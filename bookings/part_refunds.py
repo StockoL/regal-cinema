@@ -40,15 +40,17 @@ def refund_line(booking, staff, amount, reason, **line):
     )
 
 
-def refund_part(booking, staff, reason, tickets=()):
-    """A Manager refunds single tickets of a paid booking, each at the
-    price it sold for, back to the card (4.32). Before the screening a
-    refunded ticket's seat goes back on sale; after it, the refund is
-    goodwill and the seat stays sold. The view checks refund_booking."""
+def refund_part(booking, staff, reason, tickets=(), food=()):
+    """A Manager refunds single tickets or food lines of a paid booking,
+    each at the price it sold for, back to the card (4.32). Before the
+    screening a refunded ticket's seat goes back on sale; after it, the
+    refund is goodwill and the seat stays sold. A food line goes whole,
+    and its refund takes it off the service list. The view checks
+    refund_booking."""
     reason = reason.strip()
     if not reason:
         raise ValueError('A part refund needs a reason.')
-    if not tickets:
+    if not tickets and not food:
         raise PartRefundNotAllowed('Choose something to refund.')
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
@@ -62,7 +64,12 @@ def refund_part(booking, staff, reason, tickets=()):
                     released_at__isnull=True, refunds__isnull=True)
             .select_related('seat')
         )
-        if len(chosen) != len(tickets):
+        items = list(
+            booking.order_items.select_for_update(of=('self',))
+            .filter(pk__in=[i.pk for i in food], refunds__isnull=True)
+            .select_related('product')
+        )
+        if len(chosen) != len(tickets) or len(items) != len(food):
             raise PartRefundNotAllowed('Something chosen has been '
                                        'refunded already.')
         now = timezone.now()
@@ -74,8 +81,14 @@ def refund_part(booking, staff, reason, tickets=()):
             if booking.screening.date_time > now:
                 ticket.released_at = now
                 ticket.save(update_fields=['released_at'])
-        seats = ', '.join(ticket.seat.label for ticket in chosen)
-        total = sum(ticket.price_pence for ticket in chosen)
+        for item in items:
+            card = min(item.charged_pence, left)
+            left -= card
+            refund_line(booking, staff, card, reason, order_item=item)
+        lines = ', '.join([ticket.seat.label for ticket in chosen]
+                          + [str(item) for item in items])
+        total = (sum(ticket.price_pence for ticket in chosen)
+                 + sum(item.charged_pence for item in items))
         log_action(staff, AuditLogEntry.Action.REFUND,
-                   f'Refunded {seats} ({pounds(total)}): {reason}',
+                   f'Refunded {lines} ({pounds(total)}): {reason}',
                    booking=booking, user=booking.user)
