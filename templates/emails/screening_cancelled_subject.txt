@@ -1,0 +1,1 @@
+Your screening of {{ booking.screening.film.title }} is cancelled

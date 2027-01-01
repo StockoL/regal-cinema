@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from concessions.services import cancel_started_food
@@ -15,7 +16,8 @@ from screenings.models import Screening
 from staff.audit import log_action
 from staff.models import AuditLogEntry
 
-from .models import Booking, Cancellation, SeatHold
+from .emails import queue_email
+from .models import Booking, Cancellation, OutboundEmail, SeatHold
 from .services import (
     CardRefundNotPossible,
     booking_value,
@@ -53,12 +55,13 @@ class CancelSummary:
     failed: list = field(default_factory=list)
 
 
-def cancel_screening(screening, staff, reason):
+def cancel_screening(screening, staff, reason, site=''):
     """Cancel a screening and every booking still sold for it. The
     screening is hidden and stops holding its screen, held seats are let
     go, and each booking is cancelled in its own transaction, so one
     failure doesn't stop the rest. Running it again only picks up what's
-    left. The view checks cancel_screening (4.11)."""
+    left. site is the address the emails' links start with. The view
+    checks cancel_screening (4.11)."""
     reason = reason.strip()
     if not reason:
         raise ValueError('Cancelling a screening needs a reason.')
@@ -80,7 +83,7 @@ def cancel_screening(screening, staff, reason):
     summary = CancelSummary()
     for booking in screening.bookings.filter(status__in=STILL_SOLD):
         try:
-            if cancel_one_booking(booking, staff, reason):
+            if cancel_one_booking(booking, staff, reason, site):
                 summary.cancelled.append(booking)
         except Exception:
             logger.exception('Cancelling booking %s failed', booking.pk)
@@ -88,11 +91,12 @@ def cancel_screening(screening, staff, reason):
     return summary
 
 
-def cancel_one_booking(booking, staff, reason):
+def cancel_one_booking(booking, staff, reason, site=''):
     """Cancel one booking of a cancelled screening: seats released, a
     Cancellation waiting for the customer's choice of refund or voucher,
-    and a log entry. A request the customer was waiting on is closed.
-    Returns False if another run got there first."""
+    a log entry and an email to the customer. A request the customer
+    was waiting on is closed. Returns False if another run got there
+    first."""
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
         if booking.status not in STILL_SOLD:
@@ -106,13 +110,14 @@ def cancel_one_booking(booking, staff, reason):
         release_seats(booking)
         booking.status = Booking.Status.CANCELLED
         booking.save(update_fields=['status'])
-        Cancellation.objects.create(
+        cancellation = Cancellation.objects.create(
             booking=booking, kind=Cancellation.Kind.SCREENING_CANCELLED,
             reason=reason, status=Cancellation.Status.APPROVED,
             decided_by=staff, decided_at=timezone.now(),
         )
         log_action(staff, AuditLogEntry.Action.SCREENING_CANCELLED,
                    f'Screening cancelled: {reason}', booking=booking)
+        queue_screening_cancelled(cancellation, site)
     return True
 
 
@@ -182,3 +187,23 @@ def waiting_choice(booking):
 def choice_deadline(cancellation):
     """When the refund is made if the customer hasn't chosen."""
     return cancellation.decided_at + timedelta(days=CHOICE_DAYS)
+
+
+def queue_screening_cancelled(cancellation, site):
+    """Tell the customer their screening is cancelled, what they paid,
+    and how to choose a refund or a voucher (4.11). A walk-up sale has
+    nobody to tell."""
+    booking = cancellation.booking
+    if booking.user is None:
+        return None
+    link = site.rstrip('/') + reverse('bookings:screening_cancelled_choice',
+                                      args=[booking.reference])
+    return queue_email(
+        OutboundEmail.Kind.SCREENING_CANCELLED, booking.user.email,
+        'screening_cancelled', {
+            'booking': booking, 'value_pence': booking_value(booking),
+            'refund_here': card_refund_possible(booking), 'link': link,
+            'deadline': choice_deadline(cancellation),
+        },
+        booking=booking,
+    )

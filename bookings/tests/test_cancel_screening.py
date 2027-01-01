@@ -3,6 +3,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -11,6 +12,7 @@ from bookings import screening_cancellation
 from bookings.models import (
     Booking,
     Cancellation,
+    OutboundEmail,
     Refund,
     SeatBooking,
     SeatHold,
@@ -46,11 +48,11 @@ class ScreeningWithBookings(TestCase):
 
     def paid(self, seat, email, **fields):
         customer = get_user_model().objects.create_user(email, 'a-long-pw-1')
-        fields = {'status': Booking.Status.PAID, **fields}
+        fields = {'status': Booking.Status.PAID,
+                  'amount_charged_pence': 950,
+                  'stripe_payment_intent_id': f'pi_{seat.pk}', **fields}
         booking = Booking.objects.create(
-            screening=self.screening, user=customer,
-            amount_charged_pence=950,
-            stripe_payment_intent_id=f'pi_{seat.pk}', **fields,
+            screening=self.screening, user=customer, **fields,
         )
         SeatBooking.objects.create(
             booking=booking, screening=self.screening, seat=seat,
@@ -189,6 +191,55 @@ class CancelScreeningTests(ScreeningWithBookings):
         self.screening.save()
         with self.assertRaises(ScreeningAlreadyStarted):
             self.cancel()
+
+
+class CancellationEmailTests(ScreeningWithBookings):
+    """Everyone with a booking is told the screening is cancelled, with
+    a link to choose (architecture 4.11)."""
+
+    def cancel(self, reason='Projector fault'):
+        with self.captureOnCommitCallbacks(execute=True):
+            return cancel_screening(self.screening, self.staff, reason,
+                                    site='https://regal.example.com/')
+
+    def test_the_customer_is_emailed_a_link_to_choose(self):
+        booking = self.paid(self.seats[0], 'a@example.com')
+        self.cancel()
+        email = OutboundEmail.objects.get()
+        self.assertEqual(
+            (email.kind, email.recipient, email.booking),
+            (OutboundEmail.Kind.SCREENING_CANCELLED, 'a@example.com',
+             booking),
+        )
+        link = ('https://regal.example.com' + reverse(
+            'bookings:screening_cancelled_choice', args=[booking.reference]))
+        self.assertIn(link, email.text_body)
+        self.assertIn(f'href="{link}"', email.html_body)
+        self.assertIn('£9.50', email.text_body)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('cancelled', mail.outbox[0].subject)
+
+    def test_a_card_paid_at_the_venue_is_pointed_to_the_box_office(self):
+        self.paid(self.seats[0], 'a@example.com',
+                  payment_method=Booking.PaymentMethod.CARD_IN_PERSON,
+                  stripe_payment_intent_id='')
+        self.cancel()
+        self.assertIn('box office', OutboundEmail.objects.get().text_body)
+
+    def test_a_booking_with_nothing_paid_has_nothing_to_choose(self):
+        booking = self.paid(self.seats[0], 'a@example.com',
+                            amount_charged_pence=0)
+        self.cancel()
+        body = OutboundEmail.objects.get().text_body
+        self.assertNotIn(reverse('bookings:screening_cancelled_choice',
+                                 args=[booking.reference]), body)
+        self.assertIn('nothing to refund', body)
+
+    def test_a_walk_up_sale_has_nobody_to_email(self):
+        booking = self.paid(self.seats[0], 'a@example.com')
+        Booking.objects.filter(pk=booking.pk).update(user=None)
+        self.cancel()
+        self.assertFalse(OutboundEmail.objects.exists())
 
 
 class CustomerChoiceTests(ScreeningWithBookings):
