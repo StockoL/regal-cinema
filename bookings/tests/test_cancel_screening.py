@@ -323,6 +323,25 @@ class CustomerChoiceTests(ScreeningWithBookings):
         self.cancellation.refresh_from_db()
         self.assertEqual(self.cancellation.outcome, '')
 
+    def test_a_refund_is_confirmed_by_email(self):
+        self.refund()
+        email = OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.REFUND_ISSUED)
+        self.assertIn("We've cancelled this screening", email.text_body)
+        self.assertIn('£9.50 to the card you paid with', email.text_body)
+        self.assertNotIn('Staff note', email.text_body)
+        self.assertNotIn('Staff note', email.html_body)
+
+    def test_a_voucher_is_sent_by_email(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            choose_voucher(self.cancellation)
+        email = OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.CANCELLATION)
+        voucher = Voucher.objects.get()
+        self.assertIn(voucher.code, email.text_body)
+        self.assertIn("We've cancelled this screening", email.html_body)
+        self.assertNotIn('Staff note', email.text_body)
+
     def test_a_customers_own_request_cant_be_chosen_this_way(self):
         other = Cancellation.objects.create(
             booking=self.booking, kind=Cancellation.Kind.CUSTOMER_REQUEST,

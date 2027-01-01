@@ -16,7 +16,11 @@ from screenings.models import Screening
 from staff.audit import log_action
 from staff.models import AuditLogEntry
 
-from .emails import queue_email
+from .emails import (
+    queue_cancellation_approved,
+    queue_cancellation_refunded,
+    queue_email,
+)
 from .models import Booking, Cancellation, OutboundEmail, SeatHold
 from .services import (
     CardRefundNotPossible,
@@ -153,7 +157,8 @@ def choose_refund(cancellation):
         if booking.amount_charged_pence:
             queue_refund(booking, booking.stripe_payment_intent_id,
                          booking.amount_charged_pence, 'Screening cancelled')
-        give_voucher_share_back(booking)
+        voucher = give_voucher_share_back(booking)
+        queue_cancellation_refunded(cancellation, voucher)
     return cancellation
 
 
@@ -164,12 +169,13 @@ def choose_voucher(cancellation):
         cancellation = open_choice(cancellation)
         booking = cancellation.booking
         value = booking_value(booking)
-        Voucher.objects.create(
+        voucher = Voucher.objects.create(
             initial_value_pence=value, remaining_value_pence=value,
             source=Voucher.Source.SCREENING_CANCELLED, source_booking=booking,
         )
         cancellation.outcome = Cancellation.Outcome.VOUCHER
         cancellation.save(update_fields=['outcome'])
+        queue_cancellation_approved(cancellation, voucher)
     return cancellation
 
 

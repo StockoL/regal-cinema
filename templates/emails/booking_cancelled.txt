@@ -1,4 +1,4 @@
-{% autoescape off %}{% load screenings_extras %}Your cancellation has been approved and your seats have gone back on sale.
+{% autoescape off %}{% load screenings_extras %}{% if cancellation.kind == 'screening_cancelled' %}We've cancelled this screening, and here's your voucher for everything you paid.{% else %}Your cancellation has been approved and your seats have gone back on sale.{% endif %}
 
 {{ booking.screening.film.title }}, {{ booking.screening.date_time|date:"l j F" }} at {{ booking.screening.date_time|time:"H:i" }}
 Booking reference: {{ booking.reference }}
@@ -8,8 +8,8 @@ Your voucher for {{ voucher.initial_value_pence|pounds }}:
 
 Enter the code when you next book, for any film. It's valid until {{ voucher.expires_at|date:"j F Y" }}, and anything you don't spend stays on it for next time.{% if cancellation.fee_pence %} A cancellation fee of {{ cancellation.fee_pence|pounds }} was taken off.{% endif %}
 
-Staff note: {{ cancellation.decision_note }}
-
+{% if cancellation.decision_note %}Staff note: {{ cancellation.decision_note }}
+{% endif %}
 Questions? Call the box office on 01632 960 123.
 
 Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.
