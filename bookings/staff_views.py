@@ -443,7 +443,11 @@ def cancelled_outcome(cancellation):
     if not booking_value(booking):
         return {'state': 'nothing'}
     if cancellation.outcome == Cancellation.Outcome.REFUND:
-        refunds = sorted(booking.refunds.all(), key=lambda r: r.created_at)
+        # The cancellation's own refund, not an earlier part refund of
+        # one ticket or food line (4.32).
+        refunds = sorted((r for r in booking.refunds.all()
+                          if not (r.seat_booking_id or r.order_item_id)),
+                         key=lambda r: r.created_at)
         return {'state': 'refund', 'refund': refunds[-1] if refunds else None}
     if cancellation.outcome == Cancellation.Outcome.VOUCHER:
         vouchers = booking.vouchers_issued.all()

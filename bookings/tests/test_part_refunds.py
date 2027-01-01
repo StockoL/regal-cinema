@@ -460,6 +460,16 @@ class ScreeningCancelledAmountsAfterPartTests(PartRefundCase):
         self.assertIn('Your refund of £9.50',
                       text_of(response.content.decode()))
 
+    def test_the_staff_summary_shows_the_rest_went_on_the_voucher(self):
+        """The part refund's card row isn't the cancellation's refund."""
+        self.client.post(self.url, {'choice': 'refund'})
+        self.client.force_login(self.staff)
+        text = text_of(self.client.get(reverse(
+            'bookings_staff:screening_cancelled', args=[self.screening.pk],
+        )).content.decode())
+        self.assertIn('Put back on their voucher.', text)
+        self.assertNotIn('back to the card', text)
+
 
 class FreeTicketFoodRefundedTests(PartRefundCase):
     """A member's free ticket and £6 of food, the food refunded: nothing
