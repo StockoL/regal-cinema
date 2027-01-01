@@ -1,0 +1,46 @@
+{% extends 'staff_base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Cancelled: {{ screening.film.title }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1 id="cancelled-screening">Cancelled screening</h1>
+  <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, {{ screening.screen.name }}. Cancelled on {{ screening.cancelled_at|date:"j F" }} at {{ screening.cancelled_at|time:"H:i" }}.</p>
+  {% if failed_count %}
+    <div class="alert flow" data-status="warning">
+      {% include '_alert_status.html' with status='warning' %}
+      <p>{{ failed_count }} booking{{ failed_count|pluralize }} couldn't be cancelled and {{ failed_count|pluralize:"is,are" }} still sold. <a href="{% url 'bookings_staff:cancel_screening' screening.pk %}">Try again</a></p>
+    </div>
+  {% endif %}
+  {% if rows %}
+    <div class="table-wrapper" role="region" aria-labelledby="cancelled-screening" tabindex="0">
+    <table class="table">
+      <thead>
+        <tr><th scope="col">Reference</th><th scope="col">Customer</th><th scope="col">Paid</th><th scope="col">What happens</th></tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <td><span class="nowrap">{{ row.booking.reference }}</span></td>
+            <td>{% if row.booking.user %}{{ row.booking.user.email }}{% else %}At the venue{% endif %}</td>
+            <td>{{ row.value|pounds }}</td>
+            <td>
+              {% if row.state == 'nothing' %}Nothing was paid.
+              {% elif row.state == 'refund' %}{% if row.refund %}{{ row.refund.amount_pence|pounds }} back to the card ({{ row.refund.get_status_display }}){% if row.booking.voucher_applied_pence %}, and {{ row.booking.voucher_applied_pence|pounds }} back on their voucher{% endif %}.{% else %}Put back on their voucher.{% endif %}
+              {% elif row.state == 'voucher' %}Voucher {{ row.voucher.code }} for {{ row.voucher.initial_value_pence|pounds }}.
+              {% elif row.state == 'box_office' %}Refund {{ row.value|pounds }} at the card terminal, unless they choose a voucher.
+              {% else %}Waiting for the customer to choose. Refunded to the card on {{ row.deadline|date:"j F" }} if they don't.
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  {% else %}
+    <p>Nobody had booked.</p>
+  {% endif %}
+  <p><a href="{% url 'bookings_staff:guest_list' screening.pk %}">Back to the guest list</a></p>
+</div>
+{% endblock %}

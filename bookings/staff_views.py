@@ -39,12 +39,14 @@ from .screening_cancellation import (
     STILL_SOLD,
     ScreeningAlreadyStarted,
     cancel_screening,
+    choice_deadline,
 )
 from .services import (
     CancellationNotAllowed,
     CardRefundNotPossible,
     CheckInRefused,
     approve_cancellation,
+    booking_value,
     card_refund_possible,
     check_in,
     decline_cancellation,
@@ -399,7 +401,14 @@ def cancel_screening_page(request, pk):
     screening = get_object_or_404(
         Screening.objects.select_related('film', 'screen'), pk=pk
     )
-    started = screening.date_time <= timezone.now()
+    sold = screening.bookings.filter(status__in=STILL_SOLD)
+    if screening.is_cancelled and not sold.exists():
+        return redirect('bookings_staff:screening_cancelled',
+                        pk=screening.pk)
+    # Once cancelled, running it again only picks up bookings that
+    # failed the first time, so the start time no longer matters.
+    started = (not screening.is_cancelled
+               and screening.date_time <= timezone.now())
     form = CancelScreeningForm(request.POST or None)
     if request.method == 'POST' and not started and form.is_valid():
         try:
@@ -410,8 +419,8 @@ def cancel_screening_page(request, pk):
             started = True
         else:
             messages.success(request, 'The screening is cancelled.')
-            return redirect('bookings_staff:guest_list', pk=screening.pk)
-    sold = screening.bookings.filter(status__in=STILL_SOLD)
+            return redirect('bookings_staff:screening_cancelled',
+                            pk=screening.pk)
     return render(request, 'bookings/staff/cancel_screening.html', {
         'screening': screening,
         'form': form,
@@ -419,6 +428,52 @@ def cancel_screening_page(request, pk):
         'booking_count': sold.count(),
         'box_office_count': sold.filter(
             payment_method=Booking.PaymentMethod.CARD_IN_PERSON).count(),
+    })
+
+
+def cancelled_outcome(cancellation):
+    """What has happened to one booking of a cancelled screening, as a
+    short code for the summary page, with the refund, voucher or date it
+    needs (4.11)."""
+    booking = cancellation.booking
+    if not booking_value(booking):
+        return {'state': 'nothing'}
+    if cancellation.outcome == Cancellation.Outcome.REFUND:
+        refunds = sorted(booking.refunds.all(), key=lambda r: r.created_at)
+        return {'state': 'refund', 'refund': refunds[-1] if refunds else None}
+    if cancellation.outcome == Cancellation.Outcome.VOUCHER:
+        vouchers = booking.vouchers_issued.all()
+        return {'state': 'voucher', 'voucher': vouchers[0]}
+    if not card_refund_possible(booking):
+        return {'state': 'box_office'}
+    return {'state': 'waiting', 'deadline': choice_deadline(cancellation)}
+
+
+@staff_permission_required('screenings.cancel_screening')
+def screening_cancelled(request, pk):
+    """Each booking of a cancelled screening with the customer's
+    choice, the refunds staff still make at the terminal, and any
+    booking that couldn't be cancelled, to try again (4.11)."""
+    screening = get_object_or_404(
+        Screening.objects.select_related('film', 'screen'), pk=pk,
+        cancelled_at__isnull=False,
+    )
+    cancellations = (
+        Cancellation.objects
+        .filter(booking__screening=screening,
+                kind=Cancellation.Kind.SCREENING_CANCELLED)
+        .select_related('booking__user')
+        .prefetch_related('booking__refunds', 'booking__vouchers_issued',
+                          'booking__seats')
+        .order_by('booking__reference')
+    )
+    rows = [{'booking': c.booking, 'value': booking_value(c.booking),
+             **cancelled_outcome(c)} for c in cancellations]
+    return render(request, 'bookings/staff/screening_cancelled.html', {
+        'screening': screening,
+        'rows': rows,
+        'failed_count': screening.bookings.filter(
+            status__in=STILL_SOLD).count(),
     })
 
 

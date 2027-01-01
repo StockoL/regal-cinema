@@ -7,7 +7,7 @@
   <h1 id="guest-list">Guest list</h1>
   <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, {{ screening.screen.name }}</p>
   <p class="no-print"><a href="{% url 'bookings_staff:guest_list_download' screening.pk %}">Download as a spreadsheet (CSV)</a></p>
-  {% if can_cancel and perms.screenings.cancel_screening %}<p class="no-print"><a href="{% url 'bookings_staff:cancel_screening' screening.pk %}">Cancel this screening</a></p>{% endif %}
+  {% if can_cancel and perms.screenings.cancel_screening %}<p class="no-print"><a href="{% url 'bookings_staff:cancel_screening' screening.pk %}">Cancel this screening</a></p>{% elif screening.is_cancelled and perms.screenings.cancel_screening %}<p class="no-print">This screening is cancelled. <a href="{% url 'bookings_staff:screening_cancelled' screening.pk %}">See what happened to each booking</a></p>{% endif %}
   <p>{{ bookings|length }} booking{{ bookings|length|pluralize }}, {{ seat_count }} seat{{ seat_count|pluralize }}, {{ checked_in_count }} checked in</p>
   {% if bookings %}
     <div class="table-wrapper" role="region" aria-labelledby="guest-list" tabindex="0">
