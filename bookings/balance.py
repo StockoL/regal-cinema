@@ -2,24 +2,31 @@ from dataclasses import dataclass
 
 from django.db.models import Q
 
+from .models import Booking, Cancellation
+
 
 @dataclass(frozen=True)
 class RefundBalance:
     """What a booking was paid with and what has gone back, card and
     voucher apart, so no refund can ever return more than either paid
-    (4.13, 4.32). The paid figures are the originals, never changed."""
+    (4.13, 4.32). The paid figures are the originals, never changed. A
+    settled booking, refunded whole or given a voucher for what it was
+    worth, has nothing left."""
 
     card_paid: int
     voucher_paid: int
     card_refunded: int
     voucher_refunded: int
+    settled: bool = False
 
     @property
     def card_left(self):
-        return self.card_paid - self.card_refunded
+        return 0 if self.settled else self.card_paid - self.card_refunded
 
     @property
     def voucher_left(self):
+        if self.settled:
+            return 0
         return self.voucher_paid - self.voucher_refunded
 
     @property
@@ -50,9 +57,9 @@ def refund_balance(booking):
     card didn't cover went back on the voucher. A booking marked paid by
     hand is worth what its seats sold for.
 
-    Whole-booking refunds and vouchers settle the booking, and its
-    status stops them running twice, so they read this rather than
-    add to it."""
+    A whole-booking refund or voucher settles the booking: it's
+    refunded, or a cancellation of it reached an outcome. Those read
+    this before they pay, and afterwards nothing is left."""
     if booking.amount_charged_pence is None:
         card_paid = sum(booking.seats.values_list('price_pence', flat=True))
     else:
@@ -69,9 +76,14 @@ def refund_balance(booking):
         line_value(r, booking) - r.amount_pence for r in refunds
         if r.seat_booking_id or r.order_item_id
     )
+    settled = (booking.status == Booking.Status.REFUNDED
+               or booking.cancellations
+               .filter(status=Cancellation.Status.APPROVED)
+               .exclude(outcome='').exists())
     return RefundBalance(
         card_paid=card_paid,
         voucher_paid=booking.voucher_applied_pence,
         card_refunded=card_refunded,
         voucher_refunded=voucher_refunded,
+        settled=settled,
     )

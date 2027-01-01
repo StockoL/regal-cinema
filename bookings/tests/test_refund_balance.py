@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from accounts.models import get_system_user
 from bookings.balance import refund_balance
-from bookings.models import Booking, Refund, SeatBooking
+from bookings.models import Booking, Cancellation, Refund, SeatBooking
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
 from membership.models import Voucher
@@ -97,6 +97,30 @@ class RefundBalanceTests(TestCase):
         balance = refund_balance(self.booking)
         self.assertEqual(balance.split(2000), (1500, 500))
         self.assertEqual(balance.split(500), (500, 0))
+
+    def test_a_refunded_booking_has_nothing_left(self):
+        """Its voucher share went back whole, which no Refund row
+        records, so the status settles it."""
+        self.booking.status = Booking.Status.REFUNDED
+        self.booking.save()
+        balance = refund_balance(self.booking)
+        self.assertEqual((balance.card_left, balance.voucher_left), (0, 0))
+        self.assertEqual(balance.card_paid, 2500)
+
+    def test_a_cancellation_given_a_voucher_has_nothing_left(self):
+        self.booking.status = Booking.Status.CANCELLED
+        self.booking.save()
+        Cancellation.objects.create(
+            booking=self.booking, kind=Cancellation.Kind.CUSTOMER_REQUEST,
+            status=Cancellation.Status.APPROVED,
+            outcome=Cancellation.Outcome.VOUCHER)
+        self.assertEqual(refund_balance(self.booking).left, 0)
+
+    def test_a_cancelled_screening_waiting_for_a_choice_still_has_it(self):
+        Cancellation.objects.create(
+            booking=self.booking, kind=Cancellation.Kind.SCREENING_CANCELLED,
+            status=Cancellation.Status.APPROVED)
+        self.assertEqual(refund_balance(self.booking).left, 4000)
 
     def test_a_booking_marked_paid_by_hand_is_worth_its_seats(self):
         self.booking.amount_charged_pence = None
