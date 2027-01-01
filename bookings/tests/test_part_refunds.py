@@ -358,6 +358,16 @@ class WholeRefundAfterPartTests(PartRefundCase):
         self.assertIsNone(waiting_choice(self.booking))
         self.assertEqual(refund_unchosen(), 0)
 
+    def test_the_refund_email_says_only_the_voucher_gets_money(self):
+        choose_refund(self.screening_cancelled())
+        email = OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.REFUND_ISSUED)
+        for body in (email.text_body, email.html_body):
+            self.assertNotIn('to the card you paid with', body)
+            self.assertIn('£9.50 you paid by voucher has gone back', body)
+            self.assertIn('Part of this booking was refunded earlier',
+                          body)
+
 
 class WholeCardRefundAfterPartTests(PartRefundCase):
     """Paid £19 by card, £9.50 of it refunded already: a whole refund
@@ -378,6 +388,17 @@ class WholeCardRefundAfterPartTests(PartRefundCase):
         choose_refund(Cancellation.objects.get())
         whole = Refund.objects.get(seat_booking__isnull=True)
         self.assertEqual(whole.amount_pence, 950)
+
+    def test_the_refund_email_says_what_goes_to_the_card(self):
+        refund_cancellation(request_cancellation(self.booking),
+                            self.staff, 'Agreed')
+        email = OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.REFUND_ISSUED)
+        for body in (email.text_body, email.html_body):
+            self.assertIn('refunding £9.50 to the card', body)
+            self.assertNotIn('£19.00', body)
+            self.assertIn('Part of this booking was refunded earlier',
+                          body)
 
 
 class CancellationPreviewAfterPartTests(PartRefundCase):

@@ -90,10 +90,12 @@ def queue_cancellation_approved(cancellation, voucher):
     )
 
 
-def queue_cancellation_refunded(cancellation, voucher):
+def queue_cancellation_refunded(cancellation, voucher, paid_from):
     """Tell the customer their cancellation was refunded: what goes
     back to the card, and what went back on a voucher, with its code
-    (4.22)."""
+    (4.22). paid_from is the balance the refund paid out, so after a
+    part refund the email gives the rest, not what was first paid
+    (4.32)."""
     booking = cancellation.booking
     if booking.user is None:
         return None
@@ -101,7 +103,9 @@ def queue_cancellation_refunded(cancellation, voucher):
         OutboundEmail.Kind.REFUND_ISSUED, booking.user.email,
         'booking_refunded', {
             'booking': booking, 'cancellation': cancellation,
-            'voucher': voucher,
+            'voucher': voucher, 'card_pence': paid_from.card_left,
+            'voucher_pence': paid_from.voucher_left,
+            'part_refunded': paid_from.any_refunded,
         },
         booking=booking,
     )

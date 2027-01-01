@@ -571,7 +571,7 @@ def refund_cancellation(cancellation, staff, note, food_note=''):
             raise CardRefundNotPossible()
         cancel_started_food(booking, staff, food_note)
         # Before the booking is settled, while the balance is still open.
-        voucher = refund_whats_left(
+        paid_from, voucher = refund_whats_left(
             booking, 'Cancelled at the customer\'s request', staff)
         cancellation.outcome = Cancellation.Outcome.REFUND
         cancellation.save()
@@ -580,7 +580,7 @@ def refund_cancellation(cancellation, staff, note, food_note=''):
         booking.save(update_fields=['status'])
         log_action(staff, AuditLogEntry.Action.REFUND, note,
                    booking=booking, voucher=voucher)
-        queue_cancellation_refunded(cancellation, voucher)
+        queue_cancellation_refunded(cancellation, voucher, paid_from)
     return cancellation
 
 
@@ -588,12 +588,13 @@ def refund_whats_left(booking, reason, created_by=None):
     """Refund all that is left of a booking, as refund_balance works it
     out, so a part refund is never paid twice (4.13, 4.32): the card's
     share to the card and the voucher's share back on the voucher.
-    Returns that voucher, or None."""
+    Returns the balance it paid from and the voucher, or None, so the
+    customer can be told what went where."""
     balance = refund_balance(booking)
     if balance.card_left:
         queue_refund(booking, booking.stripe_payment_intent_id,
                      balance.card_left, reason, created_by=created_by)
-    return give_voucher_share_back(booking, balance.voucher_left)
+    return balance, give_voucher_share_back(booking, balance.voucher_left)
 
 
 def give_voucher_share_back(booking, amount=None):

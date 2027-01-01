@@ -150,12 +150,13 @@ def choose_refund(cancellation):
         if not card_refund_possible(booking):
             raise CardRefundNotPossible()
         # Before the booking is settled, while the balance is still open.
-        voucher = refund_whats_left(booking, 'Screening cancelled')
+        paid_from, voucher = refund_whats_left(booking,
+                                               'Screening cancelled')
         cancellation.outcome = Cancellation.Outcome.REFUND
         cancellation.save(update_fields=['outcome'])
         booking.status = Booking.Status.REFUNDED
         booking.save(update_fields=['status'])
-        queue_cancellation_refunded(cancellation, voucher)
+        queue_cancellation_refunded(cancellation, voucher, paid_from)
     return cancellation
 
 
