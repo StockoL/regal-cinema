@@ -7,7 +7,11 @@ from staff.models import AuditLogEntry
 
 from .balance import refund_balance
 from .models import Booking, Refund
-from .services import card_refund_possible, queue_refund
+from .services import (
+    card_refund_possible,
+    give_voucher_share_back,
+    queue_refund,
+)
 
 
 class PartRefundNotAllowed(Exception):
@@ -31,7 +35,9 @@ def refund_line(booking, staff, amount, reason, **line):
 
 def refund_part(booking, staff, reason, tickets=(), food=()):
     """A Manager refunds single tickets or food lines of a paid booking,
-    each at the price it sold for, back to the card (4.32). Before the
+    each at the price it sold for (4.32): back to the card while it has
+    anything left, then back on the voucher, never more than either
+    paid, as refund_balance works it out. Before the
     screening a refunded ticket's seat goes back on sale; after it, the
     refund is goodwill and the seat stays sold. A food line goes whole,
     and its refund takes it off the service list. The view checks
@@ -61,23 +67,34 @@ def refund_part(booking, staff, reason, tickets=(), food=()):
         if len(chosen) != len(tickets) or len(items) != len(food):
             raise PartRefundNotAllowed('Something chosen has been '
                                        'refunded already.')
+        lines = ([(t.seat.label, t.price_pence, {'seat_booking': t})
+                  for t in chosen]
+                 + [(str(i), i.charged_pence, {'order_item': i})
+                    for i in items])
+        balance = refund_balance(booking)
+        total = sum(value for _, value, _ in lines)
+        if total > balance.left:
+            raise PartRefundNotAllowed('That is more than is left to '
+                                       'refund on this booking.')
+        card_total, voucher_total = balance.split(total)
+        card_left = card_total
+        for _, value, line in lines:
+            card = min(value, card_left)
+            card_left -= card
+            refund_line(booking, staff, card, reason, **line)
         now = timezone.now()
-        left = refund_balance(booking).card_left
-        for ticket in chosen:
-            card = min(ticket.price_pence, left)
-            left -= card
-            refund_line(booking, staff, card, reason, seat_booking=ticket)
-            if booking.screening.date_time > now:
+        if booking.screening.date_time > now:
+            for ticket in chosen:
                 ticket.released_at = now
                 ticket.save(update_fields=['released_at'])
-        for item in items:
-            card = min(item.charged_pence, left)
-            left -= card
-            refund_line(booking, staff, card, reason, order_item=item)
-        lines = ', '.join([ticket.seat.label for ticket in chosen]
-                          + [str(item) for item in items])
-        total = (sum(ticket.price_pence for ticket in chosen)
-                 + sum(item.charged_pence for item in items))
+        voucher = give_voucher_share_back(booking, voucher_total)
+        where = [f'{pounds(card_total)} to the card'] if card_total else []
+        if voucher:
+            where.append(f'{pounds(voucher_total)} back on voucher '
+                         f'{voucher.code}')
+        names = ', '.join(name for name, _, _ in lines)
         log_action(staff, AuditLogEntry.Action.REFUND,
-                   f'Refunded {lines} ({pounds(total)}): {reason}',
+                   f'Refunded {names} ({pounds(total)}, '
+                   f'{" and ".join(where) or "nothing was paid"}): '
+                   f'{reason}',
                    booking=booking, user=booking.user)

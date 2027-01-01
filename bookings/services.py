@@ -584,21 +584,23 @@ def refund_cancellation(cancellation, staff, note, food_note=''):
     return cancellation
 
 
-def give_voucher_share_back(booking):
+def give_voucher_share_back(booking, amount=None):
     """Put what a voucher paid for a refunded booking back on it, or on
     a new voucher if it has expired (4.13), and return that voucher, or
-    None if no voucher paid."""
-    if not booking.voucher_applied_pence:
+    None if no voucher paid. amount is part of it, for a part refund
+    (4.32); by default it's all the voucher paid."""
+    if amount is None:
+        amount = booking.voucher_applied_pence
+    if not amount:
         return None
     voucher = Voucher.objects.select_for_update().get(
         pk=booking.voucher_used_id)
     if voucher.expires_at <= timezone.now():
         return Voucher.objects.create(
-            initial_value_pence=booking.voucher_applied_pence,
-            remaining_value_pence=booking.voucher_applied_pence,
+            initial_value_pence=amount, remaining_value_pence=amount,
             source=Voucher.Source.BOOKING_CANCELLED, source_booking=booking,
         )
-    voucher.remaining_value_pence += booking.voucher_applied_pence
+    voucher.remaining_value_pence += amount
     voucher.save(update_fields=['remaining_value_pence'])
     return voucher
 

@@ -5,10 +5,12 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.utils import timezone
 
+from bookings.balance import refund_balance
 from bookings.models import Booking, Refund, SeatBooking
 from bookings.part_refunds import PartRefundNotAllowed, refund_part
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
+from membership.models import Voucher
 from payments.fake import FakeProvider
 from screenings.models import TicketType
 from staff.models import AuditLogEntry
@@ -187,3 +189,71 @@ class RefundFoodTests(PartRefundCase):
             amount_charged_pence=950, stripe_payment_intent_id='pi_other')
         with self.assertRaises(PartRefundNotAllowed):
             refund_part(other, self.staff, 'Wrong', food=[cola])
+
+
+class VoucherRemainderTests(PartRefundCase):
+    """The booking was paid £9.50 by card and £9.50 by voucher, so once
+    the card has nothing left, the rest goes back on the voucher (4.13,
+    4.32)."""
+
+    def setUp(self):
+        super().setUp()
+        self.voucher = Voucher.objects.create(
+            initial_value_pence=950, remaining_value_pence=0,
+            source=Voucher.Source.BOOKING_CANCELLED,
+        )
+        self.booking.amount_charged_pence = 950
+        self.booking.voucher_used = self.voucher
+        self.booking.voucher_applied_pence = 950
+        self.booking.save()
+
+    def test_the_first_ticket_goes_to_the_card(self):
+        self.refund([self.tickets[0]])
+        self.assertEqual(Refund.objects.get().amount_pence, 950)
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.remaining_value_pence, 0)
+
+    def test_the_second_goes_back_on_the_voucher(self):
+        self.refund([self.tickets[0]])
+        self.refund([self.tickets[1]])
+        second = Refund.objects.get(seat_booking=self.tickets[1])
+        self.assertEqual(second.amount_pence, 0)
+        self.assertEqual(second.status, Refund.Status.SUCCEEDED)
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.remaining_value_pence, 950)
+
+    def test_both_at_once_split_between_card_and_voucher(self):
+        self.refund(self.tickets)
+        self.assertEqual(
+            sum(Refund.objects.values_list('amount_pence', flat=True)), 950)
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.remaining_value_pence, 950)
+        self.assertEqual(refund_balance(self.booking).left, 0)
+
+    def test_an_expired_voucher_is_replaced(self):
+        self.voucher.expires_at = timezone.now() - timedelta(days=1)
+        self.voucher.save()
+        self.refund(self.tickets)
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.remaining_value_pence, 0)
+        new = Voucher.objects.get(source_booking=self.booking)
+        self.assertEqual(new.remaining_value_pence, 950)
+
+    def test_the_log_says_where_the_money_went(self):
+        self.refund(self.tickets)
+        entry = AuditLogEntry.objects.get(
+            action_type=AuditLogEntry.Action.REFUND)
+        self.assertIn('£9.50 to the card', entry.reason)
+        self.assertIn(f'£9.50 back on voucher {self.voucher.code}',
+                      entry.reason)
+
+    def test_nothing_goes_back_beyond_what_was_paid(self):
+        """A line worth more than is left is refused, not rounded down,
+        so the card and voucher can never be overpaid."""
+        self.booking.voucher_applied_pence = 500
+        self.booking.save()
+        with self.assertRaises(PartRefundNotAllowed):
+            self.refund(self.tickets)
+        self.assertFalse(Refund.objects.exists())
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.remaining_value_pence, 0)
