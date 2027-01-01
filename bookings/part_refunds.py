@@ -33,14 +33,23 @@ def refund_line(booking, staff, amount, reason, **line):
     )
 
 
+def nothing_left(booking):
+    """Whether every ticket and food line of a booking has been
+    refunded, which is when the booking itself is (4.32)."""
+    return not (booking.seats.filter(refunds__isnull=True).exists()
+                or booking.order_items.filter(refunds__isnull=True).exists())
+
+
 def refund_part(booking, staff, reason, tickets=(), food=()):
     """A Manager refunds single tickets or food lines of a paid booking,
     each at the price it sold for (4.32): back to the card while it has
     anything left, then back on the voucher, never more than either
-    paid, as refund_balance works it out. Before the
-    screening a refunded ticket's seat goes back on sale; after it, the
-    refund is goodwill and the seat stays sold. A food line goes whole,
-    and its refund takes it off the service list. The view checks
+    paid, as refund_balance works it out. Before the screening a
+    refunded ticket's seat goes back on sale; after it, the refund is
+    goodwill and the seat stays sold. A food line goes whole, and its
+    refund takes it off the service list. Once every ticket and food
+    line has been refunded the booking is refunded; a free ticket still
+    on it keeps it standing, whatever the money. The view checks
     refund_booking."""
     reason = reason.strip()
     if not reason:
@@ -93,8 +102,14 @@ def refund_part(booking, staff, reason, tickets=(), food=()):
             where.append(f'{pounds(voucher_total)} back on voucher '
                          f'{voucher.code}')
         names = ', '.join(name for name, _, _ in lines)
+        finished = nothing_left(booking)
+        if finished:
+            booking.status = Booking.Status.REFUNDED
+            booking.save(update_fields=['status'])
         log_action(staff, AuditLogEntry.Action.REFUND,
                    f'Refunded {names} ({pounds(total)}, '
                    f'{" and ".join(where) or "nothing was paid"}): '
-                   f'{reason}',
+                   f'{reason}'
+                   + ('. Nothing is left on the booking, so it is '
+                      'refunded.' if finished else ''),
                    booking=booking, user=booking.user)

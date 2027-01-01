@@ -30,6 +30,7 @@ from bookings.services import (
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
 from concessions.models import OrderItem, Product
+from concessions.services import service_list
 from membership.models import Voucher
 from payments.fake import FakeProvider
 from screenings.models import TicketType
@@ -210,6 +211,59 @@ class RefundFoodTests(PartRefundCase):
             amount_charged_pence=950, stripe_payment_intent_id='pi_other')
         with self.assertRaises(PartRefundNotAllowed):
             refund_part(other, self.staff, 'Wrong', food=[cola])
+
+
+class RefundedWhenNothingIsLeftTests(PartRefundCase):
+    """A booking counts as refunded once every ticket and food line has
+    been, not when the money runs out: a free ticket still stands
+    (4.32)."""
+
+    def status(self):
+        self.booking.refresh_from_db()
+        return self.booking.status
+
+    def test_one_ticket_of_two_leaves_the_booking_paid(self):
+        self.refund([self.tickets[0]])
+        self.assertEqual(self.status(), Booking.Status.PAID)
+
+    def test_the_last_ticket_refunds_the_booking(self):
+        self.refund([self.tickets[0]])
+        self.refund([self.tickets[1]])
+        self.assertEqual(self.status(), Booking.Status.REFUNDED)
+
+    def test_food_still_on_it_keeps_the_booking_paid(self):
+        cola = self.add_food()
+        self.refund(self.tickets)
+        self.assertEqual(self.status(), Booking.Status.PAID)
+        self.refund(food=[cola])
+        self.assertEqual(self.status(), Booking.Status.REFUNDED)
+
+    def test_after_the_screening_it_counts_too(self):
+        self.screening.date_time = timezone.now() - timedelta(hours=3)
+        self.screening.save()
+        self.refund(self.tickets)
+        self.assertEqual(self.status(), Booking.Status.REFUNDED)
+        self.assertFalse(SeatBooking.objects.filter(
+            released_at__isnull=False).exists())
+
+    def test_the_log_says_the_booking_is_refunded(self):
+        self.refund(self.tickets)
+        entry = AuditLogEntry.objects.get(
+            action_type=AuditLogEntry.Action.REFUND)
+        self.assertIn('Nothing is left on the booking', entry.reason)
+
+    def test_its_food_leaves_the_service_list(self):
+        self.booking.food_fulfilment = Booking.FoodFulfilment.SEAT
+        self.booking.save()
+        cola = self.add_food()
+        self.assertEqual(len(service_list(self.screening)[0]), 1)
+        self.refund(self.tickets, food=[cola])
+        self.assertEqual(service_list(self.screening), ([], []))
+
+    def test_a_refunded_booking_cant_be_refunded_again(self):
+        self.refund(self.tickets)
+        with self.assertRaises(PartRefundNotAllowed):
+            self.refund([self.tickets[0]])
 
 
 class VoucherRemainderTests(PartRefundCase):
