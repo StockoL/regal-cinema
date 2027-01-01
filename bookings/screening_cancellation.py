@@ -9,17 +9,30 @@ from django.db import transaction
 from django.utils import timezone
 
 from concessions.services import cancel_started_food
+from membership.models import Voucher
 from screenings.models import Screening
 from staff.audit import log_action
 from staff.models import AuditLogEntry
 
 from .models import Booking, Cancellation, SeatHold
-from .services import release_seats
+from .services import (
+    CardRefundNotPossible,
+    booking_value,
+    card_refund_possible,
+    give_voucher_share_back,
+    queue_refund,
+    release_seats,
+)
 
 logger = logging.getLogger(__name__)
 
 # The bookings a cancelled screening owes something to.
 STILL_SOLD = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]
+
+
+class ChoiceMade(Exception):
+    """The customer has already chosen, or this isn't a cancelled
+    screening's record to choose on."""
 
 
 class ScreeningAlreadyStarted(Exception):
@@ -97,3 +110,55 @@ def cancel_one_booking(booking, staff, reason):
         log_action(staff, AuditLogEntry.Action.SCREENING_CANCELLED,
                    f'Screening cancelled: {reason}', booking=booking)
     return True
+
+
+def open_choice(cancellation):
+    """Lock a cancelled screening's record and its booking while the
+    customer's choice is made, so it's only ever made once. Raises
+    ChoiceMade if it has been."""
+    cancellation = Cancellation.objects.select_for_update().get(
+        pk=cancellation.pk)
+    if (cancellation.kind != Cancellation.Kind.SCREENING_CANCELLED
+            or cancellation.outcome):
+        raise ChoiceMade()
+    cancellation.booking = Booking.objects.select_for_update().get(
+        pk=cancellation.booking_id)
+    return cancellation
+
+
+def choose_refund(cancellation):
+    """Refund everything paid for a cancelled screening's booking: the
+    card's share to the card, and a voucher's share back on the voucher,
+    or a new one if it has expired (4.11, 4.13). Raises
+    CardRefundNotPossible, changing nothing, for a card paid at the
+    venue, which staff refund at the terminal."""
+    with transaction.atomic():
+        cancellation = open_choice(cancellation)
+        booking = cancellation.booking
+        if not card_refund_possible(booking):
+            raise CardRefundNotPossible()
+        cancellation.outcome = Cancellation.Outcome.REFUND
+        cancellation.save(update_fields=['outcome'])
+        booking.status = Booking.Status.REFUNDED
+        booking.save(update_fields=['status'])
+        if booking.amount_charged_pence:
+            queue_refund(booking, booking.stripe_payment_intent_id,
+                         booking.amount_charged_pence, 'Screening cancelled')
+        give_voucher_share_back(booking)
+    return cancellation
+
+
+def choose_voucher(cancellation):
+    """Give a voucher for everything paid for a cancelled screening's
+    booking, card and voucher together, with no fee (4.11)."""
+    with transaction.atomic():
+        cancellation = open_choice(cancellation)
+        booking = cancellation.booking
+        value = booking_value(booking)
+        Voucher.objects.create(
+            initial_value_pence=value, remaining_value_pence=value,
+            source=Voucher.Source.SCREENING_CANCELLED, source_booking=booking,
+        )
+        cancellation.outcome = Cancellation.Outcome.VOUCHER
+        cancellation.save(update_fields=['outcome'])
+    return cancellation

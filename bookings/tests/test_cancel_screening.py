@@ -7,21 +7,30 @@ from django.test import TestCase
 from django.utils import timezone
 
 from bookings import screening_cancellation
-from bookings.models import Booking, Cancellation, SeatBooking, SeatHold
+from bookings.models import (
+    Booking,
+    Cancellation,
+    Refund,
+    SeatBooking,
+    SeatHold,
+)
 from bookings.screening_cancellation import (
+    ChoiceMade,
     ScreeningAlreadyStarted,
     cancel_screening,
+    choose_refund,
+    choose_voucher,
 )
-from bookings.services import request_cancellation
+from bookings.services import CardRefundNotPossible, request_cancellation
 from bookings.tests.test_holds import make_screening
+from membership.models import Voucher
 from screenings.models import TicketType
 from staff.models import AuditLogEntry
 
 
-class CancelScreeningTests(TestCase):
-    """Cancelling a whole screening: every booking cancelled, its seats
-    released and one log entry each (journey 16, "Batch" and "One log
-    entry each"; architecture 4.11)."""
+class ScreeningWithBookings(TestCase):
+    """A screening three days away, a Manager to cancel it, and paid
+    bookings made as each test needs them."""
 
     def setUp(self):
         self.screening, self.seats = make_screening()
@@ -49,6 +58,12 @@ class CancelScreeningTests(TestCase):
 
     def cancel(self, reason='Projector fault'):
         return cancel_screening(self.screening, self.staff, reason)
+
+
+class CancelScreeningTests(ScreeningWithBookings):
+    """Cancelling a whole screening: every booking cancelled, its seats
+    released and one log entry each (journey 16, "Batch" and "One log
+    entry each"; architecture 4.11)."""
 
     def test_the_screening_is_marked_cancelled(self):
         self.cancel()
@@ -172,3 +187,92 @@ class CancelScreeningTests(TestCase):
         self.screening.save()
         with self.assertRaises(ScreeningAlreadyStarted):
             self.cancel()
+
+
+class CustomerChoiceTests(ScreeningWithBookings):
+    """After the batch, each customer takes a refund to the card they
+    paid with or a voucher for the same amount, recorded on the
+    Cancellation (journey 16, "Customer's choice"; architecture 4.11,
+    4.13)."""
+
+    def setUp(self):
+        super().setUp()
+        self.booking = self.paid(self.seats[0], 'a@example.com')
+        self.cancel()
+        self.cancellation = self.booking.cancellations.get()
+
+    def refund(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            return choose_refund(self.cancellation)
+
+    def test_a_refund_goes_back_to_the_card(self):
+        self.refund()
+        refund = Refund.objects.get()
+        self.assertEqual(
+            (refund.booking, refund.amount_pence,
+             refund.stripe_payment_intent_id, refund.status),
+            (self.booking, 950, f'pi_{self.seats[0].pk}',
+             Refund.Status.SUCCEEDED),
+        )
+        self.cancellation.refresh_from_db()
+        self.assertEqual(self.cancellation.outcome,
+                         Cancellation.Outcome.REFUND)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.REFUNDED)
+
+    def test_a_voucher_is_for_everything_paid(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            voucher_applied_pence=300)
+        choose_voucher(self.cancellation)
+        voucher = Voucher.objects.get()
+        self.assertEqual(
+            (voucher.initial_value_pence, voucher.remaining_value_pence,
+             voucher.source, voucher.source_booking, voucher.is_active),
+            (1250, 1250, Voucher.Source.SCREENING_CANCELLED, self.booking,
+             True),
+        )
+        self.cancellation.refresh_from_db()
+        self.assertEqual(self.cancellation.outcome,
+                         Cancellation.Outcome.VOUCHER)
+        self.assertFalse(Refund.objects.exists())
+
+    def test_a_part_voucher_payment_goes_back_to_card_and_voucher(self):
+        """The split in 4.13."""
+        spent = Voucher.objects.create(
+            initial_value_pence=300, remaining_value_pence=0,
+            source=Voucher.Source.BOOKING_CANCELLED,
+        )
+        Booking.objects.filter(pk=self.booking.pk).update(
+            amount_charged_pence=650, voucher_used=spent,
+            voucher_applied_pence=300,
+        )
+        self.refund()
+        self.assertEqual(Refund.objects.get().amount_pence, 650)
+        spent.refresh_from_db()
+        self.assertEqual(spent.remaining_value_pence, 300)
+
+    def test_the_choice_is_made_once(self):
+        self.refund()
+        for choose in (choose_refund, choose_voucher):
+            with self.subTest(choose=choose.__name__), \
+                    self.assertRaises(ChoiceMade):
+                choose(self.cancellation)
+        self.assertEqual(Refund.objects.count(), 1)
+        self.assertFalse(Voucher.objects.exists())
+
+    def test_a_card_paid_at_the_venue_cant_be_refunded_here(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            payment_method=Booking.PaymentMethod.CARD_IN_PERSON,
+            stripe_payment_intent_id='',
+        )
+        with self.assertRaises(CardRefundNotPossible):
+            self.refund()
+        self.cancellation.refresh_from_db()
+        self.assertEqual(self.cancellation.outcome, '')
+
+    def test_a_customers_own_request_cant_be_chosen_this_way(self):
+        other = Cancellation.objects.create(
+            booking=self.booking, kind=Cancellation.Kind.CUSTOMER_REQUEST,
+        )
+        with self.assertRaises(ChoiceMade):
+            choose_voucher(other)
