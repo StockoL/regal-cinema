@@ -47,3 +47,23 @@ class VenueSettingsTests(TestCase):
         settings.gift_voucher_max_pounds = 20
         with self.assertRaises(ValidationError):
             settings.full_clean()
+
+    def test_a_hold_lasts_from_1_to_30_minutes(self):
+        """Never past the fixed 30-minute cap, which matches Stripe's
+        shortest Checkout session (4.8, 4.23)."""
+        settings = get_settings()
+        for minutes in (0, 31):
+            settings.seat_hold_minutes = minutes
+            with self.subTest(minutes=minutes), \
+                    self.assertRaises(ValidationError) as caught:
+                settings.full_clean()
+            self.assertIn('seat_hold_minutes', caught.exception.error_dict)
+        settings.seat_hold_minutes = 30
+        settings.full_clean()
+
+    def test_a_booking_can_always_have_at_least_one_ticket(self):
+        settings = get_settings()
+        settings.max_tickets_per_booking = 0
+        with self.assertRaises(ValidationError) as caught:
+            settings.full_clean()
+        self.assertIn('max_tickets_per_booking', caught.exception.error_dict)

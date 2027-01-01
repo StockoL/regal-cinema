@@ -155,9 +155,11 @@ The suite has 859 tests, run on 20 December 2026 at `c908711`; all passed. The t
 | `staff/tests/test_permissions.py` | 5 | A permission for each staff action, what each default group starts with, and a venue's own changes kept |
 | `staff/tests/test_reports.py` | 46 | The reports: who can see them, the date range, takings by day, week and month, tickets by type, food and drink, discounts, attendance and occupancy per screening, film and day, reconciliation with totals that equal the bookings, refunds, disputes and memberships, payment cost, the query count, a different name for each table on the page, and the Excel workbook's sheets against the page |
 | `staff/tests/test_views.py` | 12 | The staff area's own login, look and menu, customers refused, only the permitted tools offered, the current page marked, and no customer page linking to it |
-| `venue/tests/test_admin.py` | 4 | The venue settings in the admin: the permission, only ever one row, and pausing sales left to its own page |
+| `venue/tests/test_admin.py` | 4 | The venue settings in the admin: shown but not changed, with links to the settings and online sales pages, and only ever one row |
+| `venue/tests/test_change_settings.py` | 6 | Saving venue settings: each old and new value logged with the reason, nothing logged when nothing changed, a reason needed, a refused value saving nothing, and pausing sales refused |
 | `venue/tests/test_online_sales.py` | 8 | Pausing and resuming online sales, with a reason, logged once, and behind its permission |
-| `venue/tests/test_settings.py` | 4 | The settings' shipped defaults, a change used straight away, and the voucher limits |
+| `venue/tests/test_settings.py` | 6 | The settings' shipped defaults, a change used straight away, the voucher limits, a hold of 1 to 30 minutes, and at least one ticket per booking |
+| `venue/tests/test_settings_page.py` | 13 | The venue settings page: the permission, the groups and current values, a change saved and logged, seat delivery turned off, nothing changed, a missing reason, values outside the rules, the fee in pounds and pence, and the menu link |
 
 To run them, see [Local deployment](../README.md#local-deployment) in the README.
 
@@ -316,7 +318,7 @@ The edge cases I found while designing the project in [section 4](architecture.m
 - Screening cancellation (4.11): cancelling a screening with several bookings gives every customer a voucher or refund, with no fee, and produces one `Cancellation` and one audit entry per booking; the cancelled screening is absent from the public listing, and an old link to it shows the cancelled page.
 - Permissions (4.9): each sensitive action is refused for a staff member without that permission, on the server and not just in the interface; moving a permission between groups changes who can do the action without a code change; a sensitive action taken in the Django admin writes an audit entry too.
 - Membership and priority booking (4.18): a screening becomes publicly bookable at exactly its `public_onsale_at`; a member whose `priority_booking_hours` doesn't yet cover the gap is refused; a members-only screening (blank `public_onsale_at`) never opens to the public; a priority screening shows greyed out with the right label; a membership refunded within 14 days, with no booking having used it, resets the profile's tier and expiry; an unspent gift voucher can be refunded within 14 days.
-- Venue settings (4.23): `get_settings()` returns the migration's defaults on a fresh database; a change in the admin is used straight away; changing `withdrawal_days` changes the refund window without a code change.
+- Venue settings (4.23): `get_settings()` returns the migration's defaults on a fresh database; a change on the settings page is used straight away; changing `withdrawal_days` changes the refund window without a code change.
 - Data deletion (4.21): deleting a customer's account leaves their bookings and the sales figures in place, with no user attached.
 - Private hire (4.19): a private screening is absent from public listings and public booking is blocked; it still blocks a public screening from being scheduled in the same slot.
 - TMDb integration (4.15): a search with no results; a timeout or error during the add-film flow giving a clear message; the manual path for events with no TMDb page.

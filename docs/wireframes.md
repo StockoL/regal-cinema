@@ -26,7 +26,7 @@ The order follows when each screen is needed. Screens 1 to 9 are this week's. Th
 | 14 | Staff: food and drink service list                | 7 Dec  | 3        | To do | Done    |
 | 15 | Staff: check-in                                   | 6 Dec  | 14       | Done  | To do   |
 | 16 | Staff: screening setup (admin)                    | 21 Dec | 12       | To do | Done    |
-| 17 | Staff: venue settings (admin)                     | 21 Dec |          | To do | Done    |
+| 17 | Staff: venue settings                             | 21 Dec |          | To do | Done    |
 | 18 | Staff: reports                                    | 21 Dec | 17       | To do | To do   |
 | 19 | Staff: what needs attention                       | 21 Dec | 11       | To do | To do   |
 | 20 | Staff: guest list                                 | 21 Dec | 14       | To do | To do   |
@@ -218,7 +218,7 @@ Wording to write: the headings and the confirmation messages for approving and d
 
 ## Added on 4 November
 
-Four staff screens the first brief didn't list. The service list and check-in are custom pages. Screening setup and venue settings are admin pages, drawn so the admin forms get the right fields and wording.
+Four staff screens the first brief didn't list. The service list and check-in are custom pages. Screening setup is an admin page, drawn so the admin form gets the right fields and wording. Venue settings started as an admin page too, and became a custom page so every change is logged with a reason.
 
 ### 14. Staff: food and drink service list
 
@@ -250,10 +250,11 @@ Four staff screens the first brief didn't list. The service list and check-in ar
 
 <img src="wireframes/23-tablet-staff-screening-setup.png" alt="Tablet wireframe of a new screening form: film, screen, date and start with the calculated end time, the seating layout, areas to close, a ticket class with a price per ticket type, and seat delivery">
 
-### 17. Staff: venue settings (admin)
+### 17. Staff: venue settings
 
 - Every setting in 4.23 with its default and a one-line explanation: hold length, sales close, trailer and cleaning times, cancellation cutoff and fee, withdrawal period, voucher limits, the food order cutoff, bar collection lead time and seat delivery default, and the phone number and opening hours.
 - A note that changes apply to new bookings only, and that every change is recorded with the old and new value (4.9).
+- As built, the page also asks for a reason, has the address and the ticket limit, shows seat delivery as a checkbox, and describes online sales as closing before the start, which the drawing had the wrong way round.
 
 <img src="wireframes/24-tablet-staff-venue-settings.png" alt="Tablet wireframe of venue settings: seat hold length, sales close, cancellation cutoff and fee, voucher limits, food and drink timings, and the box office phone and hours">
 

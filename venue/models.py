@@ -49,11 +49,26 @@ class VenueSettings(models.Model):
         return 'Venue settings'
 
     def clean(self):
+        # Imported here: the booking app reads these settings.
+        from bookings.services import HOLD_CAP_MINUTES
+
+        errors = {}
+        if not 1 <= self.seat_hold_minutes <= HOLD_CAP_MINUTES:
+            # Past the fixed cap the extension at Pay couldn't cover a
+            # whole Checkout session (4.8, 4.23).
+            errors['seat_hold_minutes'] = (
+                f'A hold lasts from 1 to {HOLD_CAP_MINUTES} minutes.'
+            )
+        if self.max_tickets_per_booking < 1:
+            errors['max_tickets_per_booking'] = (
+                'A booking has to be able to have at least one ticket.'
+            )
         if self.gift_voucher_max_pounds < self.gift_voucher_min_pounds:
-            raise ValidationError({
-                'gift_voucher_max_pounds':
-                    'The largest gift voucher must be at least the smallest.',
-            })
+            errors['gift_voucher_max_pounds'] = (
+                'The largest gift voucher must be at least the smallest.'
+            )
+        if errors:
+            raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
         # Always the one row.

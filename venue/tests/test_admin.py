@@ -7,8 +7,9 @@ from venue.models import VenueSettings, get_settings
 
 
 class VenueSettingsAdminTests(TestCase):
-    """Staff holding manage_venue_settings edit the one row in the admin
-    (architecture 4.23)."""
+    """The admin shows the one row of venue settings but doesn't change
+    it: changes go through the settings page, which asks why and logs
+    them (architecture 4.23)."""
 
     def setUp(self):
         get_settings()
@@ -31,16 +32,17 @@ class VenueSettingsAdminTests(TestCase):
         return {k: ('on' if v is True else v) for k, v in data.items()
                 if v is not False}
 
-    def test_the_permission_lets_staff_change_a_setting(self):
-        response = self.client.post(self.url,
-                                    self.form(cancellation_cutoff_hours=48))
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(get_settings().cancellation_cutoff_hours, 48)
+    def test_the_settings_are_shown_with_a_link_to_their_page(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, '24')
+        self.assertContains(response, reverse('venue_staff:settings'))
+        self.assertNotContains(response, 'name="cancellation_cutoff_hours"')
 
-    def test_without_the_permission_they_cant(self):
-        self.staff.user_permissions.remove(
-            Permission.objects.get(codename='manage_venue_settings')
+    def test_they_cant_be_changed_here(self):
+        superuser = get_user_model().objects.create_superuser(
+            'owner@example.com', 'a-long-pw-1'
         )
+        self.client.force_login(superuser)
         self.client.post(self.url, self.form(cancellation_cutoff_hours=48))
         self.assertEqual(get_settings().cancellation_cutoff_hours, 24)
 
@@ -56,11 +58,7 @@ class VenueSettingsAdminTests(TestCase):
             reverse('admin:venue_venuesettings_delete', args=[1])
         ).status_code, 403)
 
-    def test_pausing_sales_isnt_done_here(self):
+    def test_pausing_sales_links_to_its_own_page(self):
         """It has its own page, which asks why and logs it (4.23)."""
-        response = self.client.post(self.url,
-                                    self.form(online_sales_paused=True))
-        self.assertEqual(response.status_code, 302)
-        self.assertFalse(get_settings().online_sales_paused)
         page = self.client.get(self.url)
         self.assertContains(page, reverse('venue_staff:online_sales'))

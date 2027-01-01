@@ -771,6 +771,43 @@ OK
 
 That's 1643 tests, all passing, 100 of them in `bookings/tests/test_till.py`.
 
+### 1 January 2027: the venue settings page
+
+The venue settings were going to be edited in the Django admin, with only changes to the cancellation cutoff and the voucher limits logged. That left most of them changeable with no name or reason against the change, unlike every other sensitive staff action. They now have their own page, Venue settings, behind `manage_venue_settings`, which Managers hold and Front of House don't (4.9, 4.23). I amended 4.23 to match before building it.
+
+<img src="screenshots/venue-settings/settings-desktop.png" alt="The Venue settings page on a desktop: a note that changes apply from now on and are logged, then five groups, Booking, Cancellations and refunds, Gift vouchers, Food and drink, and Venue details, each field with its value and a one-line explanation, a line saying online sales are on with a link to their own page, a reason field and Save settings">
+
+The page follows wireframe 17: the settings in five groups, each with its value and a line saying what it does and in what unit. Saving needs a reason. One service function, `change_venue_settings`, locks the row, saves what changed and writes one `setting_changed` audit entry with every old and new value, so two Managers saving at once are logged one after the other. Saving the page above with three changes logged this:
+
+```text
+Seat hold length: 10 minutes to 12 minutes; Cancellation fee: £0.00 to £1.50; Opening hours: blank to "Daily 10:00 to 23:00". Reason: Longer holds for the festival weekend
+```
+
+<img src="screenshots/venue-settings/settings-saved-desktop.png" alt="The Venue settings page after saving, with the message Saved: seat hold length, cancellation fee and opening hours">
+
+I changed four things from the wireframe. It said online sales close "minutes after the listed start", where the model and 4.23 mean minutes before. It showed seat delivery as a box for 1 or 0, which is now a checkbox. It left out the address and the most tickets in one booking, which are both settings, so they're on the page. And it had no reason field, though every other sensitive staff action asks for one, so there's one above Save. Pausing online sales stays on its own page, which Front of House can use in an emergency, and the settings page links to it.
+
+Two settings could break booking if set wrongly, so the model now refuses them. A hold has to last from 1 to 30 minutes: past 30 the one extension at Pay couldn't cover a whole Stripe Checkout session (4.8), and 0 would let seats go at once. And a booking has to be able to have at least one ticket. The cancellation fee is typed in pounds and pence and stored in pence, and each number gets a plain message when it's missing or out of range.
+
+<img src="screenshots/venue-settings/settings-errors-phone.png" alt="The Venue settings page on a phone after saving a 31-minute hold, a largest gift voucher of £5 and no reason: each field outlined in red with its message, A hold lasts from 1 to 30 minutes, The largest gift voucher must be at least the smallest, and Say why, so the log explains it later" width="300">
+
+The admin now only shows the settings, with a link to the page, so nothing can change them without the log. Managers can still open it to look.
+
+<img src="screenshots/venue-settings/settings-admin-desktop.png" alt="The venue settings in the Django admin as a read-only view, starting with a link to change them on the venue settings page and ending with the online sales state and a link to its page">
+
+The page on a phone is [one long picture](screenshots/venue-settings/settings-phone.png): the groups stack in one column. I checked it at 390 and 1280 pixels in Chromium, along with the error state and the admin view: no axe violations and no sideways scrolling. The screenshots showed one wrong line: the opening hours said they appear on the cancellation page, when the footer shows them too. A later commit fixed the wording with a test.
+
+Not done: if two Managers save at the same moment and their changes together break a rule, such as one raising the smallest voucher while the other lowers the largest, the second is shown the problem above the form. That path has no test of its own. The suite, run in two halves at `9c62fa3`:
+
+```text
+Ran 720 tests in 524.851s
+OK
+Ran 944 tests in 448.249s
+OK
+```
+
+That's 1664 tests, all passing, 19 of them in the two new files for the settings page and its service.
+
 ### To be completed during development
 
 </details>
