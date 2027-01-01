@@ -27,12 +27,18 @@ from .attention import (
     unsent_emails,
 )
 from .emails import send_again
+from .forms import CancelScreeningForm
 from .models import (
     Booking,
     Cancellation,
     OutboundEmail,
     Refund,
     SeatBooking,
+)
+from .screening_cancellation import (
+    STILL_SOLD,
+    ScreeningAlreadyStarted,
+    cancel_screening,
 )
 from .services import (
     CancellationNotAllowed,
@@ -379,6 +385,40 @@ def guest_list(request, pk):
         'bookings': bookings,
         'seat_count': sum(len(b.seats.all()) for b in bookings),
         'checked_in_count': sum(1 for b in bookings if b.checked_in_at),
+        'can_cancel': (not screening.is_cancelled
+                       and screening.date_time > timezone.now()),
+    })
+
+
+@staff_permission_required('screenings.cancel_screening')
+def cancel_screening_page(request, pk):
+    """Cancel a whole screening, with a reason: every booking is
+    cancelled and each customer chooses a refund or a voucher (4.11).
+    The page says how many bookings it touches before anything
+    happens."""
+    screening = get_object_or_404(
+        Screening.objects.select_related('film', 'screen'), pk=pk
+    )
+    started = screening.date_time <= timezone.now()
+    form = CancelScreeningForm(request.POST or None)
+    if request.method == 'POST' and not started and form.is_valid():
+        try:
+            cancel_screening(screening, request.user,
+                             form.cleaned_data['reason'],
+                             site=request.build_absolute_uri('/'))
+        except ScreeningAlreadyStarted:
+            started = True
+        else:
+            messages.success(request, 'The screening is cancelled.')
+            return redirect('bookings_staff:guest_list', pk=screening.pk)
+    sold = screening.bookings.filter(status__in=STILL_SOLD)
+    return render(request, 'bookings/staff/cancel_screening.html', {
+        'screening': screening,
+        'form': form,
+        'started': started,
+        'booking_count': sold.count(),
+        'box_office_count': sold.filter(
+            payment_method=Booking.PaymentMethod.CARD_IN_PERSON).count(),
     })
 
 

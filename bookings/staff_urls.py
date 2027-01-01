@@ -28,6 +28,8 @@ urlpatterns = [
          name='guest_list'),
     path('screenings/<int:pk>/guests/download/',
          staff_views.guest_list_download, name='guest_list_download'),
+    path('screenings/<int:pk>/cancel/', staff_views.cancel_screening_page,
+         name='cancel_screening'),
     path('screenings/', staff_views.screening_list, name='screening_list'),
     path('new/', till_views.till_screenings, name='till_screenings'),
     path('new/<int:pk>/seats/', till_views.till_seats, name='till_seats'),
