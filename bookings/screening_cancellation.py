@@ -25,7 +25,6 @@ from .emails import (
 from .models import Booking, Cancellation, OutboundEmail, SeatHold
 from .services import (
     CardRefundNotPossible,
-    booking_value,
     card_refund_possible,
     refund_whats_left,
     release_seats,
@@ -197,18 +196,21 @@ def choice_deadline(cancellation):
 
 
 def queue_screening_cancelled(cancellation, site):
-    """Tell the customer their screening is cancelled, what they paid,
-    and how to choose a refund or a voucher (4.11). A walk-up sale has
+    """Tell the customer their screening is cancelled, what is left of
+    what they paid after any part refund (4.32), and how to choose a
+    refund or a voucher (4.11). A walk-up sale has
     nobody to tell."""
     booking = cancellation.booking
     if booking.user is None:
         return None
     link = site.rstrip('/') + reverse('bookings:screening_cancelled_choice',
                                       args=[booking.reference])
+    balance = refund_balance(booking)
     return queue_email(
         OutboundEmail.Kind.SCREENING_CANCELLED, booking.user.email,
         'screening_cancelled', {
-            'booking': booking, 'value_pence': booking_value(booking),
+            'booking': booking, 'value_pence': balance.left,
+            'part_refunded': balance.any_refunded,
             'refund_here': card_refund_possible(booking), 'link': link,
             'deadline': choice_deadline(cancellation),
         },

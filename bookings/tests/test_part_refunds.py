@@ -7,7 +7,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bookings.balance import refund_balance
-from bookings.models import Booking, Cancellation, Refund, SeatBooking
+from bookings.models import (
+    Booking,
+    Cancellation,
+    OutboundEmail,
+    Refund,
+    SeatBooking,
+)
 from bookings.part_refunds import PartRefundNotAllowed, refund_part
 from bookings.screening_cancellation import (
     cancel_screening,
@@ -409,3 +415,85 @@ class CancellationPreviewAfterPartTests(PartRefundCase):
         self.assertIn('If approved: voucher for £9.50', text)
         self.assertIn('If refunded: £9.50 back on their voucher', text)
         self.assertNotIn('back to the card', text)
+
+
+class ScreeningCancelledAmountsAfterPartTests(PartRefundCase):
+    """A cancelled screening's email, choice page and messages offer
+    what the part refund left (4.11, 4.32). £9.50 by card and £9.50 by
+    voucher, and the first ticket's refund took all the card."""
+
+    def setUp(self):
+        super().setUp()
+        self.voucher = Voucher.objects.create(
+            initial_value_pence=950, remaining_value_pence=0,
+            source=Voucher.Source.BOOKING_CANCELLED,
+        )
+        self.booking.amount_charged_pence = 950
+        self.booking.voucher_used = self.voucher
+        self.booking.voucher_applied_pence = 950
+        self.booking.save()
+        self.refund([self.tickets[0]])
+        cancel_screening(self.screening, self.staff, 'Projector fault',
+                         site='https://regal.example.com/')
+        self.url = reverse('bookings:screening_cancelled_choice',
+                           args=[self.booking.reference])
+        self.client.force_login(self.customer)
+
+    def test_the_email_offers_the_rest(self):
+        email = OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.SCREENING_CANCELLED)
+        self.assertIn('the rest of what you paid back, £9.50',
+                      email.text_body)
+        self.assertIn('the rest of what you paid back, £9.50',
+                      email.html_body)
+
+    def test_the_choice_page_offers_the_rest(self):
+        text = text_of(self.client.get(self.url).content.decode())
+        self.assertIn('the rest of what you paid back, £9.50', text)
+        self.assertIn('£9.50 goes back on your voucher', text)
+        self.assertNotIn('to the card you paid with and', text)
+        self.assertIn('Refund £9.50', text)
+
+    def test_the_refund_message_says_what_went_back(self):
+        response = self.client.post(self.url, {'choice': 'refund'},
+                                    follow=True)
+        self.assertIn('Your refund of £9.50',
+                      text_of(response.content.decode()))
+
+
+class FreeTicketFoodRefundedTests(PartRefundCase):
+    """A member's free ticket and £6 of food, the food refunded: nothing
+    is left to pay back, but the seat is still theirs, so the booking
+    stands (4.32)."""
+
+    def setUp(self):
+        super().setUp()
+        self.tickets[1].delete()
+        self.ticket = self.tickets[0]
+        self.ticket.price_pence = 0
+        self.ticket.save()
+        self.booking.amount_charged_pence = 0
+        self.booking.save()
+        self.cola = self.add_food(quantity=2, unit_price=300)
+        self.refund(food=[self.cola])
+
+    def test_the_booking_and_its_seat_stand(self):
+        self.booking.refresh_from_db()
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+        self.assertIsNone(self.ticket.released_at)
+        self.assertEqual(refund_balance(self.booking).left, 0)
+
+    def test_a_cancelled_screening_has_nothing_more_to_pay(self):
+        cancel_screening(self.screening, self.staff, 'Projector fault',
+                         site='https://regal.example.com/')
+        self.booking.refresh_from_db()
+        self.assertIsNone(waiting_choice(self.booking))
+        email = OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.SCREENING_CANCELLED)
+        self.assertIn('nothing more to refund', email.text_body)
+        self.client.force_login(self.staff)
+        text = text_of(self.client.get(reverse(
+            'bookings_staff:screening_cancelled', args=[self.screening.pk],
+        )).content.decode())
+        self.assertIn('Already refunded in full', text)

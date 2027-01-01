@@ -448,8 +448,11 @@ def cancelled_outcome(cancellation):
     if cancellation.outcome == Cancellation.Outcome.VOUCHER:
         vouchers = booking.vouchers_issued.all()
         return {'state': 'voucher', 'voucher': vouchers[0]}
+    balance = refund_balance(booking)
+    if not balance.left:
+        return {'state': 'refunded_before'}
     if not card_refund_possible(booking):
-        return {'state': 'box_office'}
+        return {'state': 'box_office', 'left': balance.left}
     return {'state': 'waiting', 'deadline': choice_deadline(cancellation)}
 
 
@@ -467,8 +470,8 @@ def screening_cancelled(request, pk):
         .filter(booking__screening=screening,
                 kind=Cancellation.Kind.SCREENING_CANCELLED)
         .select_related('booking__user')
-        .prefetch_related('booking__refunds', 'booking__vouchers_issued',
-                          'booking__seats')
+        .prefetch_related('booking__vouchers_issued', 'booking__seats',
+                          *balance_prefetch('booking__', seats=False))
         .order_by('booking__reference')
     )
     rows = [{'booking': c.booking, 'value': booking_value(c.booking),

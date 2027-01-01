@@ -29,7 +29,8 @@
               {% if row.state == 'nothing' %}Nothing was paid.
               {% elif row.state == 'refund' %}{% if row.refund %}{{ row.refund.amount_pence|pounds }} back to the card ({{ row.refund.get_status_display }}){% if row.booking.voucher_applied_pence %}, and {{ row.booking.voucher_applied_pence|pounds }} back on their voucher{% endif %}.{% else %}Put back on their voucher.{% endif %}
               {% elif row.state == 'voucher' %}Voucher {{ row.voucher.code }} for {{ row.voucher.initial_value_pence|pounds }}.
-              {% elif row.state == 'box_office' %}Refund {{ row.value|pounds }} at the card terminal, unless they choose a voucher.
+              {% elif row.state == 'refunded_before' %}Already refunded in full before the screening was cancelled.
+              {% elif row.state == 'box_office' %}Refund {{ row.left|pounds }} at the card terminal, unless they choose a voucher.
               {% else %}Waiting for the customer to choose. Refunded to the card on {{ row.deadline|date:"j F" }} if they don't.
               {% endif %}
             </td>

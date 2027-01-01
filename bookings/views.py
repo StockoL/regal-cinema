@@ -52,7 +52,6 @@ from .services import (
     apply_membership,
     basket_lines,
     basket_total,
-    booking_value,
     cancel_pending_booking,
     cancellation_state,
     card_refund_possible,
@@ -602,7 +601,8 @@ def screening_cancelled_choice(request, reference):
             messages.info(request, "You've already chosen for this "
                                    'booking.')
             return redirect('bookings:booking_list')
-        value = pounds(booking_value(booking))
+        # Worked out before choosing, which settles the booking.
+        value = pounds(refund_balance(booking).left)
         try:
             if choice == 'refund':
                 choose_refund(cancellation)
@@ -625,9 +625,11 @@ def screening_cancelled_choice(request, reference):
             pass
     if cancellation is None:
         raise Http404('There is nothing to choose for this booking.')
+    balance = refund_balance(booking)
     return render(request, 'bookings/screening_cancelled_choice.html', {
         'booking': booking,
-        'value_pence': booking_value(booking),
+        'balance': balance,
+        'value_pence': balance.left,
         'refund_here': card_refund_possible(booking),
         'deadline': choice_deadline(cancellation),
     })

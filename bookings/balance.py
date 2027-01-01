@@ -33,6 +33,11 @@ class RefundBalance:
     def left(self):
         return self.card_left + self.voucher_left
 
+    @property
+    def any_refunded(self):
+        """Whether part of the booking has gone back already."""
+        return bool(self.card_refunded or self.voucher_refunded)
+
     def split(self, amount):
         """How much of a refund goes to the card and how much back on
         the voucher: the card first, up to what it has left."""
