@@ -1,11 +1,11 @@
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 
 from screenings.templatetags.screenings_extras import pounds
 from staff.audit import log_action
 from staff.models import AuditLogEntry
 
+from .balance import refund_balance
 from .models import Booking, Refund
 from .services import card_refund_possible, queue_refund
 
@@ -14,17 +14,6 @@ class PartRefundNotAllowed(Exception):
     """The lines chosen can't be refunded: nothing was chosen, a line
     isn't on the booking or was refunded already, or the booking isn't
     one the site can refund."""
-
-
-def card_left(booking):
-    """What the card paid for a booking less what has gone back to it
-    already. A failed refund still counts, since it's retried, not
-    dropped (4.32)."""
-    refunded = (booking.refunds
-                .filter(stripe_payment_intent_id=booking
-                        .stripe_payment_intent_id)
-                .aggregate(total=Sum('amount_pence'))['total'] or 0)
-    return (booking.amount_charged_pence or 0) - refunded
 
 
 def refund_line(booking, staff, amount, reason, **line):
@@ -73,7 +62,7 @@ def refund_part(booking, staff, reason, tickets=(), food=()):
             raise PartRefundNotAllowed('Something chosen has been '
                                        'refunded already.')
         now = timezone.now()
-        left = card_left(booking)
+        left = refund_balance(booking).card_left
         for ticket in chosen:
             card = min(ticket.price_pence, left)
             left -= card
