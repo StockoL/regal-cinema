@@ -4,6 +4,7 @@ its seats released, and the customer's money owed back (architecture
 
 import logging
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -25,6 +26,9 @@ from .services import (
 )
 
 logger = logging.getLogger(__name__)
+
+# How long a customer has to choose before they're refunded (4.11).
+CHOICE_DAYS = 7
 
 # The bookings a cancelled screening owes something to.
 STILL_SOLD = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]
@@ -162,3 +166,19 @@ def choose_voucher(cancellation):
         cancellation.outcome = Cancellation.Outcome.VOUCHER
         cancellation.save(update_fields=['outcome'])
     return cancellation
+
+
+def waiting_choice(booking):
+    """A cancelled screening's record still waiting for this booking's
+    customer to choose, or None. A booking with nothing paid has nothing
+    to choose. Reads prefetched cancellations where there are some."""
+    if not booking_value(booking):
+        return None
+    return next((c for c in booking.cancellations.all()
+                 if c.kind == Cancellation.Kind.SCREENING_CANCELLED
+                 and not c.outcome), None)
+
+
+def choice_deadline(cancellation):
+    """When the refund is made if the customer hasn't chosen."""
+    return cancellation.decided_at + timedelta(days=CHOICE_DAYS)

@@ -24,14 +24,23 @@ from membership.vouchers import VoucherRefused, find_voucher
 from payments.base import PaymentUnavailable
 from regal.ratelimit import rate_limit
 from screenings.models import Screening
+from screenings.templatetags.screenings_extras import pounds
 from venue.models import get_settings
 
 from .basket import BasketError
 from .forms import CancellationRequestForm
 from .handover import remember_booking
 from .models import Booking, SeatBooking
+from .screening_cancellation import (
+    ChoiceMade,
+    choice_deadline,
+    choose_refund,
+    choose_voucher,
+    waiting_choice,
+)
 from .services import (
     CancellationNotAllowed,
+    CardRefundNotPossible,
     FoodChanged,
     HoldTimeUsedUp,
     HoldsExpired,
@@ -42,8 +51,10 @@ from .services import (
     apply_membership,
     basket_lines,
     basket_total,
+    booking_value,
     cancel_pending_booking,
     cancellation_state,
+    card_refund_possible,
     drop_unusable_promo,
     drop_unusable_voucher,
     promo_discount,
@@ -504,13 +515,14 @@ def booking_list(request):
         ), Prefetch(
             'order_items',
             queryset=OrderItem.objects.select_related('product'),
-        ), 'vouchers_issued')
+        ), 'vouchers_issued', 'cancellations')
         .order_by('screening__date_time')
     )
     now = timezone.now()
     venue = get_settings()
     for booking in bookings:
         booking.cancel_state = cancellation_state(booking, venue)
+        booking.screening_choice = waiting_choice(booking)
     profile = Profile.objects.select_related('membership_tier').get(
         user=request.user)
     return render(request, 'bookings/booking_list.html', {
@@ -569,3 +581,51 @@ def booking_cancel(request, reference):
     request.session.pop(session_key_for(screening), None)
     messages.success(request, 'Your seats have been released.')
     return redirect('bookings:screening_seats', pk=screening.pk)
+
+
+@login_required
+def screening_cancelled_choice(request, reference):
+    """The customer of a cancelled screening takes a refund, which is
+    the default, or a voucher instead (journey 16; 4.11). Once they've
+    chosen, the page has gone."""
+    booking = get_object_or_404(
+        request.user.bookings.select_related('screening__film',
+                                             'screening__screen'),
+        reference=reference,
+    )
+    cancellation = waiting_choice(booking)
+    if request.method == 'POST':
+        choice = request.POST.get('choice')
+        if cancellation is None and choice in ('refund', 'voucher'):
+            messages.info(request, "You've already chosen for this "
+                                   'booking.')
+            return redirect('bookings:booking_list')
+        value = pounds(booking_value(booking))
+        try:
+            if choice == 'refund':
+                choose_refund(cancellation)
+                messages.success(request, f'Your refund of {value} is on '
+                                          'its way. Card refunds usually '
+                                          'take 5 to 10 working days.')
+                return redirect('bookings:booking_list')
+            if choice == 'voucher':
+                choose_voucher(cancellation)
+                voucher = booking.vouchers_issued.latest('pk')
+                messages.success(request, f'Your voucher {voucher.code} '
+                                          f'for {value} is with your '
+                                          'booking below.')
+                return redirect('bookings:booking_list')
+        except ChoiceMade:
+            messages.info(request, "You've already chosen for this "
+                                   'booking.')
+            return redirect('bookings:booking_list')
+        except CardRefundNotPossible:
+            pass
+    if cancellation is None:
+        raise Http404('There is nothing to choose for this booking.')
+    return render(request, 'bookings/screening_cancelled_choice.html', {
+        'booking': booking,
+        'value_pence': booking_value(booking),
+        'refund_here': card_refund_possible(booking),
+        'deadline': choice_deadline(cancellation),
+    })

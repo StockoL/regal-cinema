@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Refund or voucher{% endblock %}
+
+{% block content %}
+<div class="wrapper region">
+  <div class="center flow">
+    <div class="heading-rule">
+      <h1>Refund or voucher</h1>
+      <span class="heading-rule__line" aria-hidden="true"></span>
+    </div>
+    <div class="alert flow" data-status="warning">
+      {% include '_alert_status.html' with status='warning' %}
+      <p>This screening has been cancelled, and we're sorry for the trouble. You can have everything you paid back, {{ value_pence|pounds }}, or a voucher for the same amount if you'd rather book something else.</p>
+    </div>
+    <h2>Your booking</h2>
+    <ul class="flow" role="list">{% include 'bookings/_booking_card.html' %}</ul>
+    {% if refund_here %}
+      <form class="card booking-panel flow" method="post">
+        {% csrf_token %}
+        <h2>A refund</h2>
+        <p>{% if booking.voucher_applied_pence %}{{ booking.amount_charged_pence|pounds }} goes back to the card you paid with and {{ booking.voucher_applied_pence|pounds }} back on your voucher.{% else %}It goes back to the card you paid with.{% endif %} Card refunds usually take 5 to 10 working days. If you don't choose, we'll refund you automatically on {{ deadline|date:"l j F" }}.</p>
+        <button class="button booking-next" type="submit" name="choice" value="refund" data-variant="primary">Refund {{ value_pence|pounds }}{% if not booking.voucher_applied_pence %} to my card{% endif %}</button>
+      </form>
+    {% else %}
+      <div class="card booking-panel flow">
+        <h2>A refund</h2>
+        <p>You paid at the box office, so your card is refunded there. Please call us on <a href="tel:{{ venue.phone|cut:' ' }}">{{ venue.phone }}</a>, or choose a voucher below.</p>
+      </div>
+    {% endif %}
+    <form class="card booking-panel flow" method="post">
+      {% csrf_token %}
+      <h2>A voucher</h2>
+      <p>Valid for one year, for any film, and anything you don't spend stays on it.</p>
+      <button class="button booking-next" type="submit" name="choice" value="voucher" data-variant="secondary">A voucher for {{ value_pence|pounds }} instead</button>
+    </form>
+    <p><a href="{% url 'bookings:booking_list' %}">Back to my bookings</a></p>
+  </div>
+</div>
+{% endblock %}

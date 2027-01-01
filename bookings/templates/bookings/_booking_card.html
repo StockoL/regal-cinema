@@ -11,5 +11,6 @@ that's past and offer_cancel to show the way to cancel.{% endcomment %}
   {% include 'bookings/_booking_lines.html' with lines=booking.price_lines %}
   {% if booking.status == 'refunded' %}<p class="booking-total"><span>Total refunded</span> <strong>{{ booking.amount_charged_pence|pounds }}</strong></p>{% elif booking.amount_charged_pence is not None %}{% include 'bookings/_booking_paid.html' %}{% endif %}
   {% for voucher in booking.vouchers_issued.all %}<p class="booking-card__voucher">Voucher <strong class="nowrap">{{ voucher.code }}</strong> for {{ voucher.initial_value_pence|pounds }}, valid until {{ voucher.expires_at|date:"j F Y" }}. It has been emailed to you.</p>{% endfor %}
+  {% if booking.screening_choice %}<p><a class="button booking-next" data-variant="primary" href="{% url 'bookings:screening_cancelled_choice' booking.reference %}">Choose a refund or a voucher</a></p>{% endif %}
   {% if offer_cancel and booking.cancel_state %}<p><a class="button booking-next" data-variant="secondary" href="{% url 'bookings:cancellation_request' booking.reference %}">Request a cancellation</a></p>{% endif %}
 </li>

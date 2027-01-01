@@ -4,6 +4,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from bookings import screening_cancellation
@@ -23,6 +24,7 @@ from bookings.screening_cancellation import (
 )
 from bookings.services import CardRefundNotPossible, request_cancellation
 from bookings.tests.test_holds import make_screening
+from bookings.tests.test_views import text_of
 from membership.models import Voucher
 from screenings.models import TicketType
 from staff.models import AuditLogEntry
@@ -276,3 +278,70 @@ class CustomerChoiceTests(ScreeningWithBookings):
         )
         with self.assertRaises(ChoiceMade):
             choose_voucher(other)
+
+
+class CustomerChoicePageTests(ScreeningWithBookings):
+    """Where the customer of a cancelled screening chooses, from My
+    bookings (journey 16, "Customer's choice"; architecture 4.11)."""
+
+    def setUp(self):
+        super().setUp()
+        self.booking = self.paid(self.seats[0], 'a@example.com')
+        self.cancel()
+        self.client.force_login(self.booking.user)
+        self.url = reverse('bookings:screening_cancelled_choice',
+                           args=[self.booking.reference])
+
+    def test_my_bookings_links_to_it(self):
+        response = self.client.get(reverse('bookings:booking_list'))
+        self.assertContains(response, f'href="{self.url}"')
+        self.assertContains(response, 'Choose a refund or a voucher')
+
+    def test_it_offers_a_refund_first_and_a_voucher_instead(self):
+        text = text_of(self.client.get(self.url).content.decode())
+        self.assertIn('This screening has been cancelled', text)
+        refund = text.index('Refund £9.50 to my card')
+        voucher = text.index('A voucher for £9.50 instead')
+        self.assertLess(refund, voucher)
+        deadline = timezone.localtime(
+            self.booking.cancellations.get().decided_at
+            + timedelta(days=7))
+        self.assertIn(f'refund you automatically on '
+                      f'{deadline:%A} {deadline.day} {deadline:%B}', text)
+
+    def test_choosing_a_refund_refunds_it(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.url, {'choice': 'refund'},
+                                        follow=True)
+        self.assertRedirects(response, reverse('bookings:booking_list'))
+        self.assertContains(response, 'Your refund of £9.50 is on its way')
+        self.assertEqual(Refund.objects.get().amount_pence, 950)
+
+    def test_choosing_a_voucher_gives_one(self):
+        response = self.client.post(self.url, {'choice': 'voucher'},
+                                    follow=True)
+        voucher = Voucher.objects.get()
+        self.assertContains(response, voucher.code)
+
+    def test_once_chosen_the_page_has_gone(self):
+        self.client.post(self.url, {'choice': 'voucher'})
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        response = self.client.post(self.url, {'choice': 'refund'},
+                                    follow=True)
+        self.assertContains(response, 'already chosen')
+        self.assertFalse(Refund.objects.exists())
+
+    def test_a_card_paid_at_the_venue_is_refunded_there(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            payment_method=Booking.PaymentMethod.CARD_IN_PERSON,
+            stripe_payment_intent_id='',
+        )
+        response = self.client.get(self.url)
+        self.assertNotContains(response, 'value="refund"')
+        self.assertContains(response, 'box office')
+        self.assertContains(response, 'value="voucher"')
+
+    def test_nobody_else_can_see_it(self):
+        self.client.force_login(get_user_model().objects.create_user(
+            'b@example.com', 'a-long-pw-1'))
+        self.assertEqual(self.client.get(self.url).status_code, 404)
