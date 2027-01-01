@@ -139,3 +139,7 @@ class VenueSettingsPageTests(TestCase):
                                             self.form(cancellation_fee=fee))
                 self.assertContains(response, 'aria-invalid="true"')
         self.assertEqual(get_settings().cancellation_fee_pence, 0)
+
+    def test_the_staff_menu_links_here(self):
+        response = self.client.get(reverse('staff:home'))
+        self.assertContains(response, f'href="{self.url}"')

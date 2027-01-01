@@ -34,7 +34,7 @@ convenience, and each page still checks the permission (4.9).{% endcomment %}
       <li><a href="{% url 'venue_staff:online_sales' %}"{% if current == 'venue_staff:online_sales' %} aria-current="page"{% endif %}>Online sales</a></li>
     {% endif %}
     {% if perms.venue.manage_venue_settings %}
-      <li><a href="{% url 'admin:venue_venuesettings_change' 1 %}">Venue settings</a></li>
+      <li><a href="{% url 'venue_staff:settings' %}"{% if current == 'venue_staff:settings' %} aria-current="page"{% endif %}>Venue settings</a></li>
     {% endif %}
     <li><a href="{% url 'admin:index' %}">Admin</a></li>
   </ul>

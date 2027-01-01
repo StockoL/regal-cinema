@@ -18,7 +18,7 @@
       {% if perms.membership.view_promocode %}<li><a href="{% url 'membership_staff:promo_codes' %}">Promo codes</a></li>{% endif %}
       {% if perms.staff.view_sales_dashboard %}<li><a href="{% url 'staff:reports' %}">Reports</a></li>{% endif %}
       {% if perms.venue.pause_online_sales %}<li><a href="{% url 'venue_staff:online_sales' %}">Pause or resume online sales</a></li>{% endif %}
-      {% if perms.venue.manage_venue_settings %}<li><a href="{% url 'admin:venue_venuesettings_change' 1 %}">Venue settings</a></li>{% endif %}
+      {% if perms.venue.manage_venue_settings %}<li><a href="{% url 'venue_staff:settings' %}">Venue settings</a></li>{% endif %}
       <li><a href="{% url 'admin:index' %}">The admin, for films, screenings, seat plans and ticket types</a></li>
     </ul>
   </div>
