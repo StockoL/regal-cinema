@@ -6,14 +6,27 @@ from django.test import TestCase
 from django.utils import timezone
 
 from bookings.balance import refund_balance
-from bookings.models import Booking, Refund, SeatBooking
+from bookings.models import Booking, Cancellation, Refund, SeatBooking
 from bookings.part_refunds import PartRefundNotAllowed, refund_part
+from bookings.screening_cancellation import (
+    cancel_screening,
+    choose_refund,
+    choose_voucher,
+    refund_unchosen,
+    waiting_choice,
+)
+from bookings.services import (
+    approve_cancellation,
+    refund_cancellation,
+    request_cancellation,
+)
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
 from membership.models import Voucher
 from payments.fake import FakeProvider
 from screenings.models import TicketType
 from staff.models import AuditLogEntry
+from venue.models import VenueSettings
 
 
 class PartRefundCase(TestCase):
@@ -257,3 +270,103 @@ class VoucherRemainderTests(PartRefundCase):
         self.assertFalse(Refund.objects.exists())
         self.voucher.refresh_from_db()
         self.assertEqual(self.voucher.remaining_value_pence, 0)
+
+
+class WholeRefundAfterPartTests(PartRefundCase):
+    """Whatever ends a booking later, a customer's cancellation or a
+    cancelled screening, pays back only what the part refund left, card
+    and voucher apart (4.11, 4.13, 4.22, 4.32). The booking was £9.50
+    by card and £9.50 by voucher, and the first ticket's refund took
+    all the card."""
+
+    def setUp(self):
+        super().setUp()
+        self.voucher = Voucher.objects.create(
+            initial_value_pence=950, remaining_value_pence=0,
+            source=Voucher.Source.BOOKING_CANCELLED,
+        )
+        self.booking.amount_charged_pence = 950
+        self.booking.voucher_used = self.voucher
+        self.booking.voucher_applied_pence = 950
+        self.booking.save()
+        self.refund([self.tickets[0]])
+
+    def card_refunds(self):
+        return list(Refund.objects.filter(seat_booking__isnull=True)
+                    .values_list('amount_pence', flat=True))
+
+    def voucher_left(self):
+        self.voucher.refresh_from_db()
+        return self.voucher.remaining_value_pence
+
+    def screening_cancelled(self):
+        cancel_screening(self.screening, self.staff, 'Projector fault')
+        return Cancellation.objects.get(
+            kind=Cancellation.Kind.SCREENING_CANCELLED)
+
+    def test_a_customer_cancellation_gives_a_voucher_for_what_is_left(self):
+        approve_cancellation(request_cancellation(self.booking),
+                             self.staff, 'Agreed')
+        issued = Voucher.objects.get(source_booking=self.booking)
+        self.assertEqual(issued.initial_value_pence, 950)
+
+    def test_the_cancellation_fee_comes_off_what_is_left(self):
+        VenueSettings.objects.update(cancellation_fee_pence=150)
+        approve_cancellation(request_cancellation(self.booking),
+                             self.staff, 'Agreed')
+        issued = Voucher.objects.get(source_booking=self.booking)
+        self.assertEqual(issued.initial_value_pence, 800)
+
+    def test_a_manager_refund_sends_nothing_more_to_the_card(self):
+        refund_cancellation(request_cancellation(self.booking),
+                            self.staff, 'Agreed')
+        self.assertEqual(self.card_refunds(), [])
+        self.assertEqual(self.voucher_left(), 950)
+
+    def test_a_cancelled_screening_refund_pays_only_what_is_left(self):
+        choose_refund(self.screening_cancelled())
+        self.assertEqual(self.card_refunds(), [])
+        self.assertEqual(self.voucher_left(), 950)
+        self.assertEqual(refund_balance(self.booking).left, 0)
+
+    def test_a_cancelled_screening_voucher_is_for_what_is_left(self):
+        choose_voucher(self.screening_cancelled())
+        issued = Voucher.objects.get(
+            source=Voucher.Source.SCREENING_CANCELLED)
+        self.assertEqual(issued.initial_value_pence, 950)
+
+    def test_the_automatic_refund_pays_only_what_is_left(self):
+        cancellation = self.screening_cancelled()
+        Cancellation.objects.filter(pk=cancellation.pk).update(
+            decided_at=timezone.now() - timedelta(days=8))
+        self.assertEqual(refund_unchosen(), 1)
+        self.assertEqual(self.card_refunds(), [])
+        self.assertEqual(self.voucher_left(), 950)
+
+    def test_nothing_left_means_nothing_to_choose(self):
+        self.refund([self.tickets[1]])
+        self.booking.refresh_from_db()
+        cancel_screening(self.screening, self.staff, 'Projector fault')
+        self.assertIsNone(waiting_choice(self.booking))
+        self.assertEqual(refund_unchosen(), 0)
+
+
+class WholeCardRefundAfterPartTests(PartRefundCase):
+    """Paid £19 by card, £9.50 of it refunded already: a whole refund
+    later sends the other £9.50, not £19."""
+
+    def setUp(self):
+        super().setUp()
+        self.refund([self.tickets[0]])
+
+    def test_a_manager_refund_sends_the_rest(self):
+        refund_cancellation(request_cancellation(self.booking),
+                            self.staff, 'Agreed')
+        whole = Refund.objects.get(seat_booking__isnull=True)
+        self.assertEqual(whole.amount_pence, 950)
+
+    def test_a_cancelled_screening_refund_sends_the_rest(self):
+        cancel_screening(self.screening, self.staff, 'Projector fault')
+        choose_refund(Cancellation.objects.get())
+        whole = Refund.objects.get(seat_booking__isnull=True)
+        self.assertEqual(whole.amount_pence, 950)

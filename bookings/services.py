@@ -25,6 +25,7 @@ from staff.audit import log_action
 from staff.models import AuditLogEntry
 from venue.models import get_settings
 
+from .balance import refund_balance
 from .basket import check_basket
 from .emails import (
     queue_booking_confirmation,
@@ -508,7 +509,8 @@ def booking_value(booking):
 
 def approve_cancellation(cancellation, staff, note, food_note=''):
     """Staff agree to a customer's request (4.22). The customer gets a
-    voucher for the booking's value less the venue's cancellation fee,
+    voucher for what is left of the booking's value after any part
+    refund (4.32), less the venue's cancellation fee,
     the seats go back on sale at once, the booking is cancelled, and the
     decision is logged with the voucher. The customer is emailed the
     code. Its food goes too, and food already started needs a
@@ -519,7 +521,7 @@ def approve_cancellation(cancellation, staff, note, food_note=''):
         booking = cancellation.booking
         cancel_started_food(booking, staff, food_note)
         fee = get_settings().cancellation_fee_pence
-        value = max(booking_value(booking) - fee, 0)
+        value = max(refund_balance(booking).left - fee, 0)
         voucher = Voucher.objects.create(
             initial_value_pence=value, remaining_value_pence=value,
             source=Voucher.Source.BOOKING_CANCELLED, source_booking=booking,
@@ -554,12 +556,13 @@ def card_refund_possible(booking):
 
 def refund_cancellation(cancellation, staff, note, food_note=''):
     """A Manager refunds a customer's request to the card instead of
-    giving a voucher, the exception in 4.22. What the card paid goes
-    back in full, with no cancellation fee, and what a voucher paid goes
-    back on the voucher. The seats go back on sale, the booking is
-    refunded, and the refund is logged with the reason. The view checks
-    refund_booking. Raises CardRefundNotPossible, changing nothing, if
-    the payment can't be refunded here."""
+    giving a voucher, the exception in 4.22. What is left of the card
+    payment goes back, with no cancellation fee, and what is left of
+    the voucher's share goes back on the voucher (refund_whats_left).
+    The seats go back on sale, the booking is refunded, and the refund
+    is logged with the reason. The view checks refund_booking. Raises
+    CardRefundNotPossible, changing nothing, if the payment can't be
+    refunded here."""
     with transaction.atomic():
         cancellation = decide(cancellation, staff, note,
                               Cancellation.Status.APPROVED)
@@ -567,21 +570,30 @@ def refund_cancellation(cancellation, staff, note, food_note=''):
         if not card_refund_possible(booking):
             raise CardRefundNotPossible()
         cancel_started_food(booking, staff, food_note)
+        # Before the booking is settled, while the balance is still open.
+        voucher = refund_whats_left(
+            booking, 'Cancelled at the customer\'s request', staff)
         cancellation.outcome = Cancellation.Outcome.REFUND
         cancellation.save()
         release_seats(booking)
         booking.status = Booking.Status.REFUNDED
         booking.save(update_fields=['status'])
-        if booking.amount_charged_pence:
-            queue_refund(booking, booking.stripe_payment_intent_id,
-                         booking.amount_charged_pence,
-                         'Cancelled at the customer\'s request',
-                         created_by=staff)
-        voucher = give_voucher_share_back(booking)
         log_action(staff, AuditLogEntry.Action.REFUND, note,
                    booking=booking, voucher=voucher)
         queue_cancellation_refunded(cancellation, voucher)
     return cancellation
+
+
+def refund_whats_left(booking, reason, created_by=None):
+    """Refund all that is left of a booking, as refund_balance works it
+    out, so a part refund is never paid twice (4.13, 4.32): the card's
+    share to the card and the voucher's share back on the voucher.
+    Returns that voucher, or None."""
+    balance = refund_balance(booking)
+    if balance.card_left:
+        queue_refund(booking, booking.stripe_payment_intent_id,
+                     balance.card_left, reason, created_by=created_by)
+    return give_voucher_share_back(booking, balance.voucher_left)
 
 
 def give_voucher_share_back(booking, amount=None):

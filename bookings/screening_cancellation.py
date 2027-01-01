@@ -16,6 +16,7 @@ from screenings.models import Screening
 from staff.audit import log_action
 from staff.models import AuditLogEntry
 
+from .balance import refund_balance
 from .emails import (
     queue_cancellation_approved,
     queue_cancellation_refunded,
@@ -26,8 +27,7 @@ from .services import (
     CardRefundNotPossible,
     booking_value,
     card_refund_possible,
-    give_voucher_share_back,
-    queue_refund,
+    refund_whats_left,
     release_seats,
 )
 
@@ -140,35 +140,33 @@ def open_choice(cancellation):
 
 
 def choose_refund(cancellation):
-    """Refund everything paid for a cancelled screening's booking: the
-    card's share to the card, and a voucher's share back on the voucher,
-    or a new one if it has expired (4.11, 4.13). Raises
-    CardRefundNotPossible, changing nothing, for a card paid at the
-    venue, which staff refund at the terminal."""
+    """Refund everything left of a cancelled screening's booking after
+    any part refund: the card's share to the card, and a voucher's share
+    back on the voucher, or a new one if it has expired (4.11, 4.13,
+    4.32). Raises CardRefundNotPossible, changing nothing, for a card
+    paid at the venue, which staff refund at the terminal."""
     with transaction.atomic():
         cancellation = open_choice(cancellation)
         booking = cancellation.booking
         if not card_refund_possible(booking):
             raise CardRefundNotPossible()
+        # Before the booking is settled, while the balance is still open.
+        voucher = refund_whats_left(booking, 'Screening cancelled')
         cancellation.outcome = Cancellation.Outcome.REFUND
         cancellation.save(update_fields=['outcome'])
         booking.status = Booking.Status.REFUNDED
         booking.save(update_fields=['status'])
-        if booking.amount_charged_pence:
-            queue_refund(booking, booking.stripe_payment_intent_id,
-                         booking.amount_charged_pence, 'Screening cancelled')
-        voucher = give_voucher_share_back(booking)
         queue_cancellation_refunded(cancellation, voucher)
     return cancellation
 
 
 def choose_voucher(cancellation):
-    """Give a voucher for everything paid for a cancelled screening's
-    booking, card and voucher together, with no fee (4.11)."""
+    """Give a voucher for everything left of a cancelled screening's
+    booking, card and voucher together, with no fee (4.11, 4.32)."""
     with transaction.atomic():
         cancellation = open_choice(cancellation)
         booking = cancellation.booking
-        value = booking_value(booking)
+        value = refund_balance(booking).left
         voucher = Voucher.objects.create(
             initial_value_pence=value, remaining_value_pence=value,
             source=Voucher.Source.SCREENING_CANCELLED, source_booking=booking,
@@ -181,13 +179,16 @@ def choose_voucher(cancellation):
 
 def waiting_choice(booking):
     """A cancelled screening's record still waiting for this booking's
-    customer to choose, or None. A booking with nothing paid has nothing
-    to choose. Reads prefetched cancellations where there are some."""
-    if not booking_value(booking):
+    customer to choose, or None. A booking with nothing paid, or nothing
+    left after a part refund, has nothing to choose. Reads prefetched
+    cancellations where there are some, and only works out the balance
+    for a booking that has one waiting."""
+    waiting = next((c for c in booking.cancellations.all()
+                    if c.kind == Cancellation.Kind.SCREENING_CANCELLED
+                    and not c.outcome), None)
+    if waiting is None or not refund_balance(booking).left:
         return None
-    return next((c for c in booking.cancellations.all()
-                 if c.kind == Cancellation.Kind.SCREENING_CANCELLED
-                 and not c.outcome), None)
+    return waiting
 
 
 def choice_deadline(cancellation):
@@ -227,7 +228,7 @@ def refund_unchosen():
     ).select_related('booking')
     refunded = 0
     for cancellation in waiting:
-        if not booking_value(cancellation.booking):
+        if not refund_balance(cancellation.booking).left:
             continue
         try:
             choose_refund(cancellation)
