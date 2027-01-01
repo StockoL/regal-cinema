@@ -60,3 +60,10 @@ class VenueSettingsTests(TestCase):
             self.assertIn('seat_hold_minutes', caught.exception.error_dict)
         settings.seat_hold_minutes = 30
         settings.full_clean()
+
+    def test_a_booking_can_always_have_at_least_one_ticket(self):
+        settings = get_settings()
+        settings.max_tickets_per_booking = 0
+        with self.assertRaises(ValidationError) as caught:
+            settings.full_clean()
+        self.assertIn('max_tickets_per_booking', caught.exception.error_dict)

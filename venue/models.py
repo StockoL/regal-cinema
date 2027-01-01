@@ -59,6 +59,10 @@ class VenueSettings(models.Model):
             errors['seat_hold_minutes'] = (
                 f'A hold lasts from 1 to {HOLD_CAP_MINUTES} minutes.'
             )
+        if self.max_tickets_per_booking < 1:
+            errors['max_tickets_per_booking'] = (
+                'A booking has to be able to have at least one ticket.'
+            )
         if self.gift_voucher_max_pounds < self.gift_voucher_min_pounds:
             errors['gift_voucher_max_pounds'] = (
                 'The largest gift voucher must be at least the smallest.'
