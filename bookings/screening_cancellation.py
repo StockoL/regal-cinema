@@ -213,3 +213,25 @@ def queue_screening_cancelled(cancellation, site):
         },
         booking=booking,
     )
+
+
+def refund_unchosen():
+    """Refund every cancelled screening's booking whose customer hasn't
+    chosen within CHOICE_DAYS, which makes the refund the default
+    (4.11). A card paid at the venue is left for staff. Safe to run
+    twice: a choice is only ever made once. Returns how many were
+    refunded."""
+    waiting = Cancellation.objects.filter(
+        kind=Cancellation.Kind.SCREENING_CANCELLED, outcome='',
+        decided_at__lte=timezone.now() - timedelta(days=CHOICE_DAYS),
+    ).select_related('booking')
+    refunded = 0
+    for cancellation in waiting:
+        if not booking_value(cancellation.booking):
+            continue
+        try:
+            choose_refund(cancellation)
+        except (ChoiceMade, CardRefundNotPossible):
+            continue
+        refunded += 1
+    return refunded

@@ -1,9 +1,11 @@
 from datetime import timedelta
+from io import StringIO
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core import mail
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +25,7 @@ from bookings.screening_cancellation import (
     cancel_screening,
     choose_refund,
     choose_voucher,
+    refund_unchosen,
 )
 from bookings.services import CardRefundNotPossible, request_cancellation
 from bookings.tests.test_holds import make_screening
@@ -348,6 +351,62 @@ class CustomerChoiceTests(ScreeningWithBookings):
         )
         with self.assertRaises(ChoiceMade):
             choose_voucher(other)
+
+
+class RefundUnchosenTests(ScreeningWithBookings):
+    """A customer who hasn't chosen within seven days is refunded, which
+    is what makes the refund the default (architecture 4.11). The
+    scheduled job runs it, and running it twice changes nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.booking = self.paid(self.seats[0], 'a@example.com')
+        self.cancel()
+        self.cancellation = self.booking.cancellations.get()
+
+    def days_ago(self, days):
+        Cancellation.objects.filter(pk=self.cancellation.pk).update(
+            decided_at=timezone.now() - timedelta(days=days))
+
+    def run_job(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            return refund_unchosen()
+
+    def test_after_seven_days_the_refund_is_made(self):
+        self.days_ago(7)
+        self.assertEqual(self.run_job(), 1)
+        self.assertEqual(Refund.objects.get().amount_pence, 950)
+        self.cancellation.refresh_from_db()
+        self.assertEqual(self.cancellation.outcome,
+                         Cancellation.Outcome.REFUND)
+
+    def test_before_then_the_customer_can_still_choose(self):
+        self.days_ago(6)
+        self.assertEqual(self.run_job(), 0)
+        self.assertFalse(Refund.objects.exists())
+
+    def test_running_it_twice_refunds_once(self):
+        self.days_ago(8)
+        self.run_job()
+        self.assertEqual(self.run_job(), 0)
+        self.assertEqual(Refund.objects.count(), 1)
+
+    def test_a_card_paid_at_the_venue_is_left_for_staff(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            payment_method=Booking.PaymentMethod.CARD_IN_PERSON,
+            stripe_payment_intent_id='')
+        self.days_ago(8)
+        self.assertEqual(self.run_job(), 0)
+        self.cancellation.refresh_from_db()
+        self.assertEqual(self.cancellation.outcome, '')
+
+    def test_the_scheduled_command_runs_it(self):
+        self.days_ago(8)
+        out = StringIO()
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command('reconcile_pending', stdout=out)
+        self.assertIn('Refunded 1 cancelled screening booking', out.getvalue())
+        self.assertEqual(Refund.objects.count(), 1)
 
 
 class CustomerChoicePageTests(ScreeningWithBookings):
