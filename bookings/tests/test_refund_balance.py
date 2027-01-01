@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from accounts.models import get_system_user
-from bookings.balance import refund_balance
+from bookings.balance import balance_prefetch, refund_balance
 from bookings.models import Booking, Cancellation, Refund, SeatBooking
 from bookings.tests.test_holds import make_screening
 from concessions.models import OrderItem, Product
@@ -129,3 +129,13 @@ class RefundBalanceTests(TestCase):
         balance = refund_balance(self.booking)
         self.assertEqual(balance.card_paid, 3000)
         self.assertEqual(balance.left, 3000)
+
+    def test_prefetched_bookings_need_no_more_queries(self):
+        """A page listing bookings prefetches once, not per booking."""
+        self.refund(1000, seat_booking=self.ten)
+        self.refund(500, order_item=self.food)
+        booking = (Booking.objects.prefetch_related(*balance_prefetch())
+                   .get(pk=self.booking.pk))
+        with self.assertNumQueries(0):
+            balance = refund_balance(booking)
+        self.assertEqual(balance.left, 4000 - 1000 - 1000)

@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 
-from django.db.models import Q
+from django.db.models import Prefetch
 
-from .models import Booking, Cancellation
+from .models import Booking, Cancellation, Refund
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,29 @@ def line_value(refund, booking):
     return refund.order_item.charged_pence
 
 
+def balance_prefetch(path=''):
+    """What a list of bookings prefetches so refund_balance makes no
+    queries of its own for each one. path leads to the booking, such as
+    'booking__' from a Cancellation."""
+    return [
+        Prefetch(f'{path}refunds', queryset=Refund.objects.select_related(
+            'seat_booking', 'order_item')),
+        f'{path}cancellations',
+        f'{path}seats',
+    ]
+
+
+def prefetched(booking, name):
+    """A booking's related rows, from a prefetch if there was one."""
+    cache = getattr(booking, '_prefetched_objects_cache', {})
+    if name in cache:
+        return list(cache[name])
+    related = getattr(booking, name).all()
+    if name == 'refunds':
+        related = related.select_related('seat_booking', 'order_item')
+    return list(related)
+
+
 def refund_balance(booking):
     """The one place that works out what is left to refund on a
     booking, from what was paid and its Refund rows, never a stored
@@ -59,27 +82,28 @@ def refund_balance(booking):
 
     A whole-booking refund or voucher settles the booking: it's
     refunded, or a cancellation of it reached an outcome. Those read
-    this before they pay, and afterwards nothing is left."""
+    this before they pay, and afterwards nothing is left.
+
+    It reads rows prefetched with balance_prefetch where they are, so a
+    page listing bookings doesn't query again for each."""
     if booking.amount_charged_pence is None:
-        card_paid = sum(booking.seats.values_list('price_pence', flat=True))
+        card_paid = sum(sold.price_pence
+                        for sold in prefetched(booking, 'seats'))
     else:
         card_paid = booking.amount_charged_pence
-    refunds = list(
-        booking.refunds
-        .filter(Q(stripe_payment_intent_id=booking.stripe_payment_intent_id)
-                | Q(seat_booking__isnull=False)
-                | Q(order_item__isnull=False))
-        .select_related('seat_booking', 'order_item')
-    )
+    refunds = [
+        r for r in prefetched(booking, 'refunds')
+        if r.stripe_payment_intent_id == booking.stripe_payment_intent_id
+        or r.seat_booking_id or r.order_item_id
+    ]
     card_refunded = sum(r.amount_pence for r in refunds)
     voucher_refunded = sum(
         line_value(r, booking) - r.amount_pence for r in refunds
         if r.seat_booking_id or r.order_item_id
     )
     settled = (booking.status == Booking.Status.REFUNDED
-               or booking.cancellations
-               .filter(status=Cancellation.Status.APPROVED)
-               .exclude(outcome='').exists())
+               or any(c.status == Cancellation.Status.APPROVED and c.outcome
+                      for c in prefetched(booking, 'cancellations')))
     return RefundBalance(
         card_paid=card_paid,
         voucher_paid=booking.voucher_applied_pence,
