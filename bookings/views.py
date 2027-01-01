@@ -27,6 +27,7 @@ from screenings.models import Screening
 from screenings.templatetags.screenings_extras import pounds
 from venue.models import get_settings
 
+from .balance import refund_balance
 from .basket import BasketError
 from .forms import CancellationRequestForm
 from .handover import remember_booking
@@ -561,13 +562,14 @@ def cancellation_request(request, reference):
                                   'until they do.')
         return redirect('bookings:booking_list')
     charged = booking.amount_charged_pence
+    # What is left after any part refund, less the fee (4.22, 4.32).
     return render(request, 'bookings/cancellation_request.html', {
         'booking': booking,
         'state': state,
         'form': form,
         'venue': venue,
         'voucher_pence': (None if charged is None
-                          else max(booking.total_paid_pence
+                          else max(refund_balance(booking).left
                                    - venue.cancellation_fee_pence, 0)),
     })
 

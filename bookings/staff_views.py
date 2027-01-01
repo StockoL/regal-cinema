@@ -26,6 +26,7 @@ from .attention import (
     stuck_payments,
     unsent_emails,
 )
+from .balance import balance_prefetch, refund_balance
 from .emails import send_again
 from .forms import CancelScreeningForm
 from .models import (
@@ -80,16 +81,19 @@ def cancellation_list(request):
         ), Prefetch(
             'booking__order_items',
             queryset=OrderItem.objects.select_related('product'),
-        ))
+        ), *balance_prefetch('booking__', seats=False))
         .order_by('requested_at')
     )
     venue = get_settings()
     fee = venue.cancellation_fee_pence
     for cancellation in waiting:
+        # What approving or refunding would pay: what is left after any
+        # part refund (4.22, 4.32).
+        cancellation.balance = refund_balance(cancellation.booking)
         charged = cancellation.booking.amount_charged_pence
         cancellation.voucher_pence = (
             None if charged is None
-            else max(cancellation.booking.total_paid_pence - fee, 0)
+            else max(cancellation.balance.left - fee, 0)
         )
         cancellation.card_refund = card_refund_possible(cancellation.booking)
         # Food the venue has started on needs a Manager's note (4.3).

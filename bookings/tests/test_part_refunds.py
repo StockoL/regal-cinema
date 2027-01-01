@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from bookings.balance import refund_balance
@@ -21,6 +22,7 @@ from bookings.services import (
     request_cancellation,
 )
 from bookings.tests.test_holds import make_screening
+from bookings.tests.test_views import text_of
 from concessions.models import OrderItem, Product
 from membership.models import Voucher
 from payments.fake import FakeProvider
@@ -370,3 +372,40 @@ class WholeCardRefundAfterPartTests(PartRefundCase):
         choose_refund(Cancellation.objects.get())
         whole = Refund.objects.get(seat_booking__isnull=True)
         self.assertEqual(whole.amount_pence, 950)
+
+
+class CancellationPreviewAfterPartTests(PartRefundCase):
+    """What a customer's cancellation would pay back, as the customer
+    and staff see it before it's decided, is what the part refund left
+    (4.22, 4.32). £9.50 by card and £9.50 by voucher, and the first
+    ticket's refund took all the card."""
+
+    def setUp(self):
+        super().setUp()
+        self.voucher = Voucher.objects.create(
+            initial_value_pence=950, remaining_value_pence=0,
+            source=Voucher.Source.BOOKING_CANCELLED,
+        )
+        self.booking.amount_charged_pence = 950
+        self.booking.voucher_used = self.voucher
+        self.booking.voucher_applied_pence = 950
+        self.booking.save()
+        self.refund([self.tickets[0]])
+
+    def test_the_customer_is_offered_a_voucher_for_what_is_left(self):
+        self.client.force_login(self.customer)
+        text = text_of(self.client.get(reverse(
+            'bookings:cancellation_request', args=[self.booking.reference],
+        )).content.decode())
+        self.assertIn('a voucher for £9.50', text)
+        # The receipt above it keeps what was first paid.
+        self.assertIn('Total paid £19.00', text)
+
+    def test_staff_see_what_approving_or_refunding_would_pay(self):
+        request_cancellation(self.booking)
+        self.client.force_login(self.staff)
+        text = text_of(self.client.get(reverse(
+            'bookings_staff:cancellation_list')).content.decode())
+        self.assertIn('If approved: voucher for £9.50', text)
+        self.assertIn('If refunded: £9.50 back on their voucher', text)
+        self.assertNotIn('back to the card', text)

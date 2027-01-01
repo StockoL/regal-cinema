@@ -19,7 +19,7 @@
             {% if booking.order_items.all %}<p>Food and drink: {% for item in booking.order_items.all %}{{ item }}: {{ item.get_status_display }}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
             {% if cancellation.reason %}<blockquote><p>{{ cancellation.reason }}</p></blockquote>{% endif %}
             <p>If approved: {% if cancellation.voucher_pence is not None %}voucher for {{ cancellation.voucher_pence|pounds }}{% else %}a voucher for what was paid{% endif %} (fee {{ fee_pence|pounds }}), valid one year, and the seats are released{% if booking.order_items.all %} and the food cancelled{% endif %}.</p>
-            {% if perms.bookings.refund_booking and cancellation.card_refund %}<p>If refunded: {% if booking.amount_charged_pence %}{{ booking.amount_charged_pence|pounds }} back to the card{% if booking.voucher_applied_pence %} and {% endif %}{% endif %}{% if booking.voucher_applied_pence %}{{ booking.voucher_applied_pence|pounds }} back on their voucher{% endif %}, with no fee, and the seats are released{% if booking.order_items.all %} and the food cancelled{% endif %}.</p>{% endif %}
+            {% if perms.bookings.refund_booking and cancellation.card_refund %}<p>If refunded: {% with left=cancellation.balance %}{% if left.card_left %}{{ left.card_left|pounds }} back to the card{% if left.voucher_left %} and {% endif %}{% endif %}{% if left.voucher_left %}{{ left.voucher_left|pounds }} back on their voucher{% endif %}{% endwith %}, with no fee, and the seats are released{% if booking.order_items.all %} and the food cancelled{% endif %}.</p>{% endif %}
             {% if cancellation.food_started and not perms.concessions.cancel_started_food %}<p>The venue has started on the food, so only a Manager can approve this.</p>{% endif %}
             <form class="flow" method="post" action="{% url 'bookings_staff:cancellation_decline' cancellation.pk %}">
               {% csrf_token %}
@@ -35,7 +35,7 @@
               {% endif %}
               <div class="cluster">
                 {% if not cancellation.food_started or perms.concessions.cancel_started_food %}<button class="button" type="submit" data-variant="primary" formaction="{% url 'bookings_staff:cancellation_approve' cancellation.pk %}">Approve, issue voucher</button>{% endif %}
-                {% if perms.bookings.refund_booking and cancellation.card_refund %}{% if not cancellation.food_started or perms.concessions.cancel_started_food %}<button class="button" type="submit" data-variant="secondary" formaction="{% url 'bookings_staff:cancellation_refund' cancellation.pk %}">Refund {% if booking.amount_charged_pence %}{{ booking.amount_charged_pence|pounds }} to card{% else %}to the voucher{% endif %}</button>{% endif %}{% endif %}
+                {% if perms.bookings.refund_booking and cancellation.card_refund %}{% if not cancellation.food_started or perms.concessions.cancel_started_food %}<button class="button" type="submit" data-variant="secondary" formaction="{% url 'bookings_staff:cancellation_refund' cancellation.pk %}">Refund {% if cancellation.balance.card_left %}{{ cancellation.balance.card_left|pounds }} to card{% else %}to the voucher{% endif %}</button>{% endif %}{% endif %}
                 <button class="button" type="submit" data-variant="secondary">Decline</button>
               </div>
             </form>

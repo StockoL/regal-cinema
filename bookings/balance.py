@@ -48,16 +48,17 @@ def line_value(refund, booking):
     return refund.order_item.charged_pence
 
 
-def balance_prefetch(path=''):
+def balance_prefetch(path='', seats=True):
     """What a list of bookings prefetches so refund_balance makes no
     queries of its own for each one. path leads to the booking, such as
-    'booking__' from a Cancellation."""
-    return [
+    'booking__' from a Cancellation. seats=False for a page that
+    prefetches the seats its own way."""
+    lookups = [
         Prefetch(f'{path}refunds', queryset=Refund.objects.select_related(
             'seat_booking', 'order_item')),
         f'{path}cancellations',
-        f'{path}seats',
     ]
+    return lookups + [f'{path}seats'] if seats else lookups
 
 
 def prefetched(booking, name):
