@@ -72,6 +72,11 @@ class VenueSettingsPageTests(TestCase):
         self.assertContains(response, 'name="table_service_default"')
         self.assertContains(response, 'checked')
 
+    def test_each_venue_detail_says_where_customers_see_it(self):
+        text = text_of(self.client.get(self.url).content.decode())
+        self.assertEqual(text.count('Shown in the footer and on the '
+                                    'cancellation page.'), 2)
+
     def test_pausing_online_sales_is_left_to_its_own_page(self):
         response = self.client.get(self.url)
         self.assertNotContains(response, 'name="online_sales_paused"')

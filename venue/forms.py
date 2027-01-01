@@ -71,7 +71,8 @@ class VenueSettingsForm(forms.ModelForm):
             'phone': 'Shown in the footer and on the cancellation page.',
             'address': 'Shown in the footer once set. Leave it blank while '
                        'the venue is fictional.',
-            'opening_hours': 'Shown on the cancellation page.',
+            'opening_hours': 'Shown in the footer and on the cancellation '
+                             'page.',
         }
         error_messages = {
             field: {'required': 'Enter a whole number, 0 or more.',
