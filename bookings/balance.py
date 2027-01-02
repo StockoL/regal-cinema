@@ -77,6 +77,16 @@ def prefetched(booking, name):
     return list(related)
 
 
+def refunded_total(booking):
+    """What went back on a refunded booking, card and voucher together,
+    for the customer's booking card (4.13, 4.32). The card's share is
+    its Refund rows. Every way a booking ends up refunded gives the
+    voucher's share back whole, but only a confirmed booking took it:
+    a late payment's voucher was reserved at Pay and never used."""
+    voucher = booking.voucher_applied_pence if booking.paid_at else 0
+    return refund_balance(booking).card_refunded + voucher
+
+
 def refund_balance(booking):
     """The one place that works out what is left to refund on a
     booking, from what was paid and its Refund rows, never a stored

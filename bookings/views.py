@@ -27,7 +27,7 @@ from screenings.models import Screening
 from screenings.templatetags.screenings_extras import pounds
 from venue.models import get_settings
 
-from .balance import refund_balance
+from .balance import balance_prefetch, refund_balance
 from .basket import BasketError
 from .forms import CancellationRequestForm
 from .handover import remember_booking
@@ -517,7 +517,7 @@ def booking_list(request):
             'order_items',
             queryset=OrderItem.objects.select_related('product')
             .prefetch_related('refunds'),
-        ), 'vouchers_issued', 'cancellations')
+        ), 'vouchers_issued', *balance_prefetch(seats=False))
         .order_by('screening__date_time')
     )
     now = timezone.now()

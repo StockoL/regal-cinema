@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bookings.models import Booking
+from bookings.models import Booking, Refund
 from bookings.services import confirm_booking, start_booking
 from bookings.tests.test_views import make_future_screening, text_of
 from concessions.models import OrderItem, Product
@@ -133,7 +133,11 @@ class MyBookingsTests(TestCase):
     def test_a_refunded_booking_says_what_comes_back(self):
         booking = self.book(self.upcoming)
         booking.status = Booking.Status.REFUNDED
+        booking.stripe_payment_intent_id = 'pi_paid'
         booking.save()
+        Refund.objects.create(booking=booking, amount_pence=950,
+                              stripe_payment_intent_id='pi_paid',
+                              reason='Refunded', created_by=self.user)
         self.assertIn('Total refunded £9.50', self.words())
         self.assertNotIn('Total paid', self.words())
 
@@ -199,13 +203,14 @@ class MyBookingsTests(TestCase):
         """A fixed number of queries, however many bookings (4.33). The
         food and its products take one between them, the tickets'
         refunds one (the food's would be one more, with food on a
-        booking), the cancellations one, for a cancelled screening's
-        choice, and the profile and its tier one more."""
+        booking), the bookings' refunds and cancellations one each, for
+        the total refunded and a cancelled screening's choice, and the
+        profile and its tier one more."""
         self.book(self.upcoming, number=1)
         self.client.get(self.url)
-        with self.assertNumQueries(10):
+        with self.assertNumQueries(11):
             self.client.get(self.url)
         self.book(self.upcoming, number=2)
         self.book(self.past, number=3)
-        with self.assertNumQueries(10):
+        with self.assertNumQueries(11):
             self.client.get(self.url)

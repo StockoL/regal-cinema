@@ -236,6 +236,11 @@ class Booking(models.Model):
         return (self.amount_charged_pence or 0) + self.voucher_applied_pence
 
     @property
+    def total_refunded_pence(self):
+        from .balance import refunded_total
+        return refunded_total(self)
+
+    @property
     def dispute_open(self):
         return self.disputed_at is not None and self.dispute_closed_at is None
 

@@ -879,8 +879,46 @@ class RefundedLinesOnMyBookingsTests(PartRefundCase):
 
     def test_refunds_make_no_more_queries(self):
         self.client.get(self.url)
-        with self.assertNumQueries(11):
+        with self.assertNumQueries(12):
             self.client.get(self.url)
         self.refund([self.tickets[0]], food=[self.cola])
-        with self.assertNumQueries(11):
+        with self.assertNumQueries(12):
             self.client.get(self.url)
+
+
+class TotalRefundedTests(HalfByVoucherCase):
+    """A refunded booking on My bookings gives everything that went back,
+    the card's share and the voucher's, as refund_balance has it
+    (4.13, 4.32)."""
+
+    url = reverse('bookings:booking_list')
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.customer)
+        self.booking.paid_at = timezone.now()
+        self.booking.save()
+
+    def page(self):
+        return text_of(self.client.get(self.url).content.decode())
+
+    def test_a_whole_refund_counts_the_voucher_too(self):
+        refund_cancellation(request_cancellation(self.booking),
+                            self.staff, 'Agreed')
+        self.assertIn('Total refunded £19.00', self.page())
+
+    def test_refunding_every_line_counts_the_voucher_too(self):
+        self.refund([self.tickets[0]])
+        self.refund([self.tickets[1]])
+        self.assertIn('Total refunded £19.00', self.page())
+
+    def test_a_late_payment_never_took_the_voucher(self):
+        """The seats went before the payment arrived, so the voucher
+        reserved at Pay was never taken and only the card goes back."""
+        self.booking.status = Booking.Status.REFUNDED
+        self.booking.paid_at = None
+        self.booking.save()
+        Refund.objects.create(
+            booking=self.booking, amount_pence=950, reason='Late',
+            stripe_payment_intent_id='pi_paid', created_by=self.staff)
+        self.assertIn('Total refunded £9.50', self.page())
