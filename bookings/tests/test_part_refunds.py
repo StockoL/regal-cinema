@@ -423,8 +423,8 @@ class WholeRefundAfterPartTests(PartRefundCase):
 
     def test_the_refund_email_says_only_the_voucher_gets_money(self):
         choose_refund(self.screening_cancelled())
-        email = OutboundEmail.objects.get(
-            kind=OutboundEmail.Kind.REFUND_ISSUED)
+        email = OutboundEmail.objects.filter(
+            kind=OutboundEmail.Kind.REFUND_ISSUED).latest('pk')
         for body in (email.text_body, email.html_body):
             self.assertNotIn('to the card you paid with', body)
             self.assertIn('£9.50 you paid by voucher has gone back', body)
@@ -455,8 +455,8 @@ class WholeCardRefundAfterPartTests(PartRefundCase):
     def test_the_refund_email_says_what_goes_to_the_card(self):
         refund_cancellation(request_cancellation(self.booking),
                             self.staff, 'Agreed')
-        email = OutboundEmail.objects.get(
-            kind=OutboundEmail.Kind.REFUND_ISSUED)
+        email = OutboundEmail.objects.filter(
+            kind=OutboundEmail.Kind.REFUND_ISSUED).latest('pk')
         for body in (email.text_body, email.html_body):
             self.assertIn('refunding £9.50 to the card', body)
             self.assertNotIn('£19.00', body)
@@ -771,3 +771,74 @@ class FailedPartRefundTests(HalfByVoucherCase):
         self.assertEqual(retry_refunds(), {'retried': 1, 'succeeded': 1})
         self.assertEqual(retry_refunds(), {'retried': 0, 'succeeded': 0})
         self.assertEqual(len(FakeProvider.refunds), 1)
+
+
+class PartRefundEmailTests(HalfByVoucherCase):
+    """The customer is told what was refunded and where the money went,
+    through the outbox like every booking email (4.2, 4.32)."""
+
+    def email(self):
+        return OutboundEmail.objects.get(
+            kind=OutboundEmail.Kind.REFUND_ISSUED)
+
+    def test_the_customer_is_emailed(self):
+        self.refund([self.tickets[0]])
+        email = self.email()
+        self.assertEqual(email.recipient, 'a@example.com')
+        self.assertEqual(email.booking, self.booking)
+        self.assertIn(self.booking.reference, email.subject)
+
+    def test_it_names_what_was_refunded_at_its_price(self):
+        self.refund([self.tickets[0]])
+        self.assertIn(f'{self.tickets[0].seat.label}, Adult: £9.50',
+                      self.email().text_body)
+
+    def test_it_says_what_goes_to_the_card(self):
+        self.refund([self.tickets[0]])
+        body = self.email().text_body
+        self.assertIn("We're refunding £9.50 to the card you paid with.",
+                      body)
+        self.assertNotIn(self.voucher.code, body)
+
+    def test_it_gives_the_voucher_a_remainder_went_back_on(self):
+        self.refund([self.tickets[0]])
+        self.refund([self.tickets[1]])
+        body = OutboundEmail.objects.latest('pk').text_body
+        self.assertIn('£9.50 has gone back on your voucher', body)
+        self.assertIn(self.voucher.code, body)
+        self.assertNotIn('to the card', body)
+
+    def test_the_html_part_says_the_same(self):
+        self.refund(self.tickets)
+        html = self.email().html_body
+        self.assertIn('£9.50 to the card', html)
+        self.assertIn(self.voucher.code, html)
+
+    def test_a_free_line_has_nothing_to_pay_back(self):
+        food = self.add_food(1, 0)
+        self.refund(food=[food])
+        self.assertIn('There was nothing to pay for these, so nothing '
+                      'goes back.', self.email().text_body)
+
+    def test_the_rest_of_the_booking_stands(self):
+        self.refund([self.tickets[0]])
+        body = self.email().text_body
+        self.assertIn('The rest of your booking stands.', body)
+
+    def test_the_last_line_says_the_booking_is_refunded(self):
+        self.refund(self.tickets)
+        body = self.email().text_body
+        self.assertIn('That was everything on the booking, so it is now '
+                      'refunded.', body)
+        self.assertNotIn('The rest of your booking stands.', body)
+
+    def test_the_staff_reason_stays_in_the_log(self):
+        self.refund([self.tickets[0]], reason='Regular complainer')
+        self.assertNotIn('Regular complainer', self.email().text_body)
+        self.assertNotIn('Regular complainer', self.email().html_body)
+
+    def test_a_booking_without_an_account_gets_no_email(self):
+        self.booking.user = None
+        self.booking.save()
+        self.refund([self.tickets[0]])
+        self.assertFalse(OutboundEmail.objects.exists())

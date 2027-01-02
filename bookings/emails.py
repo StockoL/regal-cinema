@@ -111,6 +111,28 @@ def queue_cancellation_refunded(cancellation, voucher, paid_from):
     )
 
 
+def queue_part_refunded(booking, tickets, food, card_pence, voucher,
+                        voucher_pence, finished):
+    """Tell the customer which tickets or food lines were refunded, at
+    what each sold for, and where the money went: the card, the voucher
+    or, for lines nothing was paid for, nowhere (4.32). The staff
+    reason stays in the audit log."""
+    if booking.user is None:
+        return None
+    lines = ([(f'{t.seat.label}, {t.ticket_type}', t.price_pence)
+              for t in tickets]
+             + [(str(item), item.charged_pence) for item in food])
+    return queue_email(
+        OutboundEmail.Kind.REFUND_ISSUED, booking.user.email,
+        'part_refunded', {
+            'booking': booking, 'lines': lines, 'card_pence': card_pence,
+            'voucher': voucher, 'voucher_pence': voucher_pence,
+            'finished': finished,
+        },
+        booking=booking,
+    )
+
+
 def send_outbound_email(email_pk):
     """Send one queued email and record what happened. A failure is
     counted and kept, never raised, so it can't undo the change the

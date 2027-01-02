@@ -1,0 +1,23 @@
+{% autoescape off %}{% load screenings_extras %}We've refunded part of your booking.
+
+{{ booking.screening.film.title }}, {{ booking.screening.date_time|date:"l j F" }} at {{ booking.screening.date_time|time:"H:i" }}
+Booking reference: {{ booking.reference }}
+
+Refunded:
+{% for name, value in lines %}{{ name }}: {{ value|pounds }}
+{% endfor %}{% if card_pence %}
+We're refunding {{ card_pence|pounds }} to the card you paid with. Card refunds usually take 5 to 10 working days to appear.
+{% endif %}{% if voucher %}
+{{ voucher_pence|pounds }} has gone back on {% if voucher.source_booking_id == booking.pk %}a new voucher, since yours had expired{% else %}your voucher{% endif %}:
+{{ voucher.code }}
+
+It's valid until {{ voucher.expires_at|date:"j F Y" }}.
+{% endif %}{% if not card_pence and not voucher %}
+There was nothing to pay for these, so nothing goes back.
+{% endif %}
+{% if finished %}That was everything on the booking, so it is now refunded.{% else %}The rest of your booking stands.{% endif %}
+
+Questions? Call the box office on 01632 960 123.
+
+Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.
+{% endautoescape %}

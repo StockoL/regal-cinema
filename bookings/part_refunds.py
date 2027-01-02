@@ -6,6 +6,7 @@ from staff.audit import log_action
 from staff.models import AuditLogEntry
 
 from .balance import refund_balance
+from .emails import queue_part_refunded
 from .models import Booking, Refund
 from .services import (
     card_refund_possible,
@@ -66,7 +67,7 @@ def refund_part(booking, staff, reason, tickets=(), food=()):
             booking.seats.select_for_update(of=('self',))
             .filter(pk__in=[t.pk for t in tickets],
                     released_at__isnull=True, refunds__isnull=True)
-            .select_related('seat')
+            .select_related('seat', 'ticket_type')
         )
         items = list(
             booking.order_items.select_for_update(of=('self',))
@@ -113,3 +114,5 @@ def refund_part(booking, staff, reason, tickets=(), food=()):
                    + ('. Nothing is left on the booking, so it is '
                       'refunded.' if finished else ''),
                    booking=booking, user=booking.user)
+        queue_part_refunded(booking, chosen, items, card_total, voucher,
+                            voucher_total if voucher else 0, finished)

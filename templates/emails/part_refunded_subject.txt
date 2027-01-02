@@ -1,0 +1,1 @@
+Part of your Regal Cinema booking {{ booking.reference }} has been refunded
