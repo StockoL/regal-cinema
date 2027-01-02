@@ -842,3 +842,45 @@ class PartRefundEmailTests(HalfByVoucherCase):
         self.booking.save()
         self.refund([self.tickets[0]])
         self.assertFalse(OutboundEmail.objects.exists())
+
+
+class RefundedLinesOnMyBookingsTests(PartRefundCase):
+    """My bookings marks each ticket or food line refunded on its own, in
+    words, and keeps the total first paid, as the receipt does (4.32)."""
+
+    url = reverse('bookings:booking_list')
+
+    def setUp(self):
+        super().setUp()
+        self.cola = self.add_food()
+        self.client.force_login(self.customer)
+
+    def page(self):
+        return text_of(self.client.get(self.url).content.decode())
+
+    def test_a_refunded_ticket_is_marked(self):
+        self.refund([self.tickets[0]])
+        text = self.page()
+        self.assertIn(f'{self.tickets[0].seat.label}, Adult. Refunded',
+                      text)
+        self.assertNotIn(f'{self.tickets[1].seat.label}, Adult. Refunded',
+                         text)
+
+    def test_a_refunded_food_line_is_marked(self):
+        self.refund(food=[self.cola])
+        self.assertIn('Cola 2. Refunded', self.page())
+
+    def test_nothing_is_marked_before_a_refund(self):
+        self.assertNotIn('Refunded', self.page())
+
+    def test_the_total_first_paid_stays(self):
+        self.refund([self.tickets[0]])
+        self.assertIn('Total paid £25.00', self.page())
+
+    def test_refunds_make_no_more_queries(self):
+        self.client.get(self.url)
+        with self.assertNumQueries(11):
+            self.client.get(self.url)
+        self.refund([self.tickets[0]], food=[self.cola])
+        with self.assertNumQueries(11):
+            self.client.get(self.url)

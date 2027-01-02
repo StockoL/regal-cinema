@@ -197,14 +197,15 @@ class MyBookingsTests(TestCase):
 
     def test_more_bookings_make_no_more_queries(self):
         """A fixed number of queries, however many bookings (4.33). The
-        food and its products take one between them, the cancellations
-        one, for a cancelled screening's choice, and the profile and its
-        tier one more."""
+        food and its products take one between them, the tickets'
+        refunds one (the food's would be one more, with food on a
+        booking), the cancellations one, for a cancelled screening's
+        choice, and the profile and its tier one more."""
         self.book(self.upcoming, number=1)
         self.client.get(self.url)
-        with self.assertNumQueries(9):
+        with self.assertNumQueries(10):
             self.client.get(self.url)
         self.book(self.upcoming, number=2)
         self.book(self.past, number=3)
-        with self.assertNumQueries(9):
+        with self.assertNumQueries(10):
             self.client.get(self.url)

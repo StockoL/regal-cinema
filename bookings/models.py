@@ -519,3 +519,10 @@ class SeatBooking(models.Model):
 
     def __str__(self):
         return f'{self.seat} sold for {self.screening}'
+
+    @property
+    def is_refunded(self):
+        """Whether this ticket was refunded on its own. A failed refund
+        counts, since it's retried rather than made again (4.32). Reads
+        prefetched refunds where a page has them."""
+        return bool(self.refunds.all())

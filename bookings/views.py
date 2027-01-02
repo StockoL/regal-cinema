@@ -511,10 +511,12 @@ def booking_list(request):
             'seats',
             queryset=SeatBooking.objects.select_related('seat',
                                                         'ticket_type')
+            .prefetch_related('refunds')
             .order_by('-seat__area', 'seat__row_index', 'seat__column_index'),
         ), Prefetch(
             'order_items',
-            queryset=OrderItem.objects.select_related('product'),
+            queryset=OrderItem.objects.select_related('product')
+            .prefetch_related('refunds'),
         ), 'vouchers_issued', 'cancellations')
         .order_by('screening__date_time')
     )
