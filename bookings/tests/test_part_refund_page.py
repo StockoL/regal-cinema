@@ -37,6 +37,12 @@ class PartRefundPageTests(PartRefundCase):
         self.assertContains(self.client.get(self.guests),
                             f'href="{self.url}"')
 
+    def test_the_link_takes_the_link_colour(self):
+        """LooseLeaf colours a link with no class, so the class that keeps
+        it off a printed list goes on its wrapper."""
+        self.assertContains(self.client.get(self.guests),
+                            f'<a href="{self.url}">Refund part')
+
     def test_front_of_house_cant_refund(self):
         staff = get_user_model().objects.create_user(
             'foh@example.com', 'a-long-pw-1', is_staff=True)
