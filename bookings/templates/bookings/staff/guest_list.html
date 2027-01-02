@@ -18,7 +18,7 @@
       <tbody>
         {% for booking in bookings %}
           <tr>
-            <td><span class="nowrap">{{ booking.reference }}</span>{% if booking.status == 'cancellation_requested' %}<br>Cancellation requested{% endif %}</td>
+            <td><span class="nowrap">{{ booking.reference }}</span>{% if booking.status == 'cancellation_requested' %}<br>Cancellation requested{% endif %}{% if booking.part_refundable and perms.bookings.refund_booking %}<br><a class="no-print" href="{% url 'bookings_staff:part_refund' booking.reference %}">Refund part<span class="visually-hidden"> of {{ booking.reference }}</span></a>{% endif %}</td>
             <td>{% if booking.user %}{{ booking.user.email }}{% else %}At the venue{% endif %}</td>
             <td>
               <ul role="list">

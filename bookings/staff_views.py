@@ -28,7 +28,7 @@ from .attention import (
 )
 from .balance import balance_prefetch, refund_balance
 from .emails import send_again
-from .forms import CancelScreeningForm
+from .forms import CancelScreeningForm, PartRefundForm
 from .models import (
     Booking,
     Cancellation,
@@ -36,6 +36,7 @@ from .models import (
     Refund,
     SeatBooking,
 )
+from .part_refunds import PartRefundNotAllowed, refund_part
 from .screening_cancellation import (
     STILL_SOLD,
     ScreeningAlreadyStarted,
@@ -386,6 +387,9 @@ def guest_list(request, pk):
         Screening.objects.select_related('film', 'screen'), pk=pk
     )
     bookings = guests(screening)
+    for booking in bookings:
+        booking.part_refundable = (booking.status == Booking.Status.PAID
+                                   and card_refund_possible(booking))
     return render(request, 'bookings/staff/guest_list.html', {
         'screening': screening,
         'bookings': bookings,
@@ -393,6 +397,66 @@ def guest_list(request, pk):
         'checked_in_count': sum(1 for b in bookings if b.checked_in_at),
         'can_cancel': (not screening.is_cancelled
                        and screening.date_time > timezone.now()),
+    })
+
+
+def part_refund_state(booking, tickets, food):
+    """Whether a booking can be part refunded here: 'open', 'done'
+    with nothing left on it, 'terminal' when it was paid at the box
+    office, or 'not_paid' for one that isn't paid (4.32)."""
+    if booking.status == Booking.Status.REFUNDED or not (tickets or food):
+        return 'done'
+    if not card_refund_possible(booking):
+        return 'terminal'
+    if booking.status != Booking.Status.PAID:
+        return 'not_paid'
+    return 'open'
+
+
+@staff_permission_required('bookings.refund_booking')
+def part_refund(request, reference):
+    """A Manager refunds single tickets or food lines of a paid booking,
+    with a reason, from the guest list (journey 15, "Part refund"; 4.32).
+    Only lines not yet refunded are offered. refund_part works out where
+    the money goes and refuses a line refunded since the page loaded."""
+    booking = get_object_or_404(
+        Booking.objects.select_related('screening__film', 'screening__screen',
+                                       'user'),
+        reference=reference,
+    )
+    tickets = list(
+        booking.seats.filter(released_at__isnull=True, refunds__isnull=True)
+        .select_related('seat', 'ticket_type')
+        .order_by('-seat__area', 'seat__row_index', 'seat__column_index')
+    )
+    food = list(booking.order_items.filter(refunds__isnull=True)
+                .select_related('product'))
+    for item in food:
+        item.booking = booking
+    state = part_refund_state(booking, tickets, food)
+    form = PartRefundForm(request.POST or None, tickets=tickets, food=food)
+    if request.method == 'POST' and state == 'open' and form.is_valid():
+        try:
+            refund_part(
+                booking, request.user, form.cleaned_data['reason'],
+                tickets=[t for t in tickets
+                         if t.pk in form.cleaned_data['tickets']],
+                food=[i for i in food if i.pk in form.cleaned_data['food']],
+            )
+        except PartRefundNotAllowed as refused:
+            form.add_error(None, str(refused))
+        else:
+            messages.success(request,
+                             f'Part of {booking.reference} has been refunded.')
+            return redirect('bookings_staff:guest_list',
+                            pk=booking.screening.pk)
+    return render(request, 'bookings/staff/part_refund.html', {
+        'booking': booking,
+        'screening': booking.screening,
+        'form': form,
+        'state': state,
+        'left': refund_balance(booking).left,
+        'happened': booking.screening.date_time <= timezone.now(),
     })
 
 
