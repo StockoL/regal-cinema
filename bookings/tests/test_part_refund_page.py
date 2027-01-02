@@ -37,6 +37,10 @@ class PartRefundPageTests(PartRefundCase):
         self.assertContains(self.client.get(self.guests),
                             f'href="{self.url}"')
 
+    def test_the_address(self):
+        self.assertEqual(self.url,
+                         f'/staff/bookings/refund/{self.booking.reference}/')
+
     def test_the_link_takes_the_link_colour(self):
         """LooseLeaf colours a link with no class, so the class that keeps
         it off a printed list goes on its wrapper."""
