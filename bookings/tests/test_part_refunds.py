@@ -922,3 +922,41 @@ class TotalRefundedTests(HalfByVoucherCase):
             booking=self.booking, amount_pence=950, reason='Late',
             stripe_payment_intent_id='pi_paid', created_by=self.staff)
         self.assertIn('Total refunded £9.50', self.page())
+
+
+class GuestListRefundedFoodTests(PartRefundCase):
+    """The guest list, on screen and as a file, marks a food line
+    refunded on its own, so the door doesn't hand it over (4.32)."""
+
+    def setUp(self):
+        super().setUp()
+        self.cola = self.add_food()
+        self.booking.food_fulfilment = Booking.FoodFulfilment.BAR
+        self.booking.save()
+        self.client.force_login(self.staff)
+
+    def test_the_list_marks_it(self):
+        url = reverse('bookings_staff:guest_list', args=[self.screening.pk])
+        self.assertNotIn('Refunded', text_of(
+            self.client.get(url).content.decode()))
+        self.refund(food=[self.cola])
+        self.assertIn('Cola 2. Refunded',
+                      text_of(self.client.get(url).content.decode()))
+
+    def test_the_file_marks_it(self):
+        url = reverse('bookings_staff:guest_list_download',
+                      args=[self.screening.pk])
+        self.refund(food=[self.cola])
+        self.assertIn('2 × Cola 2. Refunded',
+                      self.client.get(url).content.decode())
+
+    def test_more_food_makes_no_more_queries(self):
+        """The food's refunds take one query, however many lines."""
+        url = reverse('bookings_staff:guest_list', args=[self.screening.pk])
+        self.refund(food=[self.cola])
+        self.client.get(url)
+        with self.assertNumQueries(11):
+            self.client.get(url)
+        self.add_food(3)
+        with self.assertNumQueries(11):
+            self.client.get(url)

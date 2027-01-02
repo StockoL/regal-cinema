@@ -349,7 +349,8 @@ AT_THE_DOOR = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]
 
 
 def guests(screening):
-    """A screening's bookings for the door, with their seats."""
+    """A screening's bookings for the door, with their seats, and their
+    food with its refunds, so a line refunded on its own is marked."""
     return list(
         screening.bookings.filter(status__in=AT_THE_DOOR)
         .select_related('user', 'checked_in_by')
@@ -359,21 +360,24 @@ def guests(screening):
             .order_by('-seat__area', 'seat__row_index', 'seat__column_index'),
         ), Prefetch(
             'order_items',
-            queryset=OrderItem.objects.select_related('product'),
+            queryset=OrderItem.objects.select_related('product')
+            .prefetch_related('refunds'),
         ))
         .order_by('reference')
     )
 
 
 def food_summary(booking):
-    """A booking's food on one line, for the guest list's file."""
+    """A booking's food on one line, for the guest list's file, with a
+    line refunded on its own marked (4.32)."""
     items = booking.order_items.all()
     if not items:
         return ''
     return (f'{booking.get_food_fulfilment_display()}: '
             + '; '.join(
                 f'{item.quantity} × {item.product.name}'
-                + (f'. {item.product.id_note}' if item.product.id_note
+                + ('. Refunded' if item.is_refunded
+                   else f'. {item.product.id_note}' if item.product.id_note
                    else '')
                 for item in items
             ))

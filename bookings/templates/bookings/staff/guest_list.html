@@ -30,7 +30,7 @@
               {% with food=booking.order_items.all %}{% if food %}
                 <p>{{ booking.get_food_fulfilment_display }}</p>
                 <ul role="list">
-                  {% for item in food %}<li>{{ item.quantity }} × {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</li>{% endfor %}
+                  {% for item in food %}<li>{{ item.quantity }} × {{ item.product.name }}{% if item.is_refunded %}. Refunded{% elif item.product.id_note %}. {{ item.product.id_note }}{% endif %}</li>{% endfor %}
                 </ul>
               {% else %}None{% endif %}{% endwith %}
             </td>
