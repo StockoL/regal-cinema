@@ -97,6 +97,13 @@ class OrderItem(models.Model):
         return f'{self.quantity} × {self.product}'
 
     @property
+    def is_refunded(self):
+        """Whether this line was refunded on its own, which cancels it
+        (4.32). A failed refund counts, since it's retried rather than
+        made again. Reads prefetched refunds where a page has them."""
+        return bool(self.refunds.all())
+
+    @property
     def line_total_pence(self):
         return self.quantity * self.unit_price_pence
 

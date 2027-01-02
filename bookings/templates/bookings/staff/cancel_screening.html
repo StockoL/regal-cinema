@@ -1,0 +1,22 @@
+{% extends 'staff_base.html' %}
+
+{% block title %}Cancel this screening: {{ screening.film.title }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1>Cancel this screening</h1>
+  <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, {{ screening.screen.name }}</p>
+  {% if started %}
+    <p>This screening has started, so it can't be cancelled here. Refund anyone owed from their booking.</p>
+  {% else %}
+    <p>{{ booking_count }} booking{{ booking_count|pluralize }} will be cancelled{% if box_office_count %}, and {{ box_office_count }} {{ box_office_count|pluralize:"was,were" }} paid at the box office. Refund those at the card terminal{% endif %}.</p>
+    <p>Everyone who booked online gets an email asking them to choose a refund or a voucher. If they haven't chosen after 7 days, their card is refunded.</p>
+    <form method="post" class="flow">
+      {% csrf_token %}
+      {{ form.reason.as_field_group }}
+      <button class="button" type="submit" data-variant="primary">Cancel this screening</button>
+    </form>
+  {% endif %}
+  <p><a href="{% url 'bookings_staff:guest_list' screening.pk %}">Back to the guest list</a></p>
+</div>
+{% endblock %}

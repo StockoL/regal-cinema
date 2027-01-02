@@ -1,11 +1,13 @@
 {% load screenings_extras %}{% comment %}What's in a booking: each seat with its ticket type and price, then any
 under 2s, then any food with how it's handed over, at the price it was
-ordered at, all after any membership discount. Needs lines, as pairs of a
-held or sold seat and its price in pence, and booking in the context.{% endcomment %}
+ordered at, all after any membership discount. A ticket or food line
+refunded on its own says so, at the price it sold for. Needs lines, as
+pairs of a held or sold seat and its price in pence, and booking in the
+context.{% endcomment %}
 <ul class="booking-lines" role="list">
   {% for line, price in lines %}
     <li>
-      <span>{{ line.seat.label }}, {{ line.ticket_type.name }}{% if line.ticket_type.proof_reminder %}. {{ line.ticket_type.proof_reminder }}{% endif %}</span>
+      <span>{{ line.seat.label }}, {{ line.ticket_type.name }}{% if line.is_refunded %}. Refunded{% elif line.ticket_type.proof_reminder %}. {{ line.ticket_type.proof_reminder }}{% endif %}</span>
       <span>{% if price %}{{ price|pounds }}{% else %}Free{% endif %}</span>
     </li>
   {% endfor %}
@@ -19,7 +21,7 @@ held or sold seat and its price in pence, and booking in the context.{% endcomme
     <li><span>Food and drink, {{ booking.get_food_fulfilment_display|lower }}</span></li>
     {% for item in food %}
       <li>
-        <span>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}{% if item.product.id_note %}. {{ item.product.id_note }}{% endif %}</span>
+        <span>{{ item.quantity }} <span aria-hidden="true">×</span> {{ item.product.name }}{% if item.is_refunded %}. Refunded{% elif item.product.id_note %}. {{ item.product.id_note }}{% endif %}</span>
         <span>{{ item.charged_pence|pounds }}</span>
       </li>
     {% endfor %}

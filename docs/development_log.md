@@ -808,6 +808,63 @@ OK
 
 That's 1664 tests, all passing, 19 of them in the two new files for the settings page and its service.
 
+### 2 January 2027: cancelling a screening
+
+A screening can fail at the last minute: a projector fault, a print that doesn't arrive. Until now the only way to deal with one was to cancel every booking by hand. A Manager holding `cancel_screening` can now cancel the whole screening from its guest list, with a reason that goes in the audit log and in every customer's email (journey 16; 4.11).
+
+<img src="screenshots/cancel-screening/cancel-screening-desktop.png" alt="The Cancel this screening page for Small Hours, Thursday 7 January at 17:30, Screen 2: 2 bookings will be cancelled, and 1 was paid at the box office, refund those at the card terminal; everyone who booked online gets an email asking them to choose a refund or a voucher, and after 7 days their card is refunded; a reason field and a Cancel this screening button">
+
+The page says what will happen before anything does. Cancelling marks the screening cancelled, then cancels each booking in its own transaction, with its seats released and a cancellation record saying why. One booking failing doesn't stop the rest, and running it again only picks up what is left, so a failure can be tried again from the summary. Seats someone is holding are let go, and a customer's own waiting cancellation request is closed by it.
+
+Each customer who booked online is emailed a link to choose a refund to their card or a voucher for everything they paid. The choice is made once, and it's confirmed by email. Anyone who hasn't chosen after seven days is refunded to their card by the scheduled job, which is safe to run twice. A booking paid at the box office went through the venue's own card terminal, so the site can't refund it. Its customer is pointed to the box office, and staff see it in the summary.
+
+<img src="screenshots/cancel-screening/screening-cancelled-desktop.png" alt="The Cancelled screening summary after cancelling: Done, the screening is cancelled; a table of each booking with its reference, customer, what was paid and what happens, one waiting for the customer to choose and refunded to the card on 9 January if they don't, and one paid at the venue to be refunded at the card terminal unless they choose a voucher">
+
+Once the screening is cancelled, the guest list links to this summary instead. It shows every booking as waiting, refunded, given a voucher, left for the card terminal or free, with the refund date for one still waiting. One line reads oddly: a walk-up sale has no account, so "unless they choose a voucher" can only mean choosing at the box office. I've left that for the polish week.
+
+I checked both pages at 1280 pixels in Chromium: no axe violations and no sideways scrolling. The tests are in `test_cancel_screening.py` (36) and `test_cancel_screening_pages.py` (17).
+
+Not done: a booking made free with a complimentary ticket isn't a payment method of its own yet, so it shows as free rather than complimentary.
+
+### 2 January 2027: refunding part of a booking
+
+A Manager can now refund single tickets or food lines of a paid booking: one ticket of a party that went home, or the drinks that never came (journey 15, "Part refund"; 4.32). Each paid booking the site can refund has a Refund part link on the guest list.
+
+<img src="screenshots/part-refunds/part-refund-chosen-desktop.png" alt="The Refund part of RGL-TNR94 page for The Lighthouse Keeper, Tuesday 5 January at 19:30: £30.00 is left to refund, each line goes back at the price it sold for, to the card first and then on the voucher, the customer is emailed, and a refunded ticket's seat goes back on sale; checkboxes for two tickets and two food lines with their prices, the child ticket at £7.50 and 2 Cola at £7.00 ticked, and the reason Child felt unwell and went home before the film started">
+
+The page offers each line not yet refunded at the price it sold for. Each refunded line gets its own `Refund` row linked to its ticket or food line, and the database allows one refund per line that hasn't failed. Before the screening a refunded ticket's seat goes back on sale. After it, the refund is goodwill and the seat stays sold. A reason is needed, and it stays in the audit log rather than going to the customer.
+
+<img src="screenshots/part-refunds/part-refund-errors-phone.png" alt="The same page on a phone after pressing Refund with nothing chosen and no reason: a Problem notice saying Choose a ticket or food line to refund, and the reason field outlined with Say why, so the log explains it later" width="300">
+
+The hard part wasn't the page. Once a booking can be refunded in pieces, every other refund has to know what is already gone. Before this, a customer's cancellation, a Manager's refund and a cancelled screening each worked from what the booking first cost, so any of them after a part refund would have paid the same money twice. I put the sum in one place, `refund_balance`, which works it out from what the card and the voucher paid and the booking's `Refund` rows, never a stored figure. Money goes back to the card first and then on the voucher, so neither ever gets back more than it paid. On a booking of £40, £25 by card and £15 by voucher, a £10 refund goes to the card, a later £20 goes £15 to the card and £5 on the voucher, and £10 of voucher is left. Every other refund, the cancellation previews, the cancelled-screening emails and the summary now read that balance. The receipt and My bookings keep the totals first paid.
+
+A booking becomes refunded once every ticket and food line on it has been refunded, not when the money runs out. A free ticket with £8 of food, the food refunded, is still a booking for a seat. A refunded food line counts as cancelled: it leaves the service list, and food that wasn't delivered goes back into stock. Delivered food stays counted as gone.
+
+<img src="screenshots/part-refunds/guest-list-refunded-desktop.png" alt="The guest list after the refund: Done, Part of RGL-TNR94 has been refunded; the booking now shows one seat, its food reads 2 × Cola. Refunded and 1 × Salted popcorn, and a Refund part link under its reference; the walk-up booking above has no link">
+
+The customer is emailed which lines were refunded and where the money went, and My bookings marks each refunded line in words.
+
+<img src="screenshots/part-refunds/part-refund-email.png" alt="The part refund email: Part of your booking has been refunded, The Lighthouse Keeper, Tuesday 5 January at 19:30, booking reference RGL-TNR94; Refunded: Stalls, row F, seat 6, Child: £7.50 and 2 × Cola: £7.00; We're refunding £14.50 to the card you paid with; The rest of your booking stands" width="400">
+
+<img src="screenshots/part-refunds/my-bookings-refunded-phone.png" alt="My bookings on a phone: The Lighthouse Keeper, confirmed, with Stalls, row F, seat 6, Child. Refunded at £7.50 and 2 × Cola. Refunded at £7.00, the other seat and the popcorn unmarked, and Total paid £30.00" width="300">
+
+Money going out twice is the failure that matters most here, so it has its own tests. A form sent twice pays once, and so does a repeat that adds a new line alongside one already refunded. Two Managers refunding from the same booking at the same moment, each on their own database connection, refund the same ticket once. When each refunds the last ticket left, the booking still ends up refunded, because the booking's row is locked while the refund is worked out. I checked each test by breaking what it guards: without the lock, the last-two-tickets test failed, and with a failed refund left out of the balance, two of the failed-refund tests did. A refund Stripe refuses stays marked failed and still counts as owed to the card, so the next line goes on the voucher instead of paying the card twice. It's sent again with the same idempotency key, by the scheduled job or by staff from the needs-attention page, and the fake provider shows it paid out once.
+
+The screenshots found two faults. The Refund part link came out in the browser's own blue, because LooseLeaf only colours links with no class and I had put the print-only class on the link. And its address repeated itself, `/staff/bookings/bookings/<reference>/refund/`. Both are fixed, each with a test. I checked the pages at 390 and 1280 pixels in Chromium: no axe violations and no sideways scrolling.
+
+One mistake of mine to record. The link first carried the booking reference as visually hidden text inside the table, which the table test refuses because hidden text can widen the page on a phone. My script for running the suite printed that failure above the total and still exited as if it had passed, and I read only the total. So six commits, from `5261bcb` to `4a7d602`, fail that one test. `6bcbdbe` moves the reference into the link's `aria-label` and the suite passes again. The script now fails outright when any test does.
+
+Not done: the reports haven't been checked for how they show a part refund, which is on the list for the final docs review. The tests are in `test_part_refunds.py` (87), `test_part_refund_page.py` (12) and `test_refund_balance.py` (11), with two more in `test_concurrency.py` and four in `test_refunds.py`. The suite, run in two halves at `6bcbdbe`:
+
+```text
+Ran 891 tests in 727.584s
+OK
+Ran 944 tests in 474.509s
+OK
+```
+
+That's 1835 tests, all passing.
+
 ### To be completed during development
 
 </details>

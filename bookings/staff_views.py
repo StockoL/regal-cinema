@@ -26,7 +26,9 @@ from .attention import (
     stuck_payments,
     unsent_emails,
 )
+from .balance import balance_prefetch, refund_balance
 from .emails import send_again
+from .forms import CancelScreeningForm, PartRefundForm
 from .models import (
     Booking,
     Cancellation,
@@ -34,11 +36,19 @@ from .models import (
     Refund,
     SeatBooking,
 )
+from .part_refunds import PartRefundNotAllowed, refund_part
+from .screening_cancellation import (
+    STILL_SOLD,
+    ScreeningAlreadyStarted,
+    cancel_screening,
+    choice_deadline,
+)
 from .services import (
     CancellationNotAllowed,
     CardRefundNotPossible,
     CheckInRefused,
     approve_cancellation,
+    booking_value,
     card_refund_possible,
     check_in,
     decline_cancellation,
@@ -72,16 +82,19 @@ def cancellation_list(request):
         ), Prefetch(
             'booking__order_items',
             queryset=OrderItem.objects.select_related('product'),
-        ))
+        ), *balance_prefetch('booking__', seats=False))
         .order_by('requested_at')
     )
     venue = get_settings()
     fee = venue.cancellation_fee_pence
     for cancellation in waiting:
+        # What approving or refunding would pay: what is left after any
+        # part refund (4.22, 4.32).
+        cancellation.balance = refund_balance(cancellation.booking)
         charged = cancellation.booking.amount_charged_pence
         cancellation.voucher_pence = (
             None if charged is None
-            else max(cancellation.booking.total_paid_pence - fee, 0)
+            else max(cancellation.balance.left - fee, 0)
         )
         cancellation.card_refund = card_refund_possible(cancellation.booking)
         # Food the venue has started on needs a Manager's note (4.3).
@@ -336,7 +349,8 @@ AT_THE_DOOR = [Booking.Status.PAID, Booking.Status.CANCELLATION_REQUESTED]
 
 
 def guests(screening):
-    """A screening's bookings for the door, with their seats."""
+    """A screening's bookings for the door, with their seats, and their
+    food with its refunds, so a line refunded on its own is marked."""
     return list(
         screening.bookings.filter(status__in=AT_THE_DOOR)
         .select_related('user', 'checked_in_by')
@@ -346,21 +360,24 @@ def guests(screening):
             .order_by('-seat__area', 'seat__row_index', 'seat__column_index'),
         ), Prefetch(
             'order_items',
-            queryset=OrderItem.objects.select_related('product'),
+            queryset=OrderItem.objects.select_related('product')
+            .prefetch_related('refunds'),
         ))
         .order_by('reference')
     )
 
 
 def food_summary(booking):
-    """A booking's food on one line, for the guest list's file."""
+    """A booking's food on one line, for the guest list's file, with a
+    line refunded on its own marked (4.32)."""
     items = booking.order_items.all()
     if not items:
         return ''
     return (f'{booking.get_food_fulfilment_display()}: '
             + '; '.join(
                 f'{item.quantity} × {item.product.name}'
-                + (f'. {item.product.id_note}' if item.product.id_note
+                + ('. Refunded' if item.is_refunded
+                   else f'. {item.product.id_note}' if item.product.id_note
                    else '')
                 for item in items
             ))
@@ -374,11 +391,168 @@ def guest_list(request, pk):
         Screening.objects.select_related('film', 'screen'), pk=pk
     )
     bookings = guests(screening)
+    for booking in bookings:
+        booking.part_refundable = (booking.status == Booking.Status.PAID
+                                   and card_refund_possible(booking))
     return render(request, 'bookings/staff/guest_list.html', {
         'screening': screening,
         'bookings': bookings,
         'seat_count': sum(len(b.seats.all()) for b in bookings),
         'checked_in_count': sum(1 for b in bookings if b.checked_in_at),
+        'can_cancel': (not screening.is_cancelled
+                       and screening.date_time > timezone.now()),
+    })
+
+
+def part_refund_state(booking, tickets, food):
+    """Whether a booking can be part refunded here: 'open', 'done'
+    with nothing left on it, 'terminal' when it was paid at the box
+    office, or 'not_paid' for one that isn't paid (4.32)."""
+    if booking.status == Booking.Status.REFUNDED or not (tickets or food):
+        return 'done'
+    if not card_refund_possible(booking):
+        return 'terminal'
+    if booking.status != Booking.Status.PAID:
+        return 'not_paid'
+    return 'open'
+
+
+@staff_permission_required('bookings.refund_booking')
+def part_refund(request, reference):
+    """A Manager refunds single tickets or food lines of a paid booking,
+    with a reason, from the guest list (journey 15, "Part refund"; 4.32).
+    Only lines not yet refunded are offered. refund_part works out where
+    the money goes and refuses a line refunded since the page loaded."""
+    booking = get_object_or_404(
+        Booking.objects.select_related('screening__film', 'screening__screen',
+                                       'user'),
+        reference=reference,
+    )
+    tickets = list(
+        booking.seats.filter(released_at__isnull=True, refunds__isnull=True)
+        .select_related('seat', 'ticket_type')
+        .order_by('-seat__area', 'seat__row_index', 'seat__column_index')
+    )
+    food = list(booking.order_items.filter(refunds__isnull=True)
+                .select_related('product'))
+    for item in food:
+        item.booking = booking
+    state = part_refund_state(booking, tickets, food)
+    form = PartRefundForm(request.POST or None, tickets=tickets, food=food)
+    if request.method == 'POST' and state == 'open' and form.is_valid():
+        try:
+            refund_part(
+                booking, request.user, form.cleaned_data['reason'],
+                tickets=[t for t in tickets
+                         if t.pk in form.cleaned_data['tickets']],
+                food=[i for i in food if i.pk in form.cleaned_data['food']],
+            )
+        except PartRefundNotAllowed as refused:
+            form.add_error(None, str(refused))
+        else:
+            messages.success(request,
+                             f'Part of {booking.reference} has been refunded.')
+            return redirect('bookings_staff:guest_list',
+                            pk=booking.screening.pk)
+    return render(request, 'bookings/staff/part_refund.html', {
+        'booking': booking,
+        'screening': booking.screening,
+        'form': form,
+        'state': state,
+        'left': refund_balance(booking).left,
+        'happened': booking.screening.date_time <= timezone.now(),
+    })
+
+
+@staff_permission_required('screenings.cancel_screening')
+def cancel_screening_page(request, pk):
+    """Cancel a whole screening, with a reason: every booking is
+    cancelled and each customer chooses a refund or a voucher (4.11).
+    The page says how many bookings it touches before anything
+    happens."""
+    screening = get_object_or_404(
+        Screening.objects.select_related('film', 'screen'), pk=pk
+    )
+    sold = screening.bookings.filter(status__in=STILL_SOLD)
+    if screening.is_cancelled and not sold.exists():
+        return redirect('bookings_staff:screening_cancelled',
+                        pk=screening.pk)
+    # Once cancelled, running it again only picks up bookings that
+    # failed the first time, so the start time no longer matters.
+    started = (not screening.is_cancelled
+               and screening.date_time <= timezone.now())
+    form = CancelScreeningForm(request.POST or None)
+    if request.method == 'POST' and not started and form.is_valid():
+        try:
+            cancel_screening(screening, request.user,
+                             form.cleaned_data['reason'],
+                             site=request.build_absolute_uri('/'))
+        except ScreeningAlreadyStarted:
+            started = True
+        else:
+            messages.success(request, 'The screening is cancelled.')
+            return redirect('bookings_staff:screening_cancelled',
+                            pk=screening.pk)
+    return render(request, 'bookings/staff/cancel_screening.html', {
+        'screening': screening,
+        'form': form,
+        'started': started,
+        'booking_count': sold.count(),
+        'box_office_count': sold.filter(
+            payment_method=Booking.PaymentMethod.CARD_IN_PERSON).count(),
+    })
+
+
+def cancelled_outcome(cancellation):
+    """What has happened to one booking of a cancelled screening, as a
+    short code for the summary page, with the refund, voucher or date it
+    needs (4.11)."""
+    booking = cancellation.booking
+    if not booking_value(booking):
+        return {'state': 'nothing'}
+    if cancellation.outcome == Cancellation.Outcome.REFUND:
+        # The cancellation's own refund, not an earlier part refund of
+        # one ticket or food line (4.32).
+        refunds = sorted((r for r in booking.refunds.all()
+                          if not (r.seat_booking_id or r.order_item_id)),
+                         key=lambda r: r.created_at)
+        return {'state': 'refund', 'refund': refunds[-1] if refunds else None}
+    if cancellation.outcome == Cancellation.Outcome.VOUCHER:
+        vouchers = booking.vouchers_issued.all()
+        return {'state': 'voucher', 'voucher': vouchers[0]}
+    balance = refund_balance(booking)
+    if not balance.left:
+        return {'state': 'refunded_before'}
+    if not card_refund_possible(booking):
+        return {'state': 'box_office', 'left': balance.left}
+    return {'state': 'waiting', 'deadline': choice_deadline(cancellation)}
+
+
+@staff_permission_required('screenings.cancel_screening')
+def screening_cancelled(request, pk):
+    """Each booking of a cancelled screening with the customer's
+    choice, the refunds staff still make at the terminal, and any
+    booking that couldn't be cancelled, to try again (4.11)."""
+    screening = get_object_or_404(
+        Screening.objects.select_related('film', 'screen'), pk=pk,
+        cancelled_at__isnull=False,
+    )
+    cancellations = (
+        Cancellation.objects
+        .filter(booking__screening=screening,
+                kind=Cancellation.Kind.SCREENING_CANCELLED)
+        .select_related('booking__user')
+        .prefetch_related('booking__vouchers_issued', 'booking__seats',
+                          *balance_prefetch('booking__', seats=False))
+        .order_by('booking__reference')
+    )
+    rows = [{'booking': c.booking, 'value': booking_value(c.booking),
+             **cancelled_outcome(c)} for c in cancellations]
+    return render(request, 'bookings/staff/screening_cancelled.html', {
+        'screening': screening,
+        'rows': rows,
+        'failed_count': screening.bookings.filter(
+            status__in=STILL_SOLD).count(),
     })
 
 

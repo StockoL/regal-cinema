@@ -337,7 +337,7 @@ Success: every cancellation or refund has a required reason and a named staff me
 | After the screening  | Given the screening has already happened, when a goodwill refund is made, then the money is handled and no seat is released.                                             | Could  |
 | Any time             | Given a booking inside the customer cutoff, when a staff member cancels it at the customer's request by phone, then it works, since the cutoff only limits self-service. | Must   |
 | Move seats           | Given a paid booking, when staff move it to other seats in the same screening with a reason, then the tickets and prices stay the same, the old seats are released and a new confirmation is sent. | Should |
-| Part refund          | Given a paid booking, when staff refund some tickets or food lines with a reason, then a `Refund` row is made for the snapshotted amount, and a failed one is retried and listed for staff. | Should |
+| Part refund          | Given a paid booking, when a Manager refunds some tickets or food lines from the guest list with a reason, then each gets a `Refund` row for its snapshotted amount, to the card first and then the voucher, the customer is emailed, and a failed one is retried and listed for staff. | Should |
 
 The cancellation queue on a tablet, with the manager-only refund and the recent decisions from the audit log.
 

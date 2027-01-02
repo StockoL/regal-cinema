@@ -90,10 +90,12 @@ def queue_cancellation_approved(cancellation, voucher):
     )
 
 
-def queue_cancellation_refunded(cancellation, voucher):
+def queue_cancellation_refunded(cancellation, voucher, paid_from):
     """Tell the customer their cancellation was refunded: what goes
     back to the card, and what went back on a voucher, with its code
-    (4.22)."""
+    (4.22). paid_from is the balance the refund paid out, so after a
+    part refund the email gives the rest, not what was first paid
+    (4.32)."""
     booking = cancellation.booking
     if booking.user is None:
         return None
@@ -101,7 +103,31 @@ def queue_cancellation_refunded(cancellation, voucher):
         OutboundEmail.Kind.REFUND_ISSUED, booking.user.email,
         'booking_refunded', {
             'booking': booking, 'cancellation': cancellation,
-            'voucher': voucher,
+            'voucher': voucher, 'card_pence': paid_from.card_left,
+            'voucher_pence': paid_from.voucher_left,
+            'part_refunded': paid_from.any_refunded,
+        },
+        booking=booking,
+    )
+
+
+def queue_part_refunded(booking, tickets, food, card_pence, voucher,
+                        voucher_pence, finished):
+    """Tell the customer which tickets or food lines were refunded, at
+    what each sold for, and where the money went: the card, the voucher
+    or, for lines nothing was paid for, nowhere (4.32). The staff
+    reason stays in the audit log."""
+    if booking.user is None:
+        return None
+    lines = ([(f'{t.seat.label}, {t.ticket_type}', t.price_pence)
+              for t in tickets]
+             + [(str(item), item.charged_pence) for item in food])
+    return queue_email(
+        OutboundEmail.Kind.REFUND_ISSUED, booking.user.email,
+        'part_refunded', {
+            'booking': booking, 'lines': lines, 'card_pence': card_pence,
+            'voucher': voucher, 'voucher_pence': voucher_pence,
+            'finished': finished,
         },
         booking=booking,
     )

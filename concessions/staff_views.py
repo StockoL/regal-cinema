@@ -65,6 +65,9 @@ def set_item_status(request, pk, item_pk):
             messages.error(request, f"{reference} isn't on the service "
                                     f"list any more, so its food can't "
                                     f"be moved on.")
+        elif item.refunds.exists():
+            messages.error(request, f'{item} on {reference} has been '
+                                    'refunded, so it is off the list.')
         else:
             messages.error(request, 'Choose Ordered, Preparing or '
                                     'Delivered.')

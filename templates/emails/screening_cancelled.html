@@ -1,0 +1,15 @@
+{% load screenings_extras %}<!doctype html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>Your screening of {{ booking.screening.film.title }} is cancelled</title></head>
+<body>
+  <h1>Your screening is cancelled</h1>
+  <p>We're sorry: we've had to cancel {{ booking.screening.film.title }} on {{ booking.screening.date_time|date:"l j F" }} at {{ booking.screening.date_time|time:"H:i" }}, and your seats with it. Booking reference {{ booking.reference }}.</p>
+  {% if not value_pence %}<p>{% if part_refunded %}There's nothing more to refund, as what you paid has been refunded already.{% else %}There's nothing to refund, as nothing was paid for this booking.{% endif %}</p>
+  {% elif refund_here %}<p>You can have {% if part_refunded %}the rest of what you paid back, {{ value_pence|pounds }}, since part of it was refunded already,{% else %}everything you paid back, {{ value_pence|pounds }},{% endif %} or a voucher for the same amount if you'd rather book something else.</p>
+  <p><a href="{{ link }}">Choose a refund or a voucher</a></p>
+  <p>If you don't choose, we'll refund you automatically on {{ deadline|date:"l j F" }}.</p>
+  {% else %}<p>You paid at the box office, so your card is refunded there: please call us. If you'd rather have a voucher for {{ value_pence|pounds }}, <a href="{{ link }}">choose it here</a>.</p>{% endif %}
+  <p>Questions? Call the box office on <a href="tel:+441632960123">01632 960 123</a>.</p>
+  <p>Regal Cinema is a fictional venue created for a course project. It isn't connected to any real cinema.</p>
+</body>
+</html>

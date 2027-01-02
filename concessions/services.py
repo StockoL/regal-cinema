@@ -7,7 +7,7 @@ from django.db.models import (BooleanField, Count, Exists, ExpressionWrapper,
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from bookings.models import Booking, SeatBooking, SeatHold
+from bookings.models import Booking, Refund, SeatBooking, SeatHold
 from screenings.models import Seat
 from staff.audit import log_action
 from staff.models import AuditLogEntry
@@ -17,6 +17,19 @@ from .models import OrderItem, Product, StockMovement
 
 # The most of one item a booking can take.
 MAX_EACH = 10
+
+
+def refunded():
+    """Whether a food line has been refunded on its own (4.32). The
+    refund is what cancels it: it's off the service list, and unless it
+    was delivered, back on the shelf."""
+    return Exists(Refund.objects.filter(order_item=OuterRef('pk')))
+
+
+def still_taken():
+    """Food lines that still have a claim on the shelf: not refunded,
+    or refunded after they were delivered and eaten."""
+    return ~refunded() | Q(status=OrderItem.Status.DELIVERED)
 
 
 class FoodOrderError(Exception):
@@ -66,7 +79,8 @@ def with_stock(products, basket=None):
         tracked=Exists(StockMovement.objects.filter(**mine)),
         available=(
             total(StockMovement.objects.filter(**mine))
-            - total(OrderItem.objects.filter(booking__status__in=SERVED,
+            - total(OrderItem.objects.filter(still_taken(),
+                                             booking__status__in=SERVED,
                                              **mine))
             - total(OrderItem.objects.filter(
                 Exists(live_hold), booking__status=Booking.Status.PENDING,
@@ -240,11 +254,13 @@ def service_list(screening):
     reference. Returns the two lists of bookings."""
     bookings = list(
         screening.bookings.filter(status__in=SERVED,
-                                  order_items__isnull=False)
+                                  order_items__isnull=False,
+                                  order_items__refunds__isnull=True)
         .distinct()
         .prefetch_related(
             Prefetch('order_items',
-                     queryset=OrderItem.objects.select_related('product')),
+                     queryset=OrderItem.objects.filter(~refunded())
+                     .select_related('product')),
             Prefetch('seats',
                      queryset=SeatBooking.objects.live()
                      .select_related('seat')),
@@ -270,7 +286,8 @@ def service_list_version(screening_id):
     and the latest status change logged against them."""
     entries = 'booking__audit_entries'
     found = OrderItem.objects.filter(
-        booking__screening_id=screening_id, booking__status__in=SERVED,
+        ~refunded(), booking__screening_id=screening_id,
+        booking__status__in=SERVED,
     ).aggregate(
         count=Count('id', distinct=True),
         ids=Sum('id', distinct=True),
@@ -288,7 +305,8 @@ def set_order_item_status(item, status, staff):
     with the status reached as its reason (4.9). The same status again
     is no change, so a double tap logs nothing. The booking is locked
     before the item, the same order as approving a cancellation, so a
-    change can't slip in while the booking is cancelled."""
+    change can't slip in while the booking is cancelled. A line that
+    has been refunded is off the list and can't be moved (4.32)."""
     if status not in OrderItem.Status.values:
         raise OrderStatusRefused()
     with transaction.atomic():
@@ -298,7 +316,7 @@ def set_order_item_status(item, status, staff):
         item = (OrderItem.objects.select_for_update(of=('self',))
                 .select_related('product').get(pk=item.pk))
         item.booking = booking
-        if booking.status not in SERVED:
+        if booking.status not in SERVED or item.refunds.exists():
             raise OrderStatusRefused()
         if item.status == status:
             return item
@@ -337,10 +355,12 @@ def expected_on_shelf(product):
     """What should be on the shelf: the movements added up, less food
     that has left it, delivered or for a screening that has finished,
     in bookings that aren't cancelled. Paid food not yet served is
-    still on the shelf, waiting."""
+    still on the shelf, waiting, and so is food refunded before it was
+    delivered (4.32)."""
     handed_over = OrderItem.objects.filter(
         Q(status=OrderItem.Status.DELIVERED)
-        | Q(booking__screening__ends_at__lte=timezone.now()),
+        | (Q(booking__screening__ends_at__lte=timezone.now())
+           & ~refunded()),
         product=product, booking__status__in=SERVED,
     )
     return (

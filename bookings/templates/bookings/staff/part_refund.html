@@ -1,0 +1,35 @@
+{% extends 'staff_base.html' %}
+{% load screenings_extras %}
+
+{% block title %}Refund part of {{ booking.reference }}{% endblock %}
+
+{% block content %}
+<div class="wrapper region flow">
+  <h1>Refund part of {{ booking.reference }}</h1>
+  <p>{{ screening.film.title }}, {{ screening.date_time|date:"l j F" }} at {{ screening.date_time|time:"H:i" }}, {{ screening.screen.name }}. {% if booking.user %}{{ booking.user.email }}{% else %}Booked at the venue{% endif %}.</p>
+  {% if state == 'done' %}
+    <p>Everything on this booking has been refunded.</p>
+  {% elif state == 'terminal' %}
+    <p>This booking was paid at the box office, so refund it at the card terminal.</p>
+  {% elif state == 'not_paid' %}
+    <p>This booking is {{ booking.get_status_display|lower }}, so it can't be part refunded here.</p>
+  {% else %}
+    <p>{{ left|pounds }} is left to refund. Each line goes back at the price it sold for, to the card first and then back on the voucher if one paid part of the booking.{% if booking.user %} The customer is emailed.{% endif %}</p>
+    {% if happened %}<p>The screening has happened, so a ticket refunded here is goodwill and its seat stays sold.</p>{% else %}<p>A refunded ticket's seat goes back on sale.</p>{% endif %}
+    <form method="post" class="flow" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert flow" data-status="danger" role="alert">
+          {% include '_alert_status.html' with status='danger' %}
+          {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+        </div>
+      {% endif %}
+      {% if form.tickets.field.choices %}{{ form.tickets.as_field_group }}{% endif %}
+      {% if form.food.field.choices %}{{ form.food.as_field_group }}{% endif %}
+      {{ form.reason.as_field_group }}
+      <button class="button" type="submit" data-variant="primary">Refund</button>
+    </form>
+  {% endif %}
+  <p><a href="{% url 'bookings_staff:guest_list' screening.pk %}">Back to the guest list</a></p>
+</div>
+{% endblock %}

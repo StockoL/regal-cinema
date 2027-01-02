@@ -26,6 +26,9 @@ urlpatterns = [
     path('account/bookings/', views.booking_list, name='booking_list'),
     path('account/bookings/<str:reference>/cancel/',
          views.cancellation_request, name='cancellation_request'),
+    path('account/bookings/<str:reference>/screening-cancelled/',
+         views.screening_cancelled_choice,
+         name='screening_cancelled_choice'),
     path('payments/webhook/', webhooks.stripe_webhook,
          name='stripe_webhook'),
 ]

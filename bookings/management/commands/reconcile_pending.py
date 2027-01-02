@@ -11,12 +11,14 @@ from bookings.reconcile import (
     retry_refunds,
     tidy_up,
 )
+from bookings.screening_cancellation import refund_unchosen
 
 
 class Command(BaseCommand):
     help = (
         'Ask Stripe about pending bookings whose webhook never came, '
-        'send failed refunds and emails again, fill in missing fees, '
+        'send failed refunds and emails again, refund a cancelled '
+        "screening's bookings after a week unchosen, fill in missing fees, "
         'then clear away old holds, abandoned bookings and anything kept '
         'as long as the privacy page says (architecture 4.30, 4.32). Safe '
         'to run twice.'
@@ -35,6 +37,10 @@ class Command(BaseCommand):
             f"Retried {refunds['retried']} {noun}: "
             f"{refunds['succeeded']} succeeded."
         )
+        unchosen = refund_unchosen()
+        noun = 'booking' if unchosen == 1 else 'bookings'
+        self.stdout.write(f'Refunded {unchosen} cancelled screening {noun} '
+                          f'nobody chose for.')
         emails = retry_emails()
         noun = 'email' if emails['retried'] == 1 else 'emails'
         self.stdout.write(
