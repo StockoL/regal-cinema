@@ -29,11 +29,18 @@ from bookings.services import (
 )
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
-from concessions.models import OrderItem, Product
-from concessions.services import service_list
+from concessions.models import OrderItem, Product, StockMovement
+from concessions.services import (
+    OrderStatusRefused,
+    expected_on_shelf,
+    service_list,
+    service_list_version,
+    set_order_item_status,
+    with_stock,
+)
 from membership.models import Voucher
 from payments.fake import FakeProvider
-from screenings.models import TicketType
+from screenings.models import Screening, TicketType
 from staff.models import AuditLogEntry
 from venue.models import VenueSettings
 
@@ -582,3 +589,80 @@ class FreeTicketFoodRefundedTests(PartRefundCase):
             'bookings_staff:screening_cancelled', args=[self.screening.pk],
         )).content.decode())
         self.assertIn('Already refunded in full', text)
+
+
+class RefundedFoodLineTests(PartRefundCase):
+    """A food line refunded on its own, while the booking stands: it
+    leaves the service list, and if it was never delivered, its stock
+    goes back on the shelf. A delivered one was eaten, so it still
+    counts as gone (4.3, 4.32)."""
+
+    def setUp(self):
+        super().setUp()
+        self.booking.food_fulfilment = Booking.FoodFulfilment.SEAT
+        self.booking.save()
+        self.cola = self.add_food(quantity=2, unit_price=300)
+        self.crisps = self.add_food(quantity=1, unit_price=200)
+        for item in (self.cola, self.crisps):
+            StockMovement.objects.create(
+                product=item.product, quantity=10,
+                reason=StockMovement.Reason.RESTOCK, created_by=self.staff)
+
+    def available(self, item):
+        return with_stock(Product.objects.filter(
+            pk=item.product_id)).get().available
+
+    def test_the_line_leaves_the_service_list(self):
+        self.refund(food=[self.cola])
+        seats, _ = service_list(self.screening)
+        self.assertEqual([i.pk for i in seats[0].order_items.all()],
+                         [self.crisps.pk])
+
+    def test_with_all_its_food_refunded_the_booking_leaves_the_list(self):
+        self.refund(food=[self.cola, self.crisps])
+        self.assertEqual(service_list(self.screening), ([], []))
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.PAID)
+
+    def test_the_list_notices_the_change(self):
+        before = service_list_version(self.screening.pk)
+        self.refund(food=[self.cola])
+        self.assertNotEqual(service_list_version(self.screening.pk), before)
+
+    def test_a_refunded_line_cant_be_moved_on(self):
+        self.refund(food=[self.cola])
+        with self.assertRaises(OrderStatusRefused):
+            set_order_item_status(self.cola, OrderItem.Status.DELIVERED,
+                                  self.staff)
+
+    def test_undelivered_food_goes_back_on_sale(self):
+        self.assertEqual(self.available(self.cola), 8)
+        self.refund(food=[self.cola])
+        self.assertEqual(self.available(self.cola), 10)
+
+    def test_delivered_food_stays_gone(self):
+        OrderItem.objects.filter(pk=self.cola.pk).update(
+            status=OrderItem.Status.DELIVERED)
+        self.refund(food=[self.cola])
+        self.assertEqual(self.available(self.cola), 8)
+        self.assertEqual(expected_on_shelf(self.cola.product), 8)
+
+    def test_after_the_screening_undelivered_refunded_food_is_on_the_shelf(
+            self):
+        self.refund(food=[self.cola])
+        Screening.objects.filter(pk=self.screening.pk).update(
+            date_time=timezone.now() - timedelta(hours=4),
+            ends_at=timezone.now() - timedelta(hours=2))
+        self.assertEqual(expected_on_shelf(self.cola.product), 10)
+        self.assertEqual(expected_on_shelf(self.crisps.product), 9)
+
+    def test_staff_are_told_why_a_refunded_line_wont_move(self):
+        self.refund(food=[self.cola])
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse('concessions_staff:set_item_status',
+                    args=[self.screening.pk, self.cola.pk]),
+            {'status': OrderItem.Status.DELIVERED}, follow=True)
+        self.assertIn(f'2 × Cola 2 on {self.booking.reference} has been '
+                      'refunded, so it is off the list.',
+                      text_of(response.content.decode()))
