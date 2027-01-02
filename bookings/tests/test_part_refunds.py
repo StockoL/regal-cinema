@@ -15,6 +15,7 @@ from bookings.models import (
     SeatBooking,
 )
 from bookings.part_refunds import PartRefundNotAllowed, refund_part
+from bookings.reconcile import retry_refunds
 from bookings.screening_cancellation import (
     cancel_screening,
     choose_refund,
@@ -26,6 +27,7 @@ from bookings.services import (
     approve_cancellation,
     refund_cancellation,
     request_cancellation,
+    retry_refund,
 )
 from bookings.tests.test_holds import make_screening
 from bookings.tests.test_views import text_of
@@ -716,3 +718,56 @@ class RepeatedPartRefundTests(HalfByVoucherCase):
             self.refund(self.tickets)
         self.assertFalse(self.tickets[0].refunds.exists())
         self.assertEqual(refund_balance(self.booking).left, 950)
+
+
+class FailedPartRefundTests(HalfByVoucherCase):
+    """Stripe refuses a part refund. The line stays refunded and the
+    refund is sent again with the same key, never as a second refund
+    (4.13, 4.32)."""
+
+    def setUp(self):
+        super().setUp()
+        FakeProvider.fail_refunds = True
+        with self.captureOnCommitCallbacks(execute=True):
+            self.refund([self.tickets[0]])
+        self.failed = Refund.objects.get()
+
+    def test_the_refund_is_marked_failed(self):
+        self.assertEqual(self.failed.status, Refund.Status.FAILED)
+        self.assertEqual(FakeProvider.refunds, {})
+
+    def test_the_line_still_counts_as_refunded(self):
+        self.tickets[0].refresh_from_db()
+        self.assertIsNotNone(self.tickets[0].released_at)
+        self.assertEqual(refund_balance(self.booking).card_left, 0)
+
+    def test_the_line_cant_be_refunded_a_second_way(self):
+        with self.assertRaises(PartRefundNotAllowed):
+            self.refund([self.tickets[0]])
+        self.assertEqual(Refund.objects.count(), 1)
+
+    def test_the_next_ticket_goes_on_the_voucher_not_the_card(self):
+        """The failed refund is still owed to the card, so the card has
+        nothing more to give."""
+        self.refund([self.tickets[1]])
+        self.assertEqual(
+            Refund.objects.get(seat_booking=self.tickets[1]).amount_pence, 0)
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.remaining_value_pence, 950)
+
+    def test_a_retry_pays_once_under_the_same_key(self):
+        FakeProvider.fail_refunds = False
+        retry_refund(self.failed, self.staff)
+        retry_refund(self.failed, self.staff)
+        self.failed.refresh_from_db()
+        self.assertEqual(self.failed.status, Refund.Status.SUCCEEDED)
+        self.assertEqual(list(FakeProvider.refunds.values()), [
+            {'payment_intent_id': 'pi_paid', 'amount_pence': 950}])
+        self.assertEqual(FakeProvider.by_key[f'refund-{self.failed.pk}'],
+                         self.failed.stripe_refund_id)
+
+    def test_the_scheduled_retry_sends_it(self):
+        FakeProvider.fail_refunds = False
+        self.assertEqual(retry_refunds(), {'retried': 1, 'succeeded': 1})
+        self.assertEqual(retry_refunds(), {'retried': 0, 'succeeded': 0})
+        self.assertEqual(len(FakeProvider.refunds), 1)
