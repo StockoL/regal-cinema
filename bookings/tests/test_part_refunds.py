@@ -666,3 +666,53 @@ class RefundedFoodLineTests(PartRefundCase):
         self.assertIn(f'2 × Cola 2 on {self.booking.reference} has been '
                       'refunded, so it is off the list.',
                       text_of(response.content.decode()))
+
+
+class HalfByVoucherCase(PartRefundCase):
+    """As VoucherRemainderTests: £9.50 by card and £9.50 by voucher."""
+
+    def setUp(self):
+        super().setUp()
+        self.voucher = Voucher.objects.create(
+            initial_value_pence=950, remaining_value_pence=0,
+            source=Voucher.Source.BOOKING_CANCELLED,
+        )
+        self.booking.amount_charged_pence = 950
+        self.booking.voucher_used = self.voucher
+        self.booking.voucher_applied_pence = 950
+        self.booking.save()
+
+
+class RepeatedPartRefundTests(HalfByVoucherCase):
+    """The same form sent twice, by a double click or the back button,
+    pays out once (4.32)."""
+
+    def test_sending_the_same_refund_again_pays_nothing_more(self):
+        self.refund(self.tickets)
+        with self.assertRaises(PartRefundNotAllowed):
+            self.refund(self.tickets)
+        self.assertEqual(Refund.objects.count(), 2)
+        self.voucher.refresh_from_db()
+        self.assertEqual(self.voucher.remaining_value_pence, 950)
+        self.assertEqual(AuditLogEntry.objects.filter(
+            action_type=AuditLogEntry.Action.REFUND).count(), 1)
+
+    def test_after_the_screening_a_repeat_pays_nothing_more(self):
+        """The seat stays sold after the showing, so only the refund
+        itself marks the ticket as done."""
+        self.screening.date_time = timezone.now() - timedelta(hours=3)
+        self.screening.save()
+        self.refund([self.tickets[0]])
+        with self.assertRaises(PartRefundNotAllowed):
+            self.refund([self.tickets[0]])
+        self.assertEqual(Refund.objects.count(), 1)
+        self.assertEqual(refund_balance(self.booking).left, 950)
+
+    def test_a_repeat_with_a_new_line_refunds_neither(self):
+        """One refunded line in the choice refuses the whole choice, so
+        the new line isn't refunded on its own without staff seeing."""
+        self.refund([self.tickets[1]])
+        with self.assertRaises(PartRefundNotAllowed):
+            self.refund(self.tickets)
+        self.assertFalse(self.tickets[0].refunds.exists())
+        self.assertEqual(refund_balance(self.booking).left, 950)
